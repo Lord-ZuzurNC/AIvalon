@@ -1,8 +1,10 @@
-name: Notify Discord Ara
+name: Notify Discord AIvalon
 
 on:
   push:
     branches: ['main']
+  release:
+    types: [published]
 
 jobs:
   notify:
@@ -16,3 +18,5 @@ jobs:
           commit_format: '🔧 {sha} {subject} — {author}'
           footer_format: '🌳 {branch} · {pusher}'
           more_format: '➕ {count} more {commits}'
+          release_title_format: '🏷️ New release: {name}'
+          release_footer_format: '{repo} · {tag}'
