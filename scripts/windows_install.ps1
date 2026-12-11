@@ -1,5 +1,5 @@
 # AIvalon local AIO installer (Windows x64): llama.cpp CPU build + Qwen2.5-3B model + launcher.
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File windows_install.ps1
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
@@ -11,7 +11,7 @@ $ModelFile  = 'Qwen2.5-3B-Instruct-Q4_K_M.gguf'
 $AssetRe    = '^llama-b\d+-bin-win-cpu-x64\.zip$'
 # The AIvalon archive itself isn't a GitHub Release asset -- it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
-# pinned to this tag so it matches whatever install.ps1 version is running.
+# pinned to this tag so it matches whatever windows_install.ps1 version is running.
 $AivalonTag = 'v0.3-beta-1'
 $AivalonUrl = "https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AivalonTag/dist/aivalon-windows-x64.zip"
 
