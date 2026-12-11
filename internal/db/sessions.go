@@ -309,8 +309,8 @@ func DeleteLatestAIMessage(db *sql.DB, sessionID, messageID int64) (bool, error)
 // original session's messages reused by reference, since further edits
 // in either session must not leak into the other. Returns the new
 // session's id so the handler can redirect straight into it.
-func BranchSession(db *sql.DB, sessionID, uptoMessageID int64) (int64, error) {
-	newSessionID, err := copySessionShell(db, sessionID, "branch")
+func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (int64, error) {
+	newSessionID, err := copySessionShell(db, sessionID, suffix)
 	if err != nil {
 		return 0, err
 	}
@@ -342,8 +342,8 @@ func BranchSession(db *sql.DB, sessionID, uptoMessageID int64) (int64, error) {
 // plain full clone to branch off from (or just keep as a backup before
 // trying something risky in the original) rather than a specific-point
 // fork.
-func DuplicateSession(db *sql.DB, sessionID int64) (int64, error) {
-	newSessionID, err := copySessionShell(db, sessionID, "copy")
+func DuplicateSession(db *sql.DB, sessionID int64, suffix string) (int64, error) {
+	newSessionID, err := copySessionShell(db, sessionID, suffix)
 	if err != nil {
 		return 0, err
 	}

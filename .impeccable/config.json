@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/static/aivalon.css"
+        ],
+        "createdAt": "2026-12-11T21:05:52.964Z",
+        "reason": "Chat speaker rules (left/right accent stripe on messages) are the documented speaker-identity marker in DESIGN.md"
+      }
+    ]
+  }
+}

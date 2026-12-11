@@ -45,7 +45,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage, last bool) {
 						<button type="button" role="menuitem" onclick="toggleEditForm(this)">{ i18n.T(ctx, "common.action_edit") }</button>
 					}
 					if last && isAIMessage(m.Role) {
-						<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/regenerate", sessionID, m.ID)) }>
+						<form data-regenerate-reply method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/regenerate", sessionID, m.ID)) }>
 							<button type="submit" role="menuitem">{ i18n.T(ctx, "chat.action_regenerate") }</button>
 						</form>
 					}
@@ -151,7 +151,7 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 					<input type="hidden" name="vault" value="1"/>
 				}
 				<label>
-					{ i18n.T(ctx, "chat.field_title") }
+					{ i18n.T(ctx, "chat.field_title_optional") }
 					<input type="text" name="title" placeholder={ i18n.T(ctx, "chat.title_placeholder") } value=""/>
 				</label>
 				<fieldset>
@@ -161,7 +161,7 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 				<label>
 					{ i18n.T(ctx, "chat.field_persona_optional") }
 					<select name="persona_id">
-						<option value="">{ i18n.T(ctx, "chat.persona_default_option") }</option>
+						<option value="">{ fmt.Sprintf(i18n.T(ctx, "chat.persona_default_option"), db.DefaultPersona.Name) }</option>
 						for _, p := range personas {
 							<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
 						}
@@ -228,6 +228,7 @@ templ characterPickerStrip(characters []db.CharacterCard, name string) {
 			for _, c := range characters {
 				<button type="button" class="vignette-card character-pick" aria-pressed="false" title={ c.Name } onclick="toggleCharacterPick(this)">
 					@vignetteFace(c.ImagePath, c.Name)
+					<span class="character-pick-check" aria-hidden="true">✓</span>
 					if c.IsVaulted {
 						@vaultMarker()
 					}
@@ -329,21 +330,33 @@ templ retryReply(sessionID int64) {
 	<a href={ templ.URL(fmt.Sprintf("/chat/%d?reply=1", sessionID)) }>{ i18n.T(ctx, "chat.retry") }</a>
 }
 
-templ replyFailure(sessionID int64, key, detail string, oob bool) {
-	<div id="live" aria-live="polite" if oob { hx-swap-oob="true" }>
-		<div class="message message-narrator">
-			<p>{ i18n.T(ctx, key) }</p>
-			if detail != "" {
-				<details class="reply-error-detail">
-					<summary>{ i18n.T(ctx, "chat.technical_details") }</summary>
-					{ detail }
-				</details>
+templ replyNotice(session db.Session, key, detail string, checkModel bool) {
+	<div class="reply-notice" role="status">
+		<p>
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+				<circle cx="12" cy="12" r="9"></circle>
+				<path d="M12 11v5m0-8h.01"></path>
+			</svg>
+			{ i18n.T(ctx, key) }
+		</p>
+		<div class="chat-action-row">
+			@retryReply(session.ID)
+			if checkModel {
+				<a href={ templ.URL(fmt.Sprintf("/settings/backend-profiles/%d/edit", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
 			}
-			<div class="chat-action-row">
-				@retryReply(sessionID)
-				<a href="/settings">{ i18n.T(ctx, "settings.title") }</a>
-			</div>
 		</div>
+	</div>
+	if detail != "" {
+		<details class="reply-error-detail">
+			<summary>{ i18n.T(ctx, "chat.technical_details") }</summary>
+			{ detail }
+		</details>
+	}
+}
+
+templ replyFailure(session db.Session, key, detail string, oob bool) {
+	<div id="live" if oob { hx-swap-oob="true" }>
+		@replyNotice(session, key, detail, true)
 	</div>
 }
 
@@ -383,7 +396,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					<span class="chat-cover chat-cover-initial" aria-hidden="true">{ cover.Initial }</span>
 				}
 				<h1 title={ session.Title }>{ session.Title }</h1>
-				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } title={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">
+				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.panel_tab_story") } title={ i18n.T(ctx, "chat.panel_tab_story") } aria-controls="session-panel" aria-expanded="false">
 					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<circle cx="12" cy="12" r="9"></circle>
 						<path d="M12 11v5m0-8h.01"></path>
@@ -446,31 +459,29 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 							sse-close="done"
 							hx-swap="none"
 						>
-							<div id="live" aria-live="polite" aria-busy="true">
-								<div class="message message-narrator">
+							{{ speaker := i18n.T(ctx, "chat.narrator") }}
+							if len(info.Characters) == 1 {
+								{{ speaker = info.Characters[0].Name }}
+							}
+							<div id="live">
+								<div id="reply-placeholder" class="reply-pending" role="status">
+									{ fmt.Sprintf(i18n.T(ctx, "chat.reply_pending"), speaker) }
+									<small id="reply-delay" hidden>{ i18n.T(ctx, "chat.reply_delay") }</small>
+								</div>
+								<div id="reply-preview" class="message message-narrator" aria-live="polite" aria-busy="true" hidden>
 									<div class="message-header">
-										<p>
-											<strong>
-												if len(info.Characters) == 1 {
-													{ info.Characters[0].Name }
-												} else {
-													{ i18n.T(ctx, "chat.narrator") }
-												}
-												{ ":" }
-											</strong>{ " " }
-											<span id="reply-placeholder">{ i18n.T(ctx, "chat.reply_pending") }</span><span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span>
-										</p>
+										<p><strong>{ speaker }:</strong>{ " " }<span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span></p>
 									</div>
 								</div>
 							</div>
 						</div>
 						<template id="reply-network-failure">
-							@replyFailure(session.ID, "chat.reply_failed", "", false)
+							@replyFailure(session, "chat.model_unreachable", "", false)
 						</template>
 					}
 					if needsReply {
 						<div id="reply-retry" hidden?={ startReply }>
-							@retryReply(session.ID)
+							@replyNotice(session, "chat.no_reply_yet", "", false)
 						</div>
 					}
 				</div>
@@ -503,6 +514,10 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 						</button>
 					}
 				</form>
+				<div class="composer-hint" hidden>
+					<small>{ i18n.T(ctx, "chat.composer_hint") }</small>
+					<button type="button" aria-label={ i18n.T(ctx, "chat.dismiss_composer_hint") }>×</button>
+				</div>
 			</div>
 		</div>
 		@sessionPanel(session, bgOptions, info, messages, imageForm.Presets, hasImageProfiles)
@@ -530,6 +545,20 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				var draftKey = "aivalon-draft-" + form.dataset.sessionId;
 				var submittedKey = draftKey + "-submitted";
 				var url = new URL(location.href);
+				var hint = document.querySelector(".composer-hint");
+				var hintKey = "aivalon-composer-hint-dismissed";
+
+				hint.hidden = false;
+				try {
+					hint.hidden = localStorage.getItem(hintKey) === "1";
+				} catch (_) {}
+				hint.querySelector("button").addEventListener("click", function () {
+					hint.hidden = true;
+					field.focus();
+					try {
+						localStorage.setItem(hintKey, "1");
+					} catch (_) {}
+				});
 
 				try {
 					var draft = localStorage.getItem(draftKey);
@@ -571,9 +600,29 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					saveDraft();
 				});
 				field.addEventListener("keydown", function (event) {
-					if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || touch.matches) return;
+					if (event.isComposing || event.keyCode === 229) return;
+					if (event.key === "ArrowUp" && field.value === "" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+						var users = document.querySelectorAll("#messages .message-user");
+						var last = users[users.length - 1];
+						if (last) {
+							event.preventDefault();
+							openEditForm(last);
+						}
+						return;
+					}
+					if (event.key !== "Enter" || event.shiftKey || touch.matches) return;
 					event.preventDefault();
 					if (!send.hidden && field.value.trim()) form.requestSubmit(send);
+				});
+				document.addEventListener("keydown", function (event) {
+					if (event.defaultPrevented || event.isComposing || event.repeat || send.hidden ||
+						!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== "r") return;
+					if (document.querySelector("dialog[open]:modal, dialog[open]:not(#session-panel), #messages .message.editing")) return;
+					var regenerate = document.querySelector("#messages [data-regenerate-reply]");
+					if (regenerate) {
+						event.preventDefault();
+						regenerate.requestSubmit();
+					}
 				});
 				form.addEventListener("submit", function (event) {
 					if (send.hidden || !field.value.trim()) {
@@ -601,7 +650,18 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				var send = document.getElementById("chat-send");
 				var stop = document.getElementById("chat-stop");
 				var source;
+				var placeholder = document.getElementById("reply-placeholder");
+				var preview = document.getElementById("reply-preview");
+				var delay = document.getElementById("reply-delay");
+				var timer = setTimeout(function () { delay.hidden = false; }, 10000);
+
+				function clearPending() {
+					clearTimeout(timer);
+					placeholder.remove();
+				}
+
 				function finishReply() {
+					clearPending();
 					stream.removeAttribute("sse-connect");
 					var restoreFocus = document.activeElement === stop;
 					stop.hidden = true;
@@ -615,8 +675,10 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				});
 				stream.addEventListener("htmx:sseBeforeMessage", function (event) {
 					if (event.detail.type === "token") {
-						var placeholder = document.getElementById("reply-placeholder");
-						if (placeholder) placeholder.remove();
+						clearPending();
+						preview.hidden = false;
+					} else if (event.detail.type === "reply-error") {
+						clearPending();
 					}
 				});
 				stream.addEventListener("htmx:sseMessage", function (event) {
@@ -630,17 +692,20 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					event.detail.source.close();
 					finishReply();
 					var fallback = document.getElementById("reply-network-failure");
-					document.getElementById("live").replaceWith(fallback.content.cloneNode(true));
+					var live = document.getElementById("live");
+					if (live && live.contains(preview)) live.replaceWith(fallback.content.cloneNode(true));
 				});
 				stop.addEventListener("click", function () {
 					source.close();
 					var live = document.getElementById("live");
-					var tokens = document.getElementById("reply-tokens");
-					if (tokens.textContent.trim()) {
-						live.removeAttribute("aria-busy");
-					} else {
-						live.remove();
-						document.getElementById("reply-retry").hidden = false;
+					if (live && live.contains(preview)) {
+						var tokens = document.getElementById("reply-tokens");
+						if (tokens.textContent.trim()) {
+							preview.removeAttribute("aria-busy");
+						} else {
+							live.remove();
+							document.getElementById("reply-retry").hidden = false;
+						}
 					}
 					finishReply();
 				});
@@ -649,11 +714,15 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 			function toggleEditForm(button) {
 				var message = button.closest(".message");
 				var form = message.querySelector(".message-edit-form");
-				var opening = form.style.display === "none";
-				if (!opening) {
+				if (message.classList.contains("editing")) {
 					cancelEditForm(form);
 					return;
 				}
+				openEditForm(message);
+			}
+
+			function openEditForm(message) {
+				var form = message.querySelector(".message-edit-form");
 				form.style.display = "block";
 				message.classList.add("editing");
 				closeOptionsMenus();
@@ -714,7 +783,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info SessionInfo, messages []DisplayMessage, presets []db.ImagePreset, hasImageProfiles bool) {
 	<dialog id="session-panel" class="session-panel" data-native-dialog aria-labelledby="session-panel-title">
 		<div class="session-panel-header">
-			<h2 id="session-panel-title" tabindex="-1" autofocus>{ i18n.T(ctx, "chat.session_heading") }</h2>
+			<h2 id="session-panel-title" tabindex="-1" autofocus>{ i18n.T(ctx, "chat.panel_tab_story") }</h2>
 			<button type="button" aria-label={ i18n.T(ctx, "common.close") }>×</button>
 		</div>
 		<div class="tabs">

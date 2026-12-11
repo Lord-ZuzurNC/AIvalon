@@ -464,10 +464,10 @@
       "css": ".ds-chat-row{display:flex;align-items:center;gap:.4rem;min-height:44px;background:#121020;color:#e8e2d4;text-decoration:none}.ds-chat-row:is(:hover,:focus-visible){color:#cc9f45}.ds-chat-row:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-chat-avatar{display:grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:50%;background:#433e63;color:#fff}.ds-chat-copy{flex:1;min-width:0}.ds-chat-copy small,.ds-chat-row time{color:#938c9c;font-size:.8rem}.ds-chat-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-chat-row time{font-variant-numeric:tabular-nums}"
     },
     {
-      "name": "Session Panel",
+      "name": "Story Panel",
       "kind": "custom",
-      "description": "The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
-      "html": "<section class=\"ds-session-panel\" aria-label=\"Session\"><header><strong>Session</strong><button type=\"button\" aria-label=\"Close\">×</button></header><nav aria-label=\"Session sections\"><span aria-current=\"true\">Story</span><span>Characters</span><span>Appearance</span><span>Gallery</span></nav></section>",
+      "description": "The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
+      "html": "<section class=\"ds-session-panel\" aria-label=\"Story\"><header><strong>Story</strong><button type=\"button\" aria-label=\"Close\">×</button></header><nav aria-label=\"Story sections\"><span aria-current=\"true\">Story</span><span>Characters</span><span>Appearance</span><span>Gallery</span></nav></section>",
       "css": ".ds-session-panel{padding:1rem;background:#181527;color:#e8e2d4;border:1px solid #2a2740;border-radius:.5rem}.ds-session-panel header,.ds-session-panel nav{display:flex;align-items:center;justify-content:space-between}.ds-session-panel button{min-width:44px;min-height:44px;border:0;border-radius:.5rem;color:#938c9c;background:transparent}.ds-session-panel button:hover{background:#433e63}.ds-session-panel button:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-session-panel nav{gap:.4rem;overflow:auto;color:#938c9c;font-size:.8rem}.ds-session-panel nav span{padding:.3rem .25rem;border-bottom:2px solid transparent}.ds-session-panel [aria-current]{color:#e8e2d4;border-bottom-color:#cc9f45}"
     },
     {
@@ -477,6 +477,22 @@
       "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks.",
       "html": "<div class=\"ds-msg\"><div class=\"ds-msg-narrator\"><span class=\"ds-action\">She lifts the lantern.</span> <b class=\"ds-dialogue\">\"The tide is turning.\"</b></div><div class=\"ds-msg-user\">I follow her down to the shore.</div></div>",
       "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#9b94b3!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#6b95cc;font-style:normal}.ds-dialogue{color:#b39d60;font-weight:600}"
+    },
+    {
+      "name": "Reply Notice",
+      "kind": "custom",
+      "refersTo": "chat-reply-notice",
+      "description": "A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry and Check the AI model are Lantern Gold links with 44px minimum touch targets on phones. Only a failure includes the model settings link.",
+      "html": "<div class=\"ds-reply-notice\" role=\"status\"><p><span aria-hidden=\"true\">ⓘ</span> No reply yet.</p><a href=\"#\">Retry</a></div>",
+      "css": ".ds-reply-notice{background:#181527;color:#938c9c;padding:.4rem .75rem}.ds-reply-notice p{margin:0}.ds-reply-notice a{display:inline-flex;align-items:center;color:#cc9f45;text-decoration:none}.ds-reply-notice a:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}@media(width < 640px){.ds-reply-notice a{min-height:44px}}"
+    },
+    {
+      "name": "Composer Hint",
+      "kind": "custom",
+      "refersTo": "chat-composer-hint",
+      "description": "The composer shows a dismissible Mist Muted hint beneath the input at 640px and wider. It covers action and dialogue formatting, Shift+Enter for a line break, ↑ to edit the last user message, and Alt+R to regenerate the last available AI reply. The browser remembers dismissal.",
+      "html": "<div class=\"ds-composer-hint\"><small>*action* · \"dialogue\" · Shift+Enter for a new line · ↑ edit last · Alt+R regenerate</small><button type=\"button\" aria-label=\"Dismiss writing tips\">×</button></div>",
+      "css": ".ds-composer-hint{display:none;background:#121020;color:#938c9c}@media(min-width:640px){.ds-composer-hint:not([hidden]){display:flex;align-items:center;gap:.4rem}}.ds-composer-hint button{border:0;background:transparent;color:inherit;padding:0 .4rem}.ds-composer-hint button:hover{background:#433e63;color:#e8e2d4}.ds-composer-hint button:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}"
     }
   ],
   "narrative": {
@@ -488,7 +504,7 @@
       "Serif for headings and the brand, system sans for the working interface.",
       "Prose-first chat: messages read as flowing narration, with a reading column capped at 860px.",
       "Flat tonal layering; atmosphere is ambient, never a surface treatment on components.",
-      "The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
+      "The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
       "Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu."
     ],
     "rules": [

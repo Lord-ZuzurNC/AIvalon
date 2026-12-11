@@ -139,7 +139,7 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	title := strings.TrimSpace(r.FormValue("title"))
 	if title == "" {
-		title = "Untitled chat"
+		title = i18n.T(r.Context(), "chat.title_placeholder")
 	}
 	// vault=1: the Vault's Chats-tab "+" — see CharacterHandlers.Create.
 	session := db.Session{Title: title, BackendProfileID: profileID, IsVaulted: r.FormValue("vault") == "1"}
@@ -221,7 +221,7 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	needsReply := len(messages) > 0 && messages[len(messages)-1].Role == "user"
-	bgOptions, err := h.backgroundOptions(session)
+	bgOptions, err := h.backgroundOptions(r.Context(), session)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -305,7 +305,7 @@ type BackgroundOption struct {
 	Path  string
 }
 
-func (h ChatHandlers) backgroundOptions(session db.Session) ([]BackgroundOption, error) {
+func (h ChatHandlers) backgroundOptions(ctx context.Context, session db.Session) ([]BackgroundOption, error) {
 	var opts []BackgroundOption
 	if session.LorebookID != 0 {
 		book, err := db.GetLorebook(h.DB, session.LorebookID)
@@ -313,7 +313,7 @@ func (h ChatHandlers) backgroundOptions(session db.Session) ([]BackgroundOption,
 			return nil, err
 		}
 		if book.ImagePath != "" {
-			opts = append(opts, BackgroundOption{Label: "World: " + book.Name, Path: book.ImagePath})
+			opts = append(opts, BackgroundOption{Label: fmt.Sprintf(i18n.T(ctx, "chat.background_world"), book.Name), Path: book.ImagePath})
 		}
 	}
 	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
@@ -322,7 +322,7 @@ func (h ChatHandlers) backgroundOptions(session db.Session) ([]BackgroundOption,
 	}
 	for _, c := range characters {
 		if c.ImagePath != "" {
-			opts = append(opts, BackgroundOption{Label: "Character: " + c.Name, Path: c.ImagePath})
+			opts = append(opts, BackgroundOption{Label: fmt.Sprintf(i18n.T(ctx, "chat.background_character"), c.Name), Path: c.ImagePath})
 		}
 	}
 	return opts, nil
@@ -352,7 +352,7 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	path := r.FormValue("background_image_path")
 	if path != "" {
-		opts, err := h.backgroundOptions(session)
+		opts, err := h.backgroundOptions(r.Context(), session)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -475,7 +475,7 @@ func (h ChatHandlers) Duplicate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	newID, err := db.DuplicateSession(h.DB, id)
+	newID, err := db.DuplicateSession(h.DB, id, i18n.T(r.Context(), "chat.copy_suffix"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -572,7 +572,7 @@ func (h ChatHandlers) BranchMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	newSessionID, err := db.BranchSession(h.DB, sessionID, messageID)
+	newSessionID, err := db.BranchSession(h.DB, sessionID, messageID, i18n.T(r.Context(), "chat.branch_suffix"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -625,7 +625,7 @@ func (h ChatHandlers) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.FormValue("confirm") != "1" {
-		render(w, r, DeleteConfirmPage("chats", i18n.T(r.Context(), "chat.delete_message_name"),
+		render(w, r, deleteConfirmDialog("chats", "", i18n.T(r.Context(), "chat.delete_message_title"),
 			fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, messageID), fmt.Sprintf("/chat/%d", sessionID), nil, "chat.delete_message_warning"))
 		return
 	}
@@ -722,7 +722,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 			key, detail = "chat.model_unreachable", ""
 		}
 		var payload strings.Builder
-		if renderErr := replyFailure(session.ID, key, detail, true).Render(r.Context(), &payload); renderErr != nil {
+		if renderErr := replyFailure(session, key, detail, true).Render(r.Context(), &payload); renderErr != nil {
 			log.Printf("rendering chat stream failure: %v", renderErr)
 			return
 		}

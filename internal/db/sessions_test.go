@@ -166,7 +166,7 @@ func TestBranchSessionCopiesUpToMessage(t *testing.T) {
 	midID, _ := CreateMessage(sqlDB, ChatMessage{SessionID: originalID, Role: "narrator", Content: "msg2"})
 	_, _ = CreateMessage(sqlDB, ChatMessage{SessionID: originalID, Role: "user", Content: "msg3 (should not be copied)"})
 
-	branchID, err := BranchSession(sqlDB, originalID, midID)
+	branchID, err := BranchSession(sqlDB, originalID, midID, "branch")
 	if err != nil {
 		t.Fatalf("BranchSession: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestDuplicateSessionCopiesEverything(t *testing.T) {
 	_, _ = CreateMessage(sqlDB, ChatMessage{SessionID: originalID, Role: "user", Content: "msg1"})
 	_, _ = CreateMessage(sqlDB, ChatMessage{SessionID: originalID, Role: "narrator", Content: "msg2"})
 
-	copyID, err := DuplicateSession(sqlDB, originalID)
+	copyID, err := DuplicateSession(sqlDB, originalID, "copie")
 	if err != nil {
 		t.Fatalf("DuplicateSession: %v", err)
 	}
@@ -224,8 +224,8 @@ func TestDuplicateSessionCopiesEverything(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSession(copy): %v", err)
 	}
-	if copySession.Title != "original (copy)" {
-		t.Fatalf("expected '(copy)' suffix, got %q", copySession.Title)
+	if copySession.Title != "original (copie)" {
+		t.Fatalf("expected '(copie)' suffix, got %q", copySession.Title)
 	}
 
 	copyMessages, err := ListMessages(sqlDB, copyID)

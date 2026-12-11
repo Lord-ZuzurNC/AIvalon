@@ -123,6 +123,11 @@ components:
     textColor: "{colors.parchment}"
     rounded: "{rounded.bubble}"
     padding: "0.55rem 0.85rem"
+  chat-reply-notice:
+    backgroundColor: "{colors.card-night}"
+    textColor: "{colors.mist-muted}"
+  chat-composer-hint:
+    textColor: "{colors.mist-muted}"
 ---
 
 # Design System: AIvalon
@@ -231,7 +236,10 @@ Borders are hairlines: 1px Shore Line for dividers, a 2px left (or right) rule t
 Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill and adds the gold glow. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with white text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill, white text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
 
 ### Chat controls
-The sticky chat header uses a 1.5rem title capped at two balanced lines and a 2rem round avatar when available. On phones the title fits on one line and a Shore Line border separates the header from the story. The header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
+The sticky chat header uses a 1.5rem title capped at two balanced lines and a 2rem round avatar when available. On phones the title fits on one line and a Shore Line border separates the header from the story. The header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
+
+### Composer hint
+The composer shows a dismissible Mist Muted hint beneath the input at 640px and wider. It covers action and dialogue formatting, Shift+Enter for a line break, ↑ to edit the last user message, and Alt+R to regenerate the last available AI reply. The browser remembers dismissal.
 
 ### Navigation (sidebar)
 Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Inactive links turn Lantern Gold on hover and focus over a Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. A two-letter language badge and the About link sit at the bottom of the rail.
@@ -240,7 +248,7 @@ Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Par
 Field Night background, Field Border, Parchment text, Placeholder Mist placeholder; active border turns Lantern Gold. Selects, textareas and checkboxes follow Pico with the same tokens.
 
 ### Vignette cards (Characters, Worlds)
-2:3 portrait, Card Night background, 0.5rem radius, image `object-fit: cover`, or a Twilight Fill tile with a large initial when there is no image. The name sits at the bottom in bold white on a black-to-transparent fade. Corner overlays at 0.4rem inset: a delete circle (top right, Danger Rose glyph on 55% black) and count pills (top left).
+2:3 portrait, Card Night background, 0.5rem radius, image `object-fit: cover`, or a Twilight Fill tile with a large initial when there is no image. The name sits at the bottom in bold white on a black-to-transparent fade. Corner overlays at 0.4rem inset: a delete circle (top right, Danger Rose glyph on 55% black) and count pills (top left). In the new chat picker, selected cards use a Lantern Gold border and check badge. The Card Night name label can span two lines.
 
 ### Chat list
 Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu.
@@ -250,6 +258,11 @@ Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border
 
 ### Chat messages (signature)
 Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and characters, and Twilight Lilac for the user (6.50:1 on Night Canvas and 5.86:1 on Card Night Raised). Inside, upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator and characters on Card Night, user on Card Night Raised) with the speaker rule kept on the outer edge.
+
+### Reply status
+A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry and Check the AI model are Lantern Gold links with 44px minimum touch targets on phones. Only a failure includes the model settings link.
+
+The waiting status names the writer in Mist Muted. A second muted line appears after ten seconds without a token. The streaming preview takes over when the first token arrives.
 
 ### Vault PIN pad
 A modal numeric keypad with a row of PIN shapes that fill gold (with the gold glow) as digits are entered. Backspace, validate, and cancel are separate keys.

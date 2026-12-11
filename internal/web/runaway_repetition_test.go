@@ -137,7 +137,7 @@ func TestStreamWorldReplyAbortsOnRunawayRepetition(t *testing.T) {
 	// RunawayRepetitionNotice is written straight to w via emitRaw (same
 	// as the real Stream handler's OOB notices), not through the emit
 	// callback — so it shows up in the response body, not `emitted`.
-	if !strings.Contains(w.Body.String(), "stopped early") {
+	if !strings.Contains(w.Body.String(), "reply was stopped") {
 		t.Fatalf("expected a user-visible notice in the response, got: %q", w.Body.String())
 	}
 }

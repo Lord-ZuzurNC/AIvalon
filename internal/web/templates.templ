@@ -871,7 +871,11 @@ templ searchFilterScript() {
 // "Delete anyway" re-posts with confirm=1; Cancel just goes back.
 // Vaulted chats are listed but never by title (the Vault stays secret).
 templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.SessionRef, warningKey ...string) {
-	@Layout(fmt.Sprintf(i18n.T(ctx, "common.delete_label"), name), active) {
+	@deleteConfirmDialog(active, name, fmt.Sprintf(i18n.T(ctx, "common.delete_confirm_title"), name), action, cancelHref, sessions, warningKey...)
+}
+
+templ deleteConfirmDialog(active, name, title, action, cancelHref string, sessions []db.SessionRef, warningKey ...string) {
+	@Layout(title, active) {
 		<dialog
 			open
 			data-cancel-href={ cancelHref }
@@ -880,7 +884,7 @@ templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.S
 			<article>
 				<header>
 					<a href={ templ.URL(cancelHref) } aria-label={ i18n.T(ctx, "common.close") } rel="prev"></a>
-					<strong>{ fmt.Sprintf(i18n.T(ctx, "common.delete_confirm_title"), name) }</strong>
+					<strong>{ title }</strong>
 				</header>
 				if len(warningKey) > 0 {
 					<p>{ i18n.T(ctx, warningKey[0]) }</p>
@@ -905,7 +909,11 @@ templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.S
 					<button type="button" class="secondary" autofocus data-cancel-href={ cancelHref } onclick="location.href=this.dataset.cancelHref">{ i18n.T(ctx, "common.cancel") }</button>
 					<form method="post" action={ templ.URL(action) } class="inline-form">
 						<input type="hidden" name="confirm" value="1"/>
-						<button type="submit" class="button-danger">{ i18n.T(ctx, "common.delete_anyway") }</button>
+						{{ deleteKey := "common.action_delete" }}
+						if len(warningKey) == 0 && len(sessions) > 0 {
+							{{ deleteKey = "common.delete_anyway" }}
+						}
+						<button type="submit" class="button-danger">{ i18n.T(ctx, deleteKey) }</button>
 					</form>
 				</footer>
 			</article>

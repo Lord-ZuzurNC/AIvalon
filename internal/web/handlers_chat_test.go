@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -376,7 +377,11 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.Stream(w, r)
 	body := w.Body.String()
-	for _, want := range []string{"event: reply-error\n", `id="live"`, `hx-swap-oob="true"`, "<details", "&lt;script&gt;", `?reply=1`, `href="/settings"`} {
+	session, err := db.GetSession(h.DB, sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"event: reply-error\n", `id="live"`, `hx-swap-oob="true"`, "<details", "&lt;script&gt;", `?reply=1`, `class="reply-notice" role="status"`, fmt.Sprintf(`href="/settings/backend-profiles/%d/edit"`, session.BackendProfileID)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in %s", want, body)
 		}
@@ -577,9 +582,9 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 	if w.Code != http.StatusOK || quest < 0 || quiet < quest || strings.Contains(body, "Vault secret") {
 		t.Fatalf("unexpected chat list order or visibility (status %d)", w.Code)
 	}
-	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h"} {
+	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h", "Titre (facultatif)", html.EscapeString(fmt.Sprintf("Par défaut : « %s »", db.DefaultPersona.Name))} {
 		if !strings.Contains(body, expected) {
-			t.Errorf("missing chat preview %q", expected)
+			t.Errorf("missing chat list content %q", expected)
 		}
 	}
 	if got := chatExcerpt(strings.Repeat("é", 121)); got != strings.Repeat("é", 119)+"…" {
@@ -628,5 +633,39 @@ func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 		if !strings.Contains(body, control) {
 			t.Errorf("with an image profile, missing %s", control)
 		}
+	}
+}
+
+func TestChatShowUnansweredMessage(t *testing.T) {
+	h, id := newReplyTestChat(t, nil)
+	for _, tc := range []struct {
+		query string
+		want  string
+	}{
+		{"", "No reply yet."},
+		{"?reply=1", "Narrator is writing…"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/chat/%d%s", id, tc.query), nil)
+		r.SetPathValue("id", fmt.Sprint(id))
+		w := httptest.NewRecorder()
+		h.Show(w, r)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), tc.want) {
+			t.Errorf("query %q: status %d, missing %q", tc.query, w.Code, tc.want)
+		}
+	}
+}
+
+func TestDeleteMessageConfirmation(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	messages, err := db.ListMessages(f.db, f.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := chatMessagePost(h.DeleteMessage, f.session, messages[0].ID, url.Values{})
+	body := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(body, "Delete this message?") ||
+		!strings.Contains(body, `class="button-danger">Delete</button>`) || strings.Contains(body, "Delete anyway") {
+		t.Fatalf("unexpected confirmation, status %d", w.Code)
 	}
 }

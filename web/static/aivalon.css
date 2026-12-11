@@ -915,6 +915,8 @@ html.sidebar-collapsed #sidebar-toggle {
 .delete-confirm-footer > button,
 .delete-confirm-footer .inline-form button {
 	width: auto;
+	min-height: 44px;
+	margin: 0;
 }
 
 .inline-form {
@@ -2192,10 +2194,27 @@ body > main:has(.chat-page-bg) {
 	text-align: left;
 }
 
-/* Same glow as .pin-shapes — the app's established "this is active". */
 .character-pick[aria-pressed="true"] {
 	border-color: var(--pico-primary);
-	box-shadow: 0 0 0.9rem rgba(204, 159, 69, 0.55);
+}
+
+.character-pick-check {
+	position: absolute;
+	top: 0.4rem;
+	left: 0.4rem;
+	display: none;
+	place-items: center;
+	width: 1.25rem;
+	height: 1.25rem;
+	border-radius: 50%;
+	background: var(--pico-primary);
+	color: var(--pico-primary-inverse);
+	font-size: 0.8rem;
+	font-weight: 700;
+}
+
+.character-pick[aria-pressed="true"] .character-pick-check {
+	display: grid;
 }
 
 .character-pick:focus-visible {
@@ -2209,9 +2228,12 @@ body > main:has(.chat-page-bg) {
 }
 
 .character-pick .vignette-label {
+	background: var(--pico-card-background-color);
+	color: var(--pico-color);
+	text-shadow: none;
 	font-size: 0.85rem;
 	line-height: 1.25;
-	overflow-wrap: normal;
+	overflow-wrap: anywhere;
 	hyphens: auto;
 }
 
@@ -2291,10 +2313,8 @@ body > main:has(.chat-page-bg) {
    image (.has-bg-image is set server-side in ChatPage). Dark, not
    light: a dark translucent layer stays readable over both an
    all-white and an all-black image; a light one fails on white.
-   The second selector covers the raw streaming text in #live before
-   its final .message lands. */
-.has-bg-image .message,
-.has-bg-image #live:not(:empty):not(:has(.message)) {
+   The streaming preview uses the same message layer. */
+.has-bg-image .message {
 	padding: 0.55rem 0.85rem;
 	border-bottom: none;
 	border-radius: var(--pico-border-radius, 0.5rem);
@@ -2362,11 +2382,87 @@ body > main:has(.chat-page-bg) {
 	color: var(--pico-primary-inverse);
 }
 
-#live[aria-busy="true"] {
+#reply-preview[aria-busy="true"] {
 	white-space: normal;
 	pointer-events: auto;
 }
 
-#live[aria-busy="true"]::before {
+#reply-preview[aria-busy="true"]::before {
 	content: none;
+}
+
+.reply-notice,
+.reply-pending,
+.reply-error-detail {
+	padding: 0.4rem 0.75rem;
+	background: var(--pico-card-background-color);
+	color: var(--pico-muted-color);
+}
+
+.reply-notice p {
+	display: flex;
+	align-items: baseline;
+	gap: 0.4rem;
+	margin-bottom: 0;
+	color: inherit;
+}
+
+.reply-notice svg {
+	flex: none;
+	align-self: center;
+}
+
+.reply-notice a {
+	display: inline-flex;
+	align-items: center;
+}
+
+@media (width < 640px) {
+	.reply-notice a,
+	.reply-error-detail summary {
+		min-height: 44px;
+	}
+
+	.reply-error-detail summary {
+		align-content: center;
+	}
+}
+
+#reply-delay:not([hidden]) {
+	display: block;
+}
+
+#reply-preview[hidden],
+.message.editing .message-header > p {
+	display: none;
+}
+
+.composer-hint {
+	display: none;
+	color: var(--pico-muted-color);
+}
+
+@media (min-width: 640px) {
+	.composer-hint:not([hidden]) {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+}
+
+.composer-hint button {
+	flex: none;
+	width: auto;
+	margin: 0;
+	padding: 0 0.4rem;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	box-shadow: none;
+}
+
+.composer-hint button:hover {
+	background: var(--pico-secondary-background);
+	color: var(--pico-color);
+	box-shadow: none;
 }
