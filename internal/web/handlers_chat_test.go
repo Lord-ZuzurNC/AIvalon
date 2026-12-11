@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -361,7 +360,7 @@ func newReplyTestChat(t *testing.T, transport replyTestTransport) (ChatHandlers,
 	if _, err := db.CreateMessage(sqlDB, db.ChatMessage{SessionID: sessionID, Role: "user", Content: "Go on."}); err != nil {
 		t.Fatal(err)
 	}
-	return ChatHandlers{DB: sqlDB}, sessionID
+	return NewChatHandlers(sqlDB, nil), sessionID
 }
 
 func TestChatStreamErrorIsTerminal(t *testing.T) {
@@ -392,6 +391,43 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	messages, err := db.ListMessages(h.DB, sessionID)
 	if err != nil || len(messages) != 1 || messages[0].Role != "user" {
 		t.Fatalf("failed reply changed history: %v, %v", messages, err)
+	}
+}
+
+func TestChatReplyFailureSurvivesReloadUntilReplySucceeds(t *testing.T) {
+	fail := true
+	h, id := newReplyTestChat(t, func(*http.Request) (*http.Response, error) {
+		if fail {
+			return &http.Response{StatusCode: http.StatusBadGateway, Body: io.NopCloser(strings.NewReader("private backend details"))}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("data: {\"choices\":[{\"delta\":{\"content\":\"A reply.\"}}]}\n\ndata: [DONE]\n\n"))}, nil
+	})
+	stream := func() string {
+		return get(h.Stream, "/chat/stream", map[string]string{"id": fmt.Sprint(id)}, nil).Body.String()
+	}
+	show := func() string {
+		return get(h.Show, "/chat", map[string]string{"id": fmt.Sprint(id)}, nil).Body.String()
+	}
+	stream()
+	body := show()
+	if !strings.Contains(body, "generate a reply.") || strings.Contains(body, "private backend details") {
+		t.Error("reload should show the same plain-language failure without technical details")
+	}
+	fail = false
+	stream()
+	messages, err := db.ListMessages(h.DB, id)
+	if err != nil || len(messages) != 2 || messages[1].Role != "narrator" {
+		t.Fatalf("expected a stored reply, got %v, %v", messages, err)
+	}
+	deleteReply := fmt.Sprintf("/chat/%d/messages/%d/delete", id, messages[1].ID)
+	r := httptest.NewRequest(http.MethodPost, deleteReply, strings.NewReader("confirm=1"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("id", fmt.Sprint(id))
+	r.SetPathValue("messageID", fmt.Sprint(messages[1].ID))
+	w := httptest.NewRecorder()
+	h.DeleteMessage(w, r)
+	if w.Code != http.StatusSeeOther || !strings.Contains(show(), "No reply yet.") {
+		t.Fatalf("successful reply should clear the failure, delete returned %d", w.Code)
 	}
 }
 
@@ -609,6 +645,9 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := db.CreatePersona(f.db, db.Persona{Name: "User"}); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	formatTime := func(t time.Time) string { return t.Format("2006-01-02T15:04:05.000Z") }
 	if _, err := f.db.Exec(`UPDATE sessions SET created_at = CASE WHEN id = ? THEN ? ELSE ? END`,
@@ -628,7 +667,7 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 	if w.Code != http.StatusOK || quest < 0 || quiet < quest || strings.Contains(body, "Vault secret") {
 		t.Fatalf("unexpected chat list order or visibility (status %d)", w.Code)
 	}
-	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h", "Titre (facultatif)", "Qui vous incarnez dans cette histoire", "Lieux et histoires dont le conteur peut s’inspirer", html.EscapeString(fmt.Sprintf("Par défaut (%s)", db.DefaultPersona.Name))} {
+	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h", "Titre (facultatif)", "Qui vous incarnez dans cette histoire", "Lieux et histoires dont le conteur peut s’inspirer", "Par défaut (Utilisateur)", ">User</option>"} {
 		if !strings.Contains(body, expected) {
 			t.Errorf("missing chat list content %q", expected)
 		}
@@ -827,6 +866,32 @@ func TestDeleteMessageConfirmation(t *testing.T) {
 	remaining, err = db.ListMessages(f.db, f.session)
 	if err != nil || len(remaining) != 0 {
 		t.Fatalf("confirmed deletion left messages: %v, %v", remaining, err)
+	}
+}
+
+func TestChatListDeleteOffersDialogAndFullPageFallback(t *testing.T) {
+	f := newFixture(t)
+	h := NewChatHandlers(f.db, nil)
+	list := get(h.List, "/chat", nil, nil).Body.String()
+	for _, want := range []string{
+		`data-delete-excerpt="The Quest"`,
+		`id="session-delete-dialog"`,
+		`<noscript><form method="post" action="` + fmt.Sprintf("/chat/%d/delete", f.session) + `"`,
+		"all its messages",
+	} {
+		if !strings.Contains(list, want) {
+			t.Errorf("missing %q in chat list", want)
+		}
+	}
+	r := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/chat/%d/delete", f.session), nil)
+	r.SetPathValue("id", fmt.Sprint(f.session))
+	w := httptest.NewRecorder()
+	h.Delete(w, r)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "all its messages") {
+		t.Errorf("unconfirmed deletion should render the full-page warning, got %d", w.Code)
+	}
+	if _, err := db.GetSession(f.db, f.session); err != nil {
+		t.Fatalf("unconfirmed deletion must leave the session in place: %v", err)
 	}
 }
 

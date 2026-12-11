@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -23,6 +24,48 @@ import (
 type ChatHandlers struct {
 	DB   *sql.DB
 	Gate *VaultGate
+
+	replyFailures *chatReplyFailures
+}
+
+type chatReplyFailure struct {
+	messageID int64
+	key       string
+}
+
+type chatReplyFailures struct {
+	mu        sync.Mutex
+	bySession map[int64]chatReplyFailure
+}
+
+func NewChatHandlers(sqlDB *sql.DB, gate *VaultGate) ChatHandlers {
+	return ChatHandlers{DB: sqlDB, Gate: gate, replyFailures: &chatReplyFailures{
+		bySession: make(map[int64]chatReplyFailure),
+	}}
+}
+
+func (h ChatHandlers) replyFailureKey(sessionID, messageID int64) string {
+	if failures := h.replyFailures; failures != nil {
+		failures.mu.Lock()
+		failure := failures.bySession[sessionID]
+		failures.mu.Unlock()
+		if failure.messageID == messageID {
+			return failure.key
+		}
+	}
+	return "chat.no_reply_yet"
+}
+
+func (h ChatHandlers) setReplyFailure(sessionID, messageID int64, key string) {
+	if failures := h.replyFailures; failures != nil {
+		failures.mu.Lock()
+		defer failures.mu.Unlock()
+		if key == "" {
+			delete(failures.bySession, sessionID)
+			return
+		}
+		failures.bySession[sessionID] = chatReplyFailure{messageID: messageID, key: key}
+	}
 }
 
 // DisplayMessage is the view-model for one rendered chat line: who's
@@ -220,7 +263,10 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	needsReply := len(messages) > 0 && messages[len(messages)-1].Role == "user"
+	var replyKey string
+	if len(messages) > 0 && messages[len(messages)-1].Role == "user" {
+		replyKey = h.replyFailureKey(session.ID, messages[len(messages)-1].ID)
+	}
 	bgOptions, err := h.backgroundOptions(r.Context(), session)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -236,7 +282,7 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	render(w, r, ChatPage(session, display, needsReply, needsReply && r.URL.Query().Get("reply") == "1", resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
+	render(w, r, ChatPage(session, display, replyKey, replyKey != "" && r.URL.Query().Get("reply") == "1", resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
 }
 
 // SessionInfo is the right-hand panel's "what's attached to this
@@ -451,6 +497,7 @@ func (h ChatHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	h.setReplyFailure(id, 0, "")
 	if orphaned, err := db.OrphanedImagePaths(h.DB, candidates); err == nil {
 		for _, p := range orphaned {
 			removeUploadedFile(p)
@@ -726,6 +773,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 			(errors.As(err, &networkError) && networkError.Timeout()) {
 			key, detail = "chat.model_unreachable", ""
 		}
+		h.setReplyFailure(session.ID, messages[len(messages)-1].ID, key)
 		var payload strings.Builder
 		if renderErr := replyFailure(session, key, detail, true).Render(r.Context(), &payload); renderErr != nil {
 			log.Printf("rendering chat stream failure: %v", renderErr)
@@ -888,6 +936,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		}
 		return db.ChatMessage{}, false
 	}
+	h.setReplyFailure(session.ID, 0, "")
 	msg.ID = msgID
 	return msg, true
 }

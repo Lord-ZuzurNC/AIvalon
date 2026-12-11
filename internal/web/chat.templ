@@ -66,7 +66,8 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 					}
 					if !last || m.Role != "user" {
 						<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/branch", sessionID, m.ID)) }>
-							<button type="submit" role="menuitem" title={ i18n.T(ctx, "chat.action_branch_help") }>{ i18n.T(ctx, "chat.action_branch") }</button>
+							<button type="submit" role="menuitem" aria-describedby={ fmt.Sprintf("branch-help-%d", m.ID) }>{ i18n.T(ctx, "chat.action_branch") }</button>
+							<small class="branch-menu-help" id={ fmt.Sprintf("branch-help-%d", m.ID) }>{ i18n.T(ctx, "chat.action_branch_help") }</small>
 						</form>
 					}
 					<button type="button" role="menuitem" onclick="copyMessageContent(this)">{ i18n.T(ctx, "chat.action_copy") }</button>
@@ -111,7 +112,7 @@ templ ChatListPage(sessions []db.SessionPreview, pager Pager, profiles []db.Back
 		} else {
 			@searchFilterInput("chat")
 			{{ now := time.Now() }}
-			<ul class="list-with-actions chat-list" data-search-scope="chat">
+			<ul id="chat-list" class="list-with-actions chat-list" data-search-scope="chat">
 				for _, s := range sessions {
 					<li data-search-name={ s.Title }>
 						<a class="chat-list-link" href={ templ.URL(fmt.Sprintf("/chat/%d", s.ID)) }>
@@ -133,11 +134,12 @@ templ ChatListPage(sessions []db.SessionPreview, pager Pager, profiles []db.Back
 						@OptionsMenu(fmt.Sprintf("options-chat-%d", s.ID), []MenuAction{
 							{Label: i18n.T(ctx, "chat.action_duplicate"), Action: fmt.Sprintf("/chat/%d/duplicate", s.ID)},
 							{Label: i18n.T(ctx, "chat.hide_into_vault"), Action: fmt.Sprintf("/vault/chats/%d/in", s.ID)},
-							{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/chat/%d/delete", s.ID), Danger: true},
+							{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/chat/%d/delete", s.ID), Danger: true, DeleteQuote: &s.Title},
 						})
 					</li>
 				}
 			</ul>
+			@chatDeleteDialog("session-delete", "chat-list", "chat.delete_session_title", "chat.delete_session_warning")
 			@pagerNav(pager)
 			@searchFilterScript()
 		}
@@ -168,68 +170,70 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 				</strong>
 			</header>
 			<form method="post" action="/chat">
-				if vaulted {
-					<input type="hidden" name="vault" value="1"/>
-				}
-				<fieldset>
-					<legend>{ i18n.T(ctx, "chat.characters_legend") }</legend>
-					@characterPickerStrip(characters, "character_ids")
-				</fieldset>
-				<label>
-					{ i18n.T(ctx, "chat.field_title_optional") }
-					<input type="text" name="title" placeholder={ i18n.T(ctx, "chat.title_placeholder") } value=""/>
-				</label>
-				<label>
-					{ i18n.T(ctx, "chat.field_persona_optional") }
-					<select name="persona_id" aria-describedby="session-persona-help">
-						<option value="">{ fmt.Sprintf(i18n.T(ctx, "chat.persona_default_option"), db.DefaultPersona.Name) }</option>
-						for _, p := range personas {
-							<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
-						}
-					</select>
-				</label>
-				<small id="session-persona-help">{ i18n.T(ctx, "chat.persona_help") }</small>
-				<label>
-					{ i18n.T(ctx, "chat.lorebook_field_label") }
-					<select name="lorebook_id" aria-describedby="session-world-help">
-						<option value="">{ i18n.T(ctx, "chat.lorebook_none_option") }</option>
-						for _, l := range lorebooks {
-							if l.IsVaulted {
-								// An <option> can only hold text, so the
-								// vault marker here is the padlock glyph,
-								// not vaultMarker's SVG.
-								<option value={ fmt.Sprintf("%d", l.ID) }>{ fmt.Sprintf(i18n.T(ctx, "chat.lorebook_vault_suffix"), l.Name) }</option>
-							} else {
-								<option value={ fmt.Sprintf("%d", l.ID) }>{ l.Name }</option>
-							}
-						}
-					</select>
-				</label>
-				<small id="session-world-help">{ i18n.T(ctx, "chat.world_help") }</small>
-				<details>
-					<summary>{ i18n.T(ctx, "chat.more_options") }</summary>
+				<div class="session-modal-body">
+					if vaulted {
+						<input type="hidden" name="vault" value="1"/>
+					}
+					<fieldset>
+						<legend>{ i18n.T(ctx, "chat.characters_legend") }</legend>
+						@characterPickerStrip(characters, "character_ids")
+					</fieldset>
 					<label>
-						{ i18n.T(ctx, "chat.field_backend_profile") }
-						<select name="backend_profile_id">
-							for _, p := range profiles {
+						{ i18n.T(ctx, "chat.field_title_optional") }
+						<input type="text" name="title" placeholder={ i18n.T(ctx, "chat.title_placeholder") } value=""/>
+					</label>
+					<label>
+						{ i18n.T(ctx, "chat.field_persona_optional") }
+						<select name="persona_id" aria-describedby="session-persona-help">
+							<option value="">{ fmt.Sprintf(i18n.T(ctx, "chat.persona_default_option"), i18n.T(ctx, "chat.persona_default_name")) }</option>
+							for _, p := range personas {
 								<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
 							}
 						</select>
 					</label>
-					if hasImageProfiles && len(presets) > 0 {
+					<small id="session-persona-help">{ i18n.T(ctx, "chat.persona_help") }</small>
+					<label>
+						{ i18n.T(ctx, "chat.lorebook_field_label") }
+						<select name="lorebook_id" aria-describedby="session-world-help">
+							<option value="">{ i18n.T(ctx, "chat.lorebook_none_option") }</option>
+							for _, l := range lorebooks {
+								if l.IsVaulted {
+									// An <option> can only hold text, so the
+									// vault marker here is the padlock glyph,
+									// not vaultMarker's SVG.
+									<option value={ fmt.Sprintf("%d", l.ID) }>{ fmt.Sprintf(i18n.T(ctx, "chat.lorebook_vault_suffix"), l.Name) }</option>
+								} else {
+									<option value={ fmt.Sprintf("%d", l.ID) }>{ l.Name }</option>
+								}
+							}
+						</select>
+					</label>
+					<small id="session-world-help">{ i18n.T(ctx, "chat.world_help") }</small>
+					<details>
+						<summary>{ i18n.T(ctx, "chat.more_options") }</summary>
 						<label>
-							{ i18n.T(ctx, "chat.field_image_preset_optional") }
-							<select name="image_preset_id">
-								<option value="0">{ i18n.T(ctx, "chat.image_preset_none_option") }</option>
-								for _, p := range presets {
+							{ i18n.T(ctx, "chat.field_backend_profile") }
+							<select name="backend_profile_id">
+								for _, p := range profiles {
 									<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
 								}
 							</select>
-							<small>{ i18n.T(ctx, "chat.image_preset_help") }</small>
 						</label>
-					}
-				</details>
-				<button type="submit">{ i18n.T(ctx, "chat.start_chat") }</button>
+						if hasImageProfiles && len(presets) > 0 {
+							<label>
+								{ i18n.T(ctx, "chat.field_image_preset_optional") }
+								<select name="image_preset_id">
+									<option value="0">{ i18n.T(ctx, "chat.image_preset_none_option") }</option>
+									for _, p := range presets {
+										<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
+									}
+								</select>
+								<small>{ i18n.T(ctx, "chat.image_preset_help") }</small>
+							</label>
+						}
+					</details>
+				</div>
+				<footer><button type="submit">{ i18n.T(ctx, "chat.start_chat") }</button></footer>
 			</form>
 		</article>
 	</dialog>
@@ -249,7 +253,7 @@ templ characterPickerStrip(characters []db.CharacterCard, name string) {
 	} else {
 		<div class="character-picker">
 			for _, c := range characters {
-				<button type="button" class="vignette-card character-pick" aria-pressed="false" title={ c.Name } onclick="toggleCharacterPick(this)">
+				<button type="button" class="vignette-card character-pick" aria-pressed="false" aria-label={ c.Name } title={ c.Name } onclick="toggleCharacterPick(this)">
 					@vignetteFace(c.ImagePath, c.Name)
 					<span class="character-pick-check" aria-hidden="true">✓</span>
 					if c.IsVaulted {
@@ -379,12 +383,12 @@ templ replyFailure(session db.Session, key, detail string, oob bool) {
 	</div>
 }
 
-templ messageDeleteDialog() {
-	<dialog id="message-delete-dialog" data-native-dialog aria-labelledby="message-delete-title" aria-describedby="message-delete-warning message-delete-excerpt">
+templ chatDeleteDialog(id, scope, titleKey, warningKey string) {
+	<dialog id={ id + "-dialog" } class="chat-delete-dialog" data-native-dialog data-delete-scope={ scope } aria-labelledby={ id + "-title" } aria-describedby={ id + "-warning " + id + "-excerpt" }>
 		<article>
-			<header><strong id="message-delete-title">{ i18n.T(ctx, "chat.delete_message_title") }</strong></header>
-			<blockquote id="message-delete-excerpt"></blockquote>
-			<p id="message-delete-warning">{ i18n.T(ctx, "chat.delete_message_warning") }</p>
+			<header><strong id={ id + "-title" }>{ i18n.T(ctx, titleKey) }</strong></header>
+			<blockquote id={ id + "-excerpt" }></blockquote>
+			<p id={ id + "-warning" }>{ i18n.T(ctx, warningKey) }</p>
 			<footer class="delete-confirm-footer">
 				<button type="button" class="secondary" autofocus onclick="this.closest('dialog').close()">{ i18n.T(ctx, "common.cancel") }</button>
 				<form method="post" class="inline-form">
@@ -396,13 +400,13 @@ templ messageDeleteDialog() {
 	</dialog>
 	<script>
 		(function () {
-			var dialog = document.getElementById("message-delete-dialog");
-			var excerpt = document.getElementById("message-delete-excerpt");
+			var dialog = document.currentScript.previousElementSibling;
+			var excerpt = dialog.querySelector("blockquote");
 			var trigger;
 			if (typeof dialog.showModal !== "function") return;
 
 			// Delegation also covers message menus inserted by the SSE swap.
-			document.getElementById("messages").addEventListener("submit", function (event) {
+			document.getElementById(dialog.dataset.deleteScope).addEventListener("submit", function (event) {
 				var form = event.target;
 				if (!form.hasAttribute("data-delete-excerpt")) return;
 				event.preventDefault();
@@ -420,7 +424,7 @@ templ messageDeleteDialog() {
 	</script>
 }
 
-templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
+templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
 	@pageLayout(session.Title, "chats", true) {
  {{ hasImageProfiles := len(imageForm.Profiles) > 0 }}
 		<div
@@ -444,6 +448,16 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				@BackLink("/chat", i18n.T(ctx, "nav.chats"))
 			}
 			<div class="chat-header">
+				<button type="button" class="chat-nav-toggle" aria-label={ i18n.T(ctx, "nav.menu") } aria-controls="site-sidebar" aria-expanded="false">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+						<path d="M4 6h16M4 12h16M4 18h16"></path>
+					</svg>
+				</button>
+				if session.IsVaulted {
+					<a class="chat-back-phone" href="/vault?tab=chats" aria-label={ i18n.T(ctx, "chat.back_to_vault_chats") }>←</a>
+				} else {
+					<a class="chat-back-phone" href="/chat" aria-label={ i18n.T(ctx, "chat.back_to_chats") }>←</a>
+				}
 				{{ avatarImage := "" }}
 				for _, character := range info.Characters {
 					if avatarImage == "" && character.ImagePath != "" {
@@ -461,11 +475,6 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 						<path d="M12 6a9 9 0 0 0-9-2v15a9 9 0 0 1 9 2 9 9 0 0 1 9-2V4a9 9 0 0 0-9 2v15"></path>
 					</svg>
 					<span class="session-panel-toggle-label" aria-hidden="true">{ i18n.T(ctx, "chat.panel_story") }</span>
-				</button>
-				<button type="button" class="chat-nav-toggle" aria-label={ i18n.T(ctx, "nav.menu") } aria-controls="site-sidebar" aria-expanded="false">
-					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-						<path d="M4 6h16M4 12h16M4 18h16"></path>
-					</svg>
 				</button>
 			</div>
 			<script>
@@ -559,14 +568,14 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 							@replyFailure(session, "chat.model_unreachable", "", false)
 						</template>
 					}
-					if needsReply {
+					if replyKey != "" {
 						<div id="reply-retry" hidden?={ startReply }>
-							@replyNotice(session, "chat.no_reply_yet", "")
+							@replyNotice(session, replyKey, "")
 						</div>
 					}
 				</div>
 			</div>
-			@messageDeleteDialog()
+			@chatDeleteDialog("message-delete", "messages", "chat.delete_message_title", "chat.delete_message_warning")
 			<!-- Filled by an out-of-band SSE swap (ContextTrimNotice) when
 			     this reply's prompt had to leave old messages out. -->
 			<div id="context-trim-notice" class="context-trim-notice" role="status" aria-live="polite"></div>
@@ -971,7 +980,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 				}
 			</div>
 			<div id="session-tabpanel-appearance" role="tabpanel" aria-labelledby="session-tab-appearance" tabindex="0" hidden="hidden">
-				<h3>{ i18n.T(ctx, "chat.panel_tab_background") }</h3>
+				<h3 class="appearance-heading">{ i18n.T(ctx, "chat.panel_tab_background") }</h3>
 				if len(bgOptions) == 0 {
 					<p><em>{ i18n.T(ctx, "chat.panel_background_empty") }</em></p>
 				} else {
@@ -986,7 +995,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					</form>
 				}
 				<fieldset class="chat-layout-options">
-					<legend>{ i18n.T(ctx, "chat.layout_label") }</legend>
+					<legend class="appearance-heading">{ i18n.T(ctx, "chat.layout_label") }</legend>
 					<label><input type="radio" name="chat-layout" value="list" checked/>{ i18n.T(ctx, "chat.layout_list") }</label>
 					<label><input type="radio" name="chat-layout" value="bubble"/>{ i18n.T(ctx, "chat.layout_bubble") }</label>
 				</fieldset>
