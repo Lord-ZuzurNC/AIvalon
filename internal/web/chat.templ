@@ -28,7 +28,9 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 				</figure>
 			} else {
 				<p>
-					if m.Speaker != "" {
+					if m.Role == "narrator" {
+                        <strong>{ i18n.T(ctx, "chat.narrator") }:</strong>{ " " }
+                    } else if m.Speaker != "" {
 						<strong>{ m.Speaker }:</strong>{ " " }
 					}
 					@templ.Raw(m.ContentHTML)
@@ -46,7 +48,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 							</form>
 						}
 						<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/branch", sessionID, m.ID)) }>
-							<button type="submit" role="menuitem">{ i18n.T(ctx, "chat.action_branch") }</button>
+							<button type="submit" role="menuitem" title={ i18n.T(ctx, "chat.action_branch_help") }>{ i18n.T(ctx, "chat.action_branch") }</button>
 						</form>
 					}
 					<button type="button" role="menuitem" onclick="copyMessageContent(this)">{ i18n.T(ctx, "chat.action_copy") }</button>
@@ -59,20 +61,24 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 		if m.Role == "user" {
 			<form class="message-edit-form" style="display:none" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/edit", sessionID, m.ID)) }>
 				<textarea name="content" rows="3">{ m.Content }</textarea>
-				<button type="submit">{ i18n.T(ctx, "chat.save_regenerate") }</button>
+				<div class="chat-action-row">
+					<button type="submit" name="mode" value="save">{ i18n.T(ctx, "common.action_save") }</button>
+					<button type="submit" name="mode" value="regenerate" class="secondary">{ i18n.T(ctx, "chat.save_regenerate") }</button>
+					<button type="button" class="secondary" onclick="cancelEditForm(this)">{ i18n.T(ctx, "common.cancel") }</button>
+				</div>
 			</form>
 		}
 	</div>
 }
 
-templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset) {
-	@Layout(i18n.T(ctx, "chat.title"), "chats") {
+templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles bool) {
+	@Layout(i18n.T(ctx, "nav.chats"), "chats") {
 		if len(profiles) == 0 {
 			<div class="page-header">
-				<h1>{ i18n.T(ctx, "chat.title") }</h1>
+				<h1>{ i18n.T(ctx, "nav.chats") }</h1>
 			</div>
 		} else {
-			@PageHeaderWithCreate(i18n.T(ctx, "chat.title"), "session-modal", i18n.T(ctx, "chat.new_session"))
+			@PageHeaderWithCreate(i18n.T(ctx, "nav.chats"), "session-modal", i18n.T(ctx, "chat.new_session"))
 		}
 		if len(sessions) == 0 {
 			<p><em>{ i18n.T(ctx, "chat.empty_sessions") }</em></p>
@@ -96,7 +102,7 @@ templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProf
 		if len(profiles) == 0 {
 			@templ.Raw(i18n.T(ctx, "chat.no_backend_html"))
 		} else {
-			@sessionModal(profiles, personas, characters, lorebooks, presets, false)
+			@sessionModal(profiles, personas, characters, lorebooks, presets, hasImageProfiles, false)
 		}
 	}
 }
@@ -106,7 +112,7 @@ templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProf
 // vaulted and plain characters/lorebooks; the vaulted ones carry a
 // vault marker — the only place the two kinds are ever listed side
 // by side, so two same-named items stay distinguishable).
-templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, vaulted bool) {
+templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles, vaulted bool) {
 	<dialog id="session-modal">
 		<article>
 			<header>
@@ -127,14 +133,10 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 					{ i18n.T(ctx, "chat.field_title") }
 					<input type="text" name="title" placeholder={ i18n.T(ctx, "chat.title_placeholder") } value=""/>
 				</label>
-				<label>
-					{ i18n.T(ctx, "chat.field_backend_profile") }
-					<select name="backend_profile_id">
-						for _, p := range profiles {
-							<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
-						}
-					</select>
-				</label>
+				<fieldset>
+					<legend>{ i18n.T(ctx, "chat.characters_legend") }</legend>
+					@characterPickerStrip(characters, "character_ids")
+				</fieldset>
 				<label>
 					{ i18n.T(ctx, "chat.field_persona_optional") }
 					<select name="persona_id">
@@ -144,22 +146,6 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 						}
 					</select>
 				</label>
-				if len(presets) > 0 {
-					<label>
-						{ i18n.T(ctx, "chat.field_image_preset_optional") }
-						<select name="image_preset_id">
-							<option value="0">{ i18n.T(ctx, "chat.image_preset_none_option") }</option>
-							for _, p := range presets {
-								<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
-							}
-						</select>
-						<small>{ i18n.T(ctx, "chat.image_preset_help") }</small>
-					</label>
-				}
-				<fieldset>
-					<legend>{ i18n.T(ctx, "chat.characters_legend") }</legend>
-					@characterPickerStrip(characters, "character_ids")
-				</fieldset>
 				<label>
 					{ i18n.T(ctx, "chat.lorebook_field_label") }
 					<select name="lorebook_id">
@@ -176,6 +162,29 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 						}
 					</select>
 				</label>
+				<details>
+					<summary>{ i18n.T(ctx, "chat.more_options") }</summary>
+					<label>
+						{ i18n.T(ctx, "chat.field_backend_profile") }
+						<select name="backend_profile_id">
+							for _, p := range profiles {
+								<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
+							}
+						</select>
+					</label>
+					if hasImageProfiles && len(presets) > 0 {
+						<label>
+							{ i18n.T(ctx, "chat.field_image_preset_optional") }
+							<select name="image_preset_id">
+								<option value="0">{ i18n.T(ctx, "chat.image_preset_none_option") }</option>
+								for _, p := range presets {
+									<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
+								}
+							</select>
+							<small>{ i18n.T(ctx, "chat.image_preset_help") }</small>
+						</label>
+					}
+				</details>
 				<button type="submit">{ i18n.T(ctx, "chat.start_chat") }</button>
 			</form>
 		</article>
@@ -304,7 +313,29 @@ templ imageIcon() {
 	</svg>
 }
 
-templ ChatPage(session db.Session, messages []DisplayMessage, needsReply bool, coverImage string, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
+templ retryReply(sessionID int64) {
+	<a href={ templ.URL(fmt.Sprintf("/chat/%d?reply=1", sessionID)) }>{ i18n.T(ctx, "chat.retry") }</a>
+}
+
+templ replyFailure(sessionID int64, key, detail string, oob bool) {
+	<div id="live" aria-live="polite" if oob { hx-swap-oob="true" }>
+		<div class="message message-narrator">
+			<p>{ i18n.T(ctx, key) }</p>
+			if detail != "" {
+				<details class="reply-error-detail">
+					<summary>{ i18n.T(ctx, "chat.technical_details") }</summary>
+					{ detail }
+				</details>
+			}
+			<div class="chat-action-row">
+				@retryReply(sessionID)
+				<a href="/settings">{ i18n.T(ctx, "settings.title") }</a>
+			</div>
+		</div>
+	</div>
+}
+
+templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
 	@Layout(session.Title, "chats") {
 		<div
 			if session.BackgroundImagePath != "" {
@@ -315,53 +346,102 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply bool, c
 			<script>
 				// Applied before #messages parses so a saved Bubble
 				// layout doesn't flash as List first.
-				if (localStorage.getItem("aivalon-chat-layout") === "bubble") {
-					document.currentScript.parentElement.classList.add("chat-bubbles");
-				}
+				try {
+					if (localStorage.getItem("aivalon-chat-layout") === "bubble") {
+						document.currentScript.parentElement.classList.add("chat-bubbles");
+					}
+				} catch (_) {}
 			</script>
 			if session.IsVaulted {
 				@BackLink("/vault?tab=chats", i18n.T(ctx, "common.nav_vault"))
 			} else {
-				@BackLink("/chat", i18n.T(ctx, "chat.title"))
+				@BackLink("/chat", i18n.T(ctx, "nav.chats"))
 			}
 			<div class="chat-header">
-				<img class="chat-cover" src={ coverImage } alt=""/>
+				if cover.Initial != "" {
+					<span class="chat-cover chat-cover-initial" data-cover-variant={ fmt.Sprint(cover.Variant) } aria-hidden="true">{ cover.Initial }</span>
+				} else {
+					<img class="chat-cover" src={ cover.Image } alt=""/>
+				}
 				<h1>{ session.Title }</h1>
-				<button type="button" class="view-toggle-btn chat-layout-toggle" onclick="toggleChatLayout()" data-label-list={ i18n.T(ctx, "chat.layout_list") } data-label-bubble={ i18n.T(ctx, "chat.layout_bubble") } aria-label={ i18n.T(ctx, "chat.layout_list") } title={ i18n.T(ctx, "chat.layout_list") }>☰</button>
-				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } onclick="document.getElementById('session-panel').classList.toggle('open')">☰</button>
+				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="9"></circle>
+						<path d="M12 11v5m0-8h.01"></path>
+					</svg>
+				</button>
 			</div>
 			<div class="chat-messages-wrap">
-				<div id="messages">
+				<div id="messages" role="log">
 					if len(messages) == 0 {
 						<p><em>{ i18n.T(ctx, "chat.no_messages_yet") }</em></p>
 					}
 					for _, m := range messages {
 						@MessageBlock(session.ID, m)
 					}
+					if startReply {
+						<div
+							id="reply-stream"
+							hx-ext="sse"
+							sse-connect={ fmt.Sprintf("/chat/%d/stream", session.ID) }
+							sse-swap="message,reply-error"
+							sse-close="done"
+							hx-swap="none"
+						>
+							<div id="live" aria-live="polite" aria-busy="true">
+								<div class="message message-narrator">
+									<div class="message-header">
+										<p>
+											<strong>
+												if len(info.Characters) == 1 {
+													{ info.Characters[0].Name }
+												} else {
+													{ i18n.T(ctx, "chat.narrator") }
+												}
+												{ ":" }
+											</strong>{ " " }
+											<span id="reply-placeholder">{ i18n.T(ctx, "chat.reply_pending") }</span><span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span>
+										</p>
+									</div>
+								</div>
+							</div>
+						</div>
+						<template id="reply-network-failure">
+							@replyFailure(session.ID, "chat.reply_failed", "", false)
+						</template>
+					}
+					if needsReply {
+						<div id="reply-retry" hidden?={ startReply }>
+							@retryReply(session.ID)
+						</div>
+					}
 				</div>
-				if needsReply {
-					<div
-						id="live"
-						hx-ext="sse"
-						sse-connect={ fmt.Sprintf("/chat/%d/stream", session.ID) }
-						sse-swap="message"
-						hx-swap="beforeend"
-					></div>
-				}
 			</div>
 			<!-- Filled by an out-of-band SSE swap (ContextTrimNotice) when
 			     this reply's prompt had to leave old messages out. -->
 			<div id="context-trim-notice" class="context-trim-notice" role="status" aria-live="polite"></div>
-			<div class="chat-input-toolbar">
-				@generateImageButton(hasLLMReply(messages) && !DemoMode)
-			</div>
 			@imageGenModal(session.ID, imageForm, imageForm.activePreset(session.ImagePresetID))
-			<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages", session.ID)) } class="chat-input-row">
-				<input type="text" name="content" placeholder={ i18n.T(ctx, "chat.say_something_placeholder") } autocomplete="off" required="required"/>
-				<button type="submit" class="send-button" aria-label={ i18n.T(ctx, "chat.send") }>
-					@sendIcon()
-				</button>
-			</form>
+			<div id="copy-status" role="status" aria-live="polite" data-copied={ i18n.T(ctx, "chat.copied") }></div>
+			<div class="chat-composer">
+				<div class="chat-input-toolbar">
+					@generateImageButton(hasLLMReply(messages) && !DemoMode)
+				</div>
+				<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages", session.ID)) } class="chat-input-row" data-session-id={ fmt.Sprint(session.ID) }>
+					<input type="hidden" name="composer" value="1"/>
+					<label for="chat-content" class="visually-hidden">{ i18n.T(ctx, "chat.compose_message") }</label>
+					<textarea id="chat-content" name="content" rows="1" placeholder={ i18n.T(ctx, "chat.say_something_placeholder") } autocomplete="off" required></textarea>
+					<button id="chat-send" type="submit" class="send-button" hidden?={ startReply } aria-label={ i18n.T(ctx, "chat.send") }>
+						@sendIcon()
+					</button>
+					if startReply {
+						<button id="chat-stop" type="button" class="send-button" disabled aria-label={ i18n.T(ctx, "chat.stop") } title={ i18n.T(ctx, "chat.stop") }>
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<rect x="6" y="6" width="12" height="12" rx="1"></rect>
+							</svg>
+						</button>
+					}
+				</form>
+			</div>
 		</div>
 		@sessionPanel(session, bgOptions, info, messages, imageForm.Presets)
 		<script>
@@ -380,101 +460,206 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply bool, c
 				document.body.addEventListener("htmx:oobAfterSwap", scrollChatToBottom);
 			})();
 
-			// Edit toggles a hidden <form> per message rather than
-			// navigating anywhere — cheaper than a modal for a single
-			// textarea, and keeps Save a plain form POST (no JS needed
-			// for the actual edit, only for revealing it). The button
-			// lives inside this message's own "⋮" dropdown, so the
-			// form to toggle is always the sibling found by walking up
-			// to .message — no id/lookup needed.
+			(function () {
+				var field = document.getElementById("chat-content");
+				var send = document.getElementById("chat-send");
+				var form = field.form;
+				var touch = matchMedia("(pointer: coarse)");
+				var draftKey = "aivalon-draft-" + form.dataset.sessionId;
+				var submittedKey = draftKey + "-submitted";
+				var url = new URL(location.href);
+
+				try {
+					var draft = localStorage.getItem(draftKey);
+					if (url.searchParams.get("sent") === "1" && draft === sessionStorage.getItem(submittedKey)) {
+						localStorage.removeItem(draftKey);
+						draft = null;
+					}
+					sessionStorage.removeItem(submittedKey);
+					field.value = draft || "";
+				} catch (_) {}
+				if (url.searchParams.has("reply") || url.searchParams.has("sent")) {
+					url.searchParams.delete("reply");
+					url.searchParams.delete("sent");
+					history.replaceState(history.state, "", url);
+				}
+
+				function resizeComposer() {
+					var scrollTop = field.scrollTop;
+					field.style.height = "auto";
+					field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + "px";
+					field.scrollTop = scrollTop;
+				}
+				function saveDraft() {
+					try {
+						if (field.value) localStorage.setItem(draftKey, field.value);
+						else localStorage.removeItem(draftKey);
+					} catch (_) {}
+				}
+
+				var width = form.clientWidth;
+				new ResizeObserver(function () {
+					if (width === form.clientWidth) return;
+					width = form.clientWidth;
+					resizeComposer();
+				}).observe(form);
+				resizeComposer();
+				field.addEventListener("input", function () {
+					resizeComposer();
+					saveDraft();
+				});
+				field.addEventListener("keydown", function (event) {
+					if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || touch.matches) return;
+					event.preventDefault();
+					if (!send.hidden && field.value.trim()) form.requestSubmit(send);
+				});
+				form.addEventListener("submit", function (event) {
+					if (send.hidden || !field.value.trim()) {
+						event.preventDefault();
+						return;
+					}
+					saveDraft();
+					try {
+						sessionStorage.setItem(submittedKey, field.value);
+					} catch (_) {}
+				});
+				window.addEventListener("pageshow", function (event) {
+					if (!event.persisted) return;
+					try {
+						field.value = localStorage.getItem(draftKey) || "";
+					} catch (_) {}
+					resizeComposer();
+				});
+			})();
+
+			(function () {
+				var stream = document.getElementById("reply-stream");
+				if (!stream) return;
+
+				var send = document.getElementById("chat-send");
+				var stop = document.getElementById("chat-stop");
+				var source;
+				function finishReply() {
+					stream.removeAttribute("sse-connect");
+					var restoreFocus = document.activeElement === stop;
+					stop.hidden = true;
+					send.hidden = false;
+					if (restoreFocus) send.focus();
+				}
+
+				stream.addEventListener("htmx:sseOpen", function (event) {
+					source = event.detail.source;
+					stop.disabled = false;
+				});
+				stream.addEventListener("htmx:sseBeforeMessage", function (event) {
+					if (event.detail.type === "token") {
+						var placeholder = document.getElementById("reply-placeholder");
+						if (placeholder) placeholder.remove();
+					}
+				});
+				stream.addEventListener("htmx:sseClose", finishReply);
+				stream.addEventListener("htmx:sseError", function (event) {
+					if (stop.hidden) return;
+					event.detail.source.close();
+					finishReply();
+					var fallback = document.getElementById("reply-network-failure");
+					document.getElementById("live").replaceWith(fallback.content.cloneNode(true));
+				});
+				stop.addEventListener("click", function () {
+					source.close();
+					var live = document.getElementById("live");
+					var tokens = document.getElementById("reply-tokens");
+					if (tokens.textContent.trim()) {
+						live.removeAttribute("aria-busy");
+					} else {
+						live.remove();
+						document.getElementById("reply-retry").hidden = false;
+					}
+					finishReply();
+				});
+			})();
+
 			function toggleEditForm(button) {
 				var message = button.closest(".message");
 				var form = message.querySelector(".message-edit-form");
-				form.style.display = form.style.display === "none" ? "block" : "none";
-				// Lets a content-sized bubble widen to fit the textarea.
-				message.classList.toggle("editing", form.style.display === "block");
-				closeOptionsMenu(button);
-				if (form.style.display === "block") {
-					form.querySelector("textarea").focus();
+				var opening = form.style.display === "none";
+				if (!opening) {
+					cancelEditForm(form);
+					return;
 				}
+				form.style.display = "block";
+				message.classList.add("editing");
+				closeOptionsMenus();
+				form.querySelector("textarea").focus();
 			}
 
-			// Copy reads the message's own raw content back out of its
-			// data-content attribute — never re-serializes it into a JS
-			// string literal, so there's no quoting/escaping to get
-			// wrong for apostrophes, backslashes, or newlines.
-			// List/Bubble layout, remembered globally (not per session)
-			// in localStorage. The button shows the CURRENT layout's
-			// own glyph (☰/💬), same convention as viewToggle. 💬
-			// (U+1F4AC SPEECH BALLOON) over 🗩 (U+1F5E9 LEFT SPEECH
-			// BUBBLE) on purpose — Lord's bug report: 🗩 has no glyph
-			// on stock Android (Pixel 8 Pro), renders as a tofu box.
-			// 💬 is near-universally supported.
-			function syncChatLayoutToggle() {
-				var bubble = document.querySelector(".chat-page-bg").classList.contains("chat-bubbles");
-				var btn = document.querySelector(".chat-layout-toggle");
-				var label = bubble ? btn.dataset.labelBubble : btn.dataset.labelList;
-				btn.textContent = bubble ? "💬" : "☰";
-				btn.setAttribute("aria-label", label);
-				btn.setAttribute("title", label);
+			function cancelEditForm(element) {
+				var message = element.closest(".message");
+				var form = message.querySelector(".message-edit-form");
+				form.reset();
+				form.style.display = "none";
+				message.classList.remove("editing");
+				closeOptionsMenus();
+				message.querySelector(".options-trigger").focus();
 			}
-			function toggleChatLayout() {
-				var bubble = document.querySelector(".chat-page-bg").classList.toggle("chat-bubbles");
-				localStorage.setItem("aivalon-chat-layout", bubble ? "bubble" : "list");
-				syncChatLayoutToggle();
-			}
-			syncChatLayoutToggle();
 
-			function copyMessageContent(button) {
+			document.getElementById("messages").addEventListener("keydown", function (event) {
+				if (event.key === "Escape" && event.target.closest(".message-edit-form")) {
+					event.preventDefault();
+					cancelEditForm(event.target);
+				}
+			});
+
+			var copyStatusTimer;
+			async function copyMessageContent(button) {
 				var message = button.closest(".message");
-				navigator.clipboard.writeText(message.dataset.content);
-				closeOptionsMenu(button);
-			}
-
-			// Both actions above run without leaving the page, unlike
-			// Regenerate/Branch/Delete (plain form POSTs that navigate
-			// away), so their "⋮" dropdown would otherwise stay open
-			// after the click — this closes whichever one the button
-			// lives in.
-			function closeOptionsMenu(button) {
-				var dropdown = button.closest(".options-dropdown");
-				if (dropdown) {
-					// Shared helper (Layout) also resets aria-expanded.
-					closeOptionsMenus();
-					var trigger = document.querySelector('.options-trigger[data-menu-id="' + dropdown.id + '"]');
-					if (trigger) {
+				var trigger = message.querySelector(".options-trigger");
+				var status = document.getElementById("copy-status");
+				closeOptionsMenus();
+				trigger.focus();
+				try {
+					await navigator.clipboard.writeText(message.dataset.content);
+				} catch (_) {
+					var field = document.createElement("textarea");
+					field.value = message.dataset.content;
+					field.className = "copy-field";
+					field.readOnly = true;
+					document.body.appendChild(field);
+					try {
+						field.select();
+						if (!document.execCommand("copy")) return;
+					} catch (_) {
+						return;
+					} finally {
+						field.remove();
 						trigger.focus();
 					}
 				}
+				clearTimeout(copyStatusTimer);
+				status.textContent = status.dataset.copied;
+				copyStatusTimer = setTimeout(function () { status.textContent = ""; }, 2000);
 			}
+
 		</script>
 	}
 }
 
-// sessionPanel is the collapsible right-hand card with this session's
-// own info — opened via the chat-header's "☰" button (plain CSS
-// :not/.open toggle, no htmx needed for a client-only show/hide).
-// Tabs reuse Settings' exact [hidden]+aria-selected pattern (see
-// switchPanelTab below, a copy of settings.templ's switchSettingsTab —
-// each page owns its own script in this codebase, nothing shared
-// globally, so duplicating ~8 lines beats inventing a shared-script
-// mechanism for one function).
 templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info SessionInfo, messages []DisplayMessage, presets []db.ImagePreset) {
-	<aside id="session-panel" class="session-panel">
+	<dialog id="session-panel" class="session-panel" data-native-dialog aria-labelledby="session-panel-title">
 		<div class="session-panel-header">
-			<strong>{ i18n.T(ctx, "chat.session_heading") }</strong>
-			<button type="button" aria-label={ i18n.T(ctx, "common.close") } onclick="document.getElementById('session-panel').classList.remove('open')">×</button>
+			<strong id="session-panel-title">{ i18n.T(ctx, "chat.session_heading") }</strong>
+			<button type="button" aria-label={ i18n.T(ctx, "common.close") } autofocus>×</button>
 		</div>
 		<div class="tabs">
-			<div role="tablist" class="tab-list">
-				<button type="button" role="tab" class="tab-btn" data-tab-target="summary" aria-selected="true" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_summary") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="characters" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "character.title") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="world" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "world.title") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="persona" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_persona") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="gallery" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_gallery") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="background" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_background") }</button>
+			<div role="tablist" class="tab-list" aria-labelledby="session-panel-title">
+				<button type="button" role="tab" class="tab-btn" id="session-tab-summary" aria-controls="session-tabpanel-summary" aria-selected="true" tabindex="0">{ i18n.T(ctx, "chat.panel_tab_summary") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-characters" aria-controls="session-tabpanel-characters" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "character.title") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-world" aria-controls="session-tabpanel-world" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "world.title") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-persona" aria-controls="session-tabpanel-persona" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_persona") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-gallery" aria-controls="session-tabpanel-gallery" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_gallery") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-background" aria-controls="session-tabpanel-background" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_background") }</button>
 			</div>
-			<div data-tab-panel="summary">
+			<div id="session-tabpanel-summary" role="tabpanel" aria-labelledby="session-tab-summary" tabindex="0">
 				<dl class="session-summary">
 					<dt>{ i18n.T(ctx, "chat.field_backend_profile") }</dt>
 					<dd>
@@ -498,13 +683,20 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<dd>
 						if len(info.Characters) == 0 {
 							<em>{ i18n.T(ctx, "chat.summary_freeform") }</em>
+						} else if len(info.Characters) == 1 {
+							{ i18n.T(ctx, "chat.summary_attached_count_one") }
 						} else {
-							{ fmt.Sprintf(i18n.T(ctx, "chat.summary_attached_count"), len(info.Characters)) }
+							{ fmt.Sprintf(i18n.T(ctx, "chat.summary_attached_count_other"), len(info.Characters)) }
 						}
 					</dd>
 				</dl>
+				<fieldset class="chat-layout-options">
+					<legend>{ i18n.T(ctx, "chat.layout_label") }</legend>
+					<label><input type="radio" name="chat-layout" value="list" checked/>{ i18n.T(ctx, "chat.layout_list") }</label>
+					<label><input type="radio" name="chat-layout" value="bubble"/>{ i18n.T(ctx, "chat.layout_bubble") }</label>
+				</fieldset>
 			</div>
-			<div data-tab-panel="characters" hidden="hidden">
+			<div id="session-tabpanel-characters" role="tabpanel" aria-labelledby="session-tab-characters" tabindex="0" hidden="hidden">
 				if len(info.Characters) == 0 {
 					<p><em>{ i18n.T(ctx, "chat.panel_characters_empty") }</em></p>
 				} else {
@@ -518,7 +710,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					</ul>
 				}
 			</div>
-			<div data-tab-panel="world" hidden="hidden">
+			<div id="session-tabpanel-world" role="tabpanel" aria-labelledby="session-tab-world" tabindex="0" hidden="hidden">
 				if info.LorebookName == "" {
 					<p><em>{ i18n.T(ctx, "chat.panel_world_empty") }</em></p>
 				} else {
@@ -535,7 +727,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					}
 				}
 			</div>
-			<div data-tab-panel="persona" hidden="hidden">
+			<div id="session-tabpanel-persona" role="tabpanel" aria-labelledby="session-tab-persona" tabindex="0" hidden="hidden">
 				<p><strong>{ info.Persona.Name }</strong></p>
 				if info.Persona.Description != "" {
 					<p>{ info.Persona.Description }</p>
@@ -543,7 +735,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<p><em>{ i18n.T(ctx, "chat.panel_persona_no_description") }</em></p>
 				}
 			</div>
-			<div data-tab-panel="gallery" hidden="hidden">
+			<div id="session-tabpanel-gallery" role="tabpanel" aria-labelledby="session-tab-gallery" tabindex="0" hidden="hidden">
 				<!-- Same plain POST+Apply+redirect form as the Background tab. -->
 				<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/image-preset", session.ID)) }>
 					<label>
@@ -576,7 +768,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<p><em>@templ.Raw(i18n.T(ctx, "chat.panel_gallery_empty_html"))</em></p>
 				}
 			</div>
-			<div data-tab-panel="background" hidden="hidden">
+			<div id="session-tabpanel-background" role="tabpanel" aria-labelledby="session-tab-background" tabindex="0" hidden="hidden">
 				if len(bgOptions) == 0 {
 					<p><em>{ i18n.T(ctx, "chat.panel_background_empty") }</em></p>
 				} else {
@@ -593,17 +785,94 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 			</div>
 		</div>
 		<script>
-			function switchPanelTab(button) {
-				var target = button.dataset.tabTarget;
-				button.parentElement.querySelectorAll(".tab-btn").forEach(function (btn) {
-					btn.setAttribute("aria-selected", String(btn === button));
+			(function () {
+				var panel = document.getElementById("session-panel");
+				var toggle = document.querySelector(".session-panel-toggle");
+				var close = panel.querySelector(".session-panel-header button");
+				var docked = matchMedia("(min-width: 1200px)");
+
+				var chat = toggle.closest(".chat-page-bg");
+				var layout = panel.querySelector(".chat-layout-options");
+				var savedLayout = chat.classList.contains("chat-bubbles") ? "bubble" : "list";
+				layout.querySelector('input[value="' + savedLayout + '"]').checked = true;
+				layout.addEventListener("change", function (event) {
+					var choice = event.target.value;
+					chat.classList.toggle("chat-bubbles", choice === "bubble");
+					try { localStorage.setItem("aivalon-chat-layout", choice); } catch (_) {}
 				});
-				button.closest(".tabs").querySelectorAll("[data-tab-panel]").forEach(function (panel) {
-					panel.hidden = panel.dataset.tabPanel !== target;
+
+				function openPanel() {
+					if (docked.matches) panel.show();
+					else panel.showModal();
+					toggle.setAttribute("aria-expanded", "true");
+					close.focus();
+				}
+				function closePanel() {
+					panel.close();
+					toggle.setAttribute("aria-expanded", "false");
+					toggle.focus();
+				}
+
+				toggle.addEventListener("click", function () {
+					if (panel.open) closePanel();
+					else openPanel();
 				});
-			}
+				close.addEventListener("click", closePanel);
+				panel.addEventListener("cancel", function (event) {
+					event.preventDefault();
+					closePanel();
+				});
+				panel.addEventListener("click", function (event) {
+					if (docked.matches || event.target !== panel) return;
+					var bounds = panel.getBoundingClientRect();
+					if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+						event.clientY < bounds.top || event.clientY >= bounds.bottom) closePanel();
+				});
+				document.addEventListener("keydown", function (event) {
+					if (event.key !== "Escape" || !panel.open || !docked.matches ||
+						document.querySelector("dialog[open]:not(#session-panel), .options-dropdown:not([hidden])")) return;
+					event.preventDefault();
+					closePanel();
+				});
+				docked.addEventListener("change", function () {
+					if (!panel.open) return;
+					var focused = document.activeElement;
+					panel.close();
+					openPanel();
+					if (panel.contains(focused)) focused.focus();
+				});
+
+				var tablist = panel.querySelector('[role="tablist"]');
+				var tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+				function selectTab(selected) {
+					tabs.forEach(function (tab) {
+						var active = tab === selected;
+						tab.setAttribute("aria-selected", String(active));
+						tab.tabIndex = active ? 0 : -1;
+						document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+					});
+				}
+				tablist.addEventListener("click", function (event) {
+					var tab = event.target.closest('[role="tab"]');
+					if (tab) selectTab(tab);
+				});
+				tablist.addEventListener("keydown", function (event) {
+					var index = tabs.indexOf(event.target);
+					if (index < 0) return;
+					switch (event.key) {
+						case "ArrowLeft": index = (index + tabs.length - 1) % tabs.length; break;
+						case "ArrowRight": index = (index + 1) % tabs.length; break;
+						case "Home": index = 0; break;
+						case "End": index = tabs.length - 1; break;
+						default: return;
+					}
+					event.preventDefault();
+					selectTab(tabs[index]);
+					tabs[index].focus();
+				});
+			})();
 		</script>
-	</aside>
+	</dialog>
 }
 
 

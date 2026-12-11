@@ -164,7 +164,7 @@ func TestGenerateImageRefusesNonImageProfile(t *testing.T) {
 	f := newFixture(t)
 	llm, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "chat", Kind: "llm", BaseURL: "http://127.0.0.1:1"})
 	w := postForm(ChatHandlers{DB: f.db}.GenerateImage, f.session, imageForm(llm))
-	if !strings.Contains(w.Body.String(), "pick an image backend profile") {
+	if !strings.Contains(w.Body.String(), "Choose an image generation model.") {
 		t.Fatalf("body: %s", w.Body.String())
 	}
 }

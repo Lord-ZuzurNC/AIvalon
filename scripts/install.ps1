@@ -12,7 +12,7 @@ $AssetRe    = '^llama-b\d+-bin-win-cpu-x64\.zip$'
 # The AIvalon archive itself isn't a GitHub Release asset -- it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever install.ps1 version is running.
-$AivalonTag = 'v0.2-beta-1'
+$AivalonTag = 'v0.3-beta-1'
 $AivalonUrl = "https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AivalonTag/dist/aivalon-windows-x64.zip"
 
 function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }

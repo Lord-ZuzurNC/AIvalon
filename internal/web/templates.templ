@@ -10,7 +10,7 @@ import (
 
 templ Layout(title string, active string) {
 	<!DOCTYPE html>
-	<html lang="en" data-theme="dark">
+	<html lang={ i18n.FromContext(ctx) } data-theme="dark">
 		<head>
 			<!-- Sidebar-collapsed state must be known before the very
 			     first paint — reading it later (even "DOMContentLoaded"-
@@ -110,7 +110,7 @@ templ Layout(title string, active string) {
 				// instead, so this never closes the dialog from a click
 				// meant for its content.
 				document.addEventListener("click", function (e) {
-					if (e.target.tagName === "DIALOG") {
+					if (e.target.tagName === "DIALOG" && !e.target.hasAttribute("data-native-dialog")) {
 						e.target.removeAttribute("open");
 					}
 				});
@@ -144,12 +144,27 @@ templ Layout(title string, active string) {
 						if (trigger) {
 							trigger.setAttribute("aria-expanded", "true");
 						}
+						if (!menu.classList.contains("lang-switcher-dropdown")) {
+							menu.classList.remove("opens-up");
+							menu.style.maxHeight = "";
+							var anchor = menu.parentElement.getBoundingClientRect();
+							var bounds = menu.getBoundingClientRect();
+							var bottom = document.documentElement.clientHeight;
+							var composer = menu.closest(".chat-page-bg")?.querySelector(".chat-composer");
+							if (composer) bottom = Math.min(bottom, composer.getBoundingClientRect().top);
+							var gap = bounds.top - anchor.bottom;
+							var below = bottom - anchor.bottom - gap;
+							var above = anchor.top - gap;
+							var opensUp = bounds.height > below && above > below;
+							menu.classList.toggle("opens-up", opensUp);
+							menu.style.maxHeight = Math.max(0, opensUp ? above : below) + "px";
+						}
 						// Standard menu-button pattern: focus moves into
 						// the menu so arrows/Escape (see a11yScript) work
 						// straight away from the keyboard.
 						var first = menu.querySelector('[role="menuitem"]');
 						if (first) {
-							first.focus();
+							first.focus({ preventScroll: true });
 						}
 					}
 				}
@@ -191,7 +206,7 @@ templ a11yScript() {
 				});
 			}
 			function isManaged(dialog) {
-				return dialog.open && !dialog.matches(":modal");
+				return dialog.open && !dialog.matches(":modal, [data-native-dialog]");
 			}
 			function topDialog() {
 				var open = Array.prototype.filter.call(document.querySelectorAll("dialog[open]"), isManaged);
@@ -223,7 +238,7 @@ templ a11yScript() {
 			new MutationObserver(function (mutations) {
 				mutations.forEach(function (m) {
 					var dialog = m.target;
-					if (dialog.tagName !== "DIALOG" || dialog.matches(":modal")) {
+					if (dialog.tagName !== "DIALOG" || dialog.matches(":modal, [data-native-dialog]")) {
 						return;
 					}
 					if (dialog.open) {
@@ -529,12 +544,13 @@ templ vignetteFace(imagePath, name string) {
 		<img class="vignette-image" src={ imageSrc(imagePath) } alt=""/>
 	} else {
 		{{ initial := "" }}
-		if len(name) > 0 {
-			{{ initial = name[0:1] }}
+		for _, r := range name {
+			{{ initial = string(r) }}
+			{{ break }}
 		}
 		<span class="vignette-image vignette-fallback" aria-hidden="true">{ initial }</span>
 	}
-	<span class="vignette-label">{ name }</span>
+	<span class="vignette-label"><span>{ name }</span></span>
 }
 
 // viewToggle is the List/Grid switch sitting above a list page's own
@@ -628,7 +644,7 @@ type MenuAction struct {
 // one first.
 templ OptionsMenu(menuID string, actions []MenuAction) {
 	<div class="options-menu">
-		<button type="button" class="options-trigger" aria-label="Options" aria-haspopup="true" aria-expanded="false" aria-controls={ menuID } data-menu-id={ menuID } onclick="toggleOptionsMenu(this.dataset.menuId)">⋮</button>
+		<button type="button" class="options-trigger" aria-label={ i18n.T(ctx, "common.options") } aria-haspopup="true" aria-expanded="false" aria-controls={ menuID } data-menu-id={ menuID } onclick="toggleOptionsMenu(this.dataset.menuId)">⋮</button>
 		<div id={ menuID } class="options-dropdown" role="menu" hidden>
 			for _, a := range actions {
 				if a.Href != "" {
@@ -841,7 +857,7 @@ templ searchFilterScript() {
 // as its own page so the plain no-JS delete forms need no changes.
 // "Delete anyway" re-posts with confirm=1; Cancel just goes back.
 // Vaulted chats are listed but never by title (the Vault stays secret).
-templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.SessionRef) {
+templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.SessionRef, warningKey ...string) {
 	@Layout(fmt.Sprintf(i18n.T(ctx, "common.delete_label"), name), active) {
 		<dialog
 			open
@@ -853,23 +869,27 @@ templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.S
 					<a href={ templ.URL(cancelHref) } aria-label={ i18n.T(ctx, "common.close") } rel="prev"></a>
 					<strong>{ fmt.Sprintf(i18n.T(ctx, "common.delete_confirm_title"), name) }</strong>
 				</header>
-				<p>
-					{ fmt.Sprintf(i18n.T(ctx, "common.delete_used_by"), name, len(sessions)) }
-					<strong class="danger-text">{ i18n.T(ctx, "common.delete_warning") }</strong>
-				</p>
-				<ul>
-					for _, s := range sessions {
-						if s.IsVaulted {
-							<li><em>{ i18n.T(ctx, "common.delete_hidden_chat") }</em></li>
-						} else if s.Title == "" {
-							<li><em>{ i18n.T(ctx, "common.delete_untitled_chat") }</em></li>
-						} else {
-							<li>{ s.Title }</li>
+				if len(warningKey) > 0 {
+					<p>{ i18n.T(ctx, warningKey[0]) }</p>
+				} else {
+					<p>
+						{ fmt.Sprintf(i18n.T(ctx, "common.delete_used_by"), name, len(sessions)) }
+						<strong class="danger-text">{ i18n.T(ctx, "common.delete_warning") }</strong>
+					</p>
+					<ul>
+						for _, s := range sessions {
+							if s.IsVaulted {
+								<li><em>{ i18n.T(ctx, "common.delete_hidden_chat") }</em></li>
+							} else if s.Title == "" {
+								<li><em>{ i18n.T(ctx, "common.delete_untitled_chat") }</em></li>
+							} else {
+								<li>{ s.Title }</li>
+							}
 						}
-					}
-				</ul>
+					</ul>
+				}
 				<footer class="delete-confirm-footer">
-					<button type="button" class="secondary" data-cancel-href={ cancelHref } onclick="location.href=this.dataset.cancelHref">{ i18n.T(ctx, "common.cancel") }</button>
+					<button type="button" class="secondary" autofocus data-cancel-href={ cancelHref } onclick="location.href=this.dataset.cancelHref">{ i18n.T(ctx, "common.cancel") }</button>
 					<form method="post" action={ templ.URL(action) } class="inline-form">
 						<input type="hidden" name="confirm" value="1"/>
 						<button type="submit" class="button-danger">{ i18n.T(ctx, "common.delete_anyway") }</button>

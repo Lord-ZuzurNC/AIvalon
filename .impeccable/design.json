@@ -1,0 +1,519 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T23:41:42.695085+00:00",
+  "title": "Design System: AIvalon",
+  "extensions": {
+    "colorMeta": {
+      "night-canvas": {
+        "role": "neutral",
+        "displayName": "Night Canvas",
+        "canonical": "#121020",
+        "tonalRamp": [
+          "#1f1d2f",
+          "#363156",
+          "#4b437e",
+          "#5e54a7",
+          "#847cb9",
+          "#a9a4cb",
+          "#cdcbdf",
+          "#f0f0f5"
+        ]
+      },
+      "parchment": {
+        "role": "neutral",
+        "displayName": "Parchment",
+        "canonical": "#e8e2d4",
+        "tonalRamp": [
+          "#2f2a1e",
+          "#544a33",
+          "#7b6b46",
+          "#a48d58",
+          "#b7a67f",
+          "#cabfa6",
+          "#ded9cc",
+          "#f5f3f0"
+        ]
+      },
+      "mist-muted": {
+        "role": "neutral",
+        "displayName": "Mist Muted",
+        "canonical": "#938c9c",
+        "tonalRamp": [
+          "#262428",
+          "#433f47",
+          "#605a67",
+          "#7d7487",
+          "#9a94a2",
+          "#b7b4bc",
+          "#d5d3d7",
+          "#f2f2f3"
+        ]
+      },
+      "shore-line": {
+        "role": "neutral",
+        "displayName": "Shore Line",
+        "canonical": "#2a2740",
+        "tonalRamp": [
+          "#21202d",
+          "#393651",
+          "#504b76",
+          "#675f9c",
+          "#8a85b1",
+          "#adaac6",
+          "#cfcedd",
+          "#f1f0f4"
+        ]
+      },
+      "lantern-gold": {
+        "role": "primary",
+        "displayName": "Lantern Gold",
+        "canonical": "#cc9f45",
+        "tonalRamp": [
+          "#362b17",
+          "#634e24",
+          "#92712f",
+          "#c59536",
+          "#cfac67",
+          "#d9c397",
+          "#e7dbc4",
+          "#f7f4ee"
+        ]
+      },
+      "lantern-gold-fill": {
+        "role": "primary",
+        "displayName": "Lantern Gold Fill",
+        "canonical": "#c0923a",
+        "tonalRamp": [
+          "#352b17",
+          "#614d26",
+          "#8f6f32",
+          "#c1933b",
+          "#ccaa6a",
+          "#d7c299",
+          "#e6dac5",
+          "#f7f4ee"
+        ]
+      },
+      "lantern-gold-bright": {
+        "role": "primary",
+        "displayName": "Lantern Gold Bright",
+        "canonical": "#e4bd6c",
+        "tonalRamp": [
+          "#392d13",
+          "#69511e",
+          "#9d7624",
+          "#d49c27",
+          "#dab15c",
+          "#e0c690",
+          "#eaddc0",
+          "#f8f4ed"
+        ]
+      },
+      "ember-ink": {
+        "role": "primary",
+        "displayName": "Ember Ink",
+        "canonical": "#1c1526",
+        "tonalRamp": [
+          "#251e2e",
+          "#413453",
+          "#5c477a",
+          "#775aa2",
+          "#9680b5",
+          "#b5a7c9",
+          "#d4ccde",
+          "#f2f0f5"
+        ]
+      },
+      "twilight-lilac": {
+        "role": "secondary",
+        "displayName": "Twilight Lilac",
+        "canonical": "#9b94b3",
+        "tonalRamp": [
+          "#24222b",
+          "#3e3a4d",
+          "#58526f",
+          "#726993",
+          "#928baa",
+          "#b3aec2",
+          "#d2d0da",
+          "#f1f1f4"
+        ]
+      },
+      "twilight-fill": {
+        "role": "secondary",
+        "displayName": "Twilight Fill",
+        "canonical": "#433e63",
+        "tonalRamp": [
+          "#22202d",
+          "#3a3750",
+          "#524d75",
+          "#69619a",
+          "#8b86b0",
+          "#aeabc5",
+          "#d0cedc",
+          "#f1f0f4"
+        ]
+      },
+      "twilight-fill-hover": {
+        "role": "secondary",
+        "displayName": "Twilight Fill Hover",
+        "canonical": "#534c78",
+        "tonalRamp": [
+          "#22202c",
+          "#3b3750",
+          "#534d74",
+          "#6b629a",
+          "#8d86af",
+          "#afabc5",
+          "#d0cedc",
+          "#f1f0f4"
+        ]
+      },
+      "vault-violet": {
+        "role": "tertiary",
+        "displayName": "Vault Violet",
+        "canonical": "#3b1f5e",
+        "tonalRamp": [
+          "#251834",
+          "#40285f",
+          "#5c358c",
+          "#773fbd",
+          "#966dc9",
+          "#b59bd5",
+          "#d3c6e5",
+          "#f2eef6"
+        ]
+      },
+      "heading-gold-1": {
+        "role": "neutral",
+        "displayName": "Heading Gold 1",
+        "canonical": "#e4c583",
+        "tonalRamp": [
+          "#382d15",
+          "#675020",
+          "#997529",
+          "#ce9b2d",
+          "#d6b060",
+          "#dec692",
+          "#e9dcc1",
+          "#f7f4ed"
+        ]
+      },
+      "heading-gold-2": {
+        "role": "neutral",
+        "displayName": "Heading Gold 2",
+        "canonical": "#d4af6a",
+        "tonalRamp": [
+          "#352b17",
+          "#624d25",
+          "#916f30",
+          "#c39339",
+          "#cdaa68",
+          "#d8c298",
+          "#e6dac4",
+          "#f7f4ee"
+        ]
+      },
+      "heading-gold-3": {
+        "role": "neutral",
+        "displayName": "Heading Gold 3",
+        "canonical": "#c7a263",
+        "tonalRamp": [
+          "#332a19",
+          "#5d4a2a",
+          "#8a6b37",
+          "#b98d43",
+          "#c6a670",
+          "#d4bf9c",
+          "#e4d9c7",
+          "#f6f3ee"
+        ]
+      },
+      "card-night": {
+        "role": "neutral",
+        "displayName": "Card Night",
+        "canonical": "#181527",
+        "tonalRamp": [
+          "#211e2f",
+          "#383354",
+          "#4f467b",
+          "#6558a3",
+          "#897fb6",
+          "#aca6c9",
+          "#cfccde",
+          "#f1f0f5"
+        ]
+      },
+      "card-night-raised": {
+        "role": "neutral",
+        "displayName": "Card Night Raised",
+        "canonical": "#1d1a30",
+        "tonalRamp": [
+          "#201e2e",
+          "#383354",
+          "#4e477a",
+          "#6359a3",
+          "#8780b6",
+          "#aba7c9",
+          "#ceccde",
+          "#f0f0f5"
+        ]
+      },
+      "field-night": {
+        "role": "neutral",
+        "displayName": "Field Night",
+        "canonical": "#19172a",
+        "tonalRamp": [
+          "#201e2e",
+          "#373353",
+          "#4c477a",
+          "#6159a2",
+          "#8680b6",
+          "#aaa7c9",
+          "#ceccde",
+          "#f0f0f5"
+        ]
+      },
+      "field-border": {
+        "role": "neutral",
+        "displayName": "Field Border",
+        "canonical": "#332e4d",
+        "tonalRamp": [
+          "#221f2d",
+          "#3a3651",
+          "#524b77",
+          "#685e9d",
+          "#8b84b2",
+          "#aea9c7",
+          "#d0cddd",
+          "#f1f0f4"
+        ]
+      },
+      "placeholder-mist": {
+        "role": "neutral",
+        "displayName": "Placeholder Mist",
+        "canonical": "#8d86a0",
+        "tonalRamp": [
+          "#25232a",
+          "#403d4a",
+          "#5b566b",
+          "#766e8d",
+          "#9590a6",
+          "#b4b1bf",
+          "#d3d1d9",
+          "#f2f1f3"
+        ]
+      },
+      "dusk-blue": {
+        "role": "content",
+        "displayName": "Dusk Blue",
+        "canonical": "#5f8ac2",
+        "tonalRamp": [
+          "#1a2533",
+          "#2b405c",
+          "#395b88",
+          "#4676b6",
+          "#7295c4",
+          "#9eb5d2",
+          "#c7d3e3",
+          "#eff2f6"
+        ]
+      },
+      "lantern-yellow": {
+        "role": "content",
+        "displayName": "Lantern Yellow",
+        "canonical": "#e0c341",
+        "tonalRamp": [
+          "#3a3312",
+          "#6b5c1c",
+          "#9f8822",
+          "#d8b724",
+          "#ddc559",
+          "#e2d38e",
+          "#ebe3bf",
+          "#f8f6ec"
+        ]
+      },
+      "danger-rose": {
+        "role": "danger",
+        "displayName": "Danger Rose",
+        "canonical": "#e06c75",
+        "tonalRamp": [
+          "#381417",
+          "#672025",
+          "#992831",
+          "#cf2c39",
+          "#d75f68",
+          "#de9298",
+          "#e9c1c4",
+          "#f8edee"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles (h1)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles (h2)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sub-sections, dialog titles (h3)."
+      },
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "AIvalon wordmark in the sidebar."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading and form text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Count pills, badges, metadata."
+      }
+    },
+    "shadows": [
+      {
+        "name": "gold-glow",
+        "value": "0 0 1.1rem rgba(204, 159, 69, 0.3)",
+        "purpose": "Primary button hover only."
+      },
+      {
+        "name": "pin-glow",
+        "value": "0 0 0.9rem rgba(204, 159, 69, 0.55)",
+        "purpose": "Filled Vault PIN shape."
+      },
+      {
+        "name": "dropdown",
+        "value": "0 0.25rem 0.75rem rgba(0, 0, 0, 0.4)",
+        "purpose": "Options and language dropdowns."
+      }
+    ],
+    "motion": [
+      {
+        "name": "sidebar-collapse",
+        "value": "150ms ease-out",
+        "purpose": "Sidebar width/padding transition on collapse."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action; gold fill, ember text.",
+      "html": "<button class=\"ds-btn-primary\">Start chat</button>",
+      "css": ".ds-btn-primary{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#c0923a;color:#1c1526;border:1px solid #c0923a;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;cursor:pointer}.ds-btn-primary:hover{background:#d4af5c;border-color:#d4af5c;box-shadow:0 0 1.1rem rgba(204,159,69,.3)}.ds-btn-primary:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-btn-primary:active{background:#c0923a}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Alternative or cancel action.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#433e63;color:#fff;border:1px solid #433e63;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;cursor:pointer}.ds-btn-secondary:hover{background:#534c78;border-color:#534c78}.ds-btn-secondary:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-btn-secondary:active{background:#433e63}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive confirm only.",
+      "html": "<button class=\"ds-btn-danger\">Delete</button>",
+      "css": ".ds-btn-danger{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#e06c75;color:#fff;border:1px solid #e06c75;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;cursor:pointer}.ds-btn-danger:hover{filter:brightness(1.08)}.ds-btn-danger:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-btn-danger:active{filter:none}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Form field on night background.",
+      "html": "<input class=\"ds-input\" placeholder=\"Character name\">",
+      "css": ".ds-input{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#19172a;color:#e8e2d4;border:1px solid #332e4d;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;width:16rem}.ds-input::placeholder{color:#8d86a0}.ds-input:hover{border-color:#433e63}.ds-input:focus-visible{outline:2px solid #cc9f45;outline-offset:2px;border-color:#cc9f45}.ds-input:active{border-color:#cc9f45}"
+    },
+    {
+      "name": "Sidebar Nav",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Vertical rail links; gold fill marks the current page.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" aria-current=\"page\">Chats</a><a href=\"#\">Characters</a><a href=\"#\">Worlds</a><a href=\"#\">Settings</a></nav>",
+      "css": ".ds-nav{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;display:flex;flex-direction:column;gap:.125rem;width:220px;background:#121020;padding:1rem;border-right:1px solid #2a2740}.ds-nav a{color:#e8e2d4;text-decoration:none;padding:.5rem .75rem;border-radius:.5rem}.ds-nav a:hover:not([aria-current]){background:#433e63}.ds-nav a[aria-current]{background:#c0923a;color:#1c1526}.ds-nav a:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-nav a:active{background:#534c78}"
+    },
+    {
+      "name": "Vignette Card with Count Pills",
+      "kind": "card",
+      "refersTo": "vignette-card",
+      "description": "2:3 portrait card for characters/worlds; visible vs vaulted counts swap gold and violet.",
+      "html": "<a href=\"#\" class=\"ds-vignette\"><span class=\"ds-pills\"><span class=\"ds-pill-visible\">3</span><span class=\"ds-pill-vaulted\">1</span></span><span class=\"ds-vignette-initial\">V</span><span class=\"ds-vignette-label\">Veyra</span></a>",
+      "css": ".ds-vignette{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;position:relative;display:block;width:10rem;aspect-ratio:2/3;border-radius:.5rem;overflow:hidden;background:#433e63;text-decoration:none}.ds-vignette:hover{filter:brightness(1.06)}.ds-vignette:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-vignette:active{filter:none}.ds-vignette-initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;font-weight:700;color:#938c9c}.ds-vignette-label{position:absolute;left:0;right:0;bottom:0;padding:.6rem .75rem;font-weight:700;color:#fff;background:linear-gradient(to top,rgba(0,0,0,.85),transparent)}.ds-pills{position:absolute;top:.4rem;left:.4rem;display:flex;gap:.2rem;font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums}.ds-pills>span{padding:.1rem .5rem;border-radius:.4rem;border:1px solid #cc9f45}.ds-pill-visible{background:#cc9f45;color:#3b1f5e}.ds-pill-vaulted{background:#3b1f5e;color:#cc9f45}"
+    },
+    {
+      "name": "Chat Message",
+      "kind": "custom",
+      "refersTo": "chat-bubble-narrator",
+      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and bold Lantern Yellow marks dialogue, including its quote marks.",
+      "html": "<div class=\"ds-msg\"><div class=\"ds-msg-narrator\"><span class=\"ds-action\">She lifts the lantern.</span> <b class=\"ds-dialogue\">\"The tide is turning.\"</b></div><div class=\"ds-msg-user\">I follow her down to the shore.</div></div>",
+      "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#433e63!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#5f8ac2;font-style:normal}.ds-dialogue{color:#e0c341;font-weight:bold}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Isle at Dusk",
+    "overview": "AIvalon borrows its name from Avalon, and its look from the hour that island is said to appear: the sky gone indigo-black, a violet haze low on the water, and one lantern of aged gold showing the way. The user arrives here to step into a story, often late at night and for hours, so the world stays dim, warm and quiet, and the only bright thing on screen is whatever they should touch next.\n\nThe system is built on Pico.css's classless base, re-tinted through Pico's own custom properties in `web/static/aivalon.css`, so every bare element (buttons, inputs, dialogs, tables) inherits the isle without its own rule. Headings speak in an old-style serif; everything the user operates speaks in the system sans. No web fonts, no CDN, no image assets for atmosphere: the app ships as one binary and must look identical offline.\n\nGoing forward the isle gets calmer, not louder. Depth comes from tonal layers of night (canvas, card, raised card); the existing hover glow and the fixed haze-and-stardust background are kept as they are but are not a vocabulary to extend.",
+    "keyCharacteristics": [
+      "One accent, rationed: Lantern Gold marks actions, links, and the active state, nothing else.",
+      "Parchment text on near-black indigo, never pure white on pure black.",
+      "Serif for headings and the brand, system sans for the working interface.",
+      "Prose-first chat: messages read as flowing narration, with a reading column capped at 860px.",
+      "Flat tonal layering; atmosphere is ambient, never a surface treatment on components.",
+      "The sticky chat header ends with a flat Lantern Gold information icon that opens the session panel. Its hit area is at least 44 × 44px and hover uses Twilight Fill. The Summary tab contains the List and Bubbles radio choices and the browser remembers the selected layout. Generate image uses a flat Mist Muted icon and label above the composer. Hover and keyboard focus use Lantern Gold."
+    ],
+    "rules": [
+      {
+        "name": "The One Lantern Rule",
+        "body": "Gold marks what the user can act on or where they are. If a gold element is neither clickable nor the current location, it is wrong (Heading Golds are the single typographic exception).",
+        "section": "colors"
+      },
+      {
+        "name": "The Vault Is Violet Rule",
+        "body": "Vault Violet means \"hidden in the Vault\" and nothing else; never use it as decoration or as a second accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Voices Rule",
+        "body": "Serif tells the story (headings, brand); sans runs the machine (controls, forms, metadata). Never set a button, input, or label in the serif.",
+        "section": "typography"
+      },
+      {
+        "name": "The Calm Water Rule",
+        "body": "New components get depth from the tonal night layers, not from glows, gradients, or shadows. The existing glow, haze, and stardust stay; nothing new joins them.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** set every color through a Pico custom property or the tokens above; theme changes happen in the `:root[data-theme=\"dark\"]` block.",
+      "**Do** keep Lantern Gold (#cc9f45) for actionable and current-location elements only.",
+      "**Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.",
+      "**Do** keep chat prose inside the 860px column and use tabular numerals for counts.",
+      "**Do** check a new screen at phone width (under 640px, 48px icon rail) and with French strings, which run longer.",
+      "**Do** put text over images on a dark layer (black fade or the chat message layers), never a light one."
+    ],
+    "donts": [
+      "**Don't** add a second accent color, or use Vault Violet (#3b1f5e) for anything outside the Vault.",
+      "**Don't** add new glows, gradients, or shadows to components; depth comes from Card Night and Card Night Raised.",
+      "**Don't** load web fonts or any asset from a CDN.",
+      "**Don't** underline links; color already marks them.",
+      "**Don't** set controls or labels in the serif, or headings in the sans.",
+      "**Don't** use pure white (#fff) for body text; white is for text on images and on Twilight or Danger fills only.",
+      "**Don't** turn the sidebar into a horizontal top bar on mobile."
+    ]
+  }
+}

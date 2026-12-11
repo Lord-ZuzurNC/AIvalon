@@ -16,6 +16,8 @@
 	--pico-text-selection-color: rgba(204, 159, 69, 0.3);
 	--pico-muted-color: #938c9c;
 	--pico-muted-border-color: #2a2740;
+	--aivalon-dusk-blue: #5f8ac2;
+	--aivalon-lantern-yellow: #e0c341;
 
 	--pico-primary: #cc9f45;
 	--pico-primary-background: #c0923a;
@@ -56,7 +58,7 @@
 	--pico-form-element-background-color: #19172a;
 	--pico-form-element-border-color: #332e4d;
 	--pico-form-element-color: var(--pico-color);
-	--pico-form-element-placeholder-color: #6b6480;
+	--pico-form-element-placeholder-color: #8d86a0;
 	--pico-form-element-active-border-color: var(--pico-primary);
 	--pico-form-element-focus-color: var(--pico-primary-focus);
 
@@ -65,6 +67,18 @@
 
 	--pico-border-radius: 0.5rem;
 	--pico-button-hover-box-shadow: 0 0 1.1rem rgba(204, 159, 69, 0.3);
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
 }
 
 /* No underline anywhere — Pico's own default (set via this same
@@ -185,13 +199,13 @@ h1, h2, h3,
    blue (Lord's own wording: "pas trop clair") — this needs to read
    as a distinct accent, not a near-white tint. */
 .action {
-	color: #5f8ac2;
-	font-style: italic;
+	color: var(--aivalon-dusk-blue);
+	font-style: normal;
 }
 
 .dialogue {
 	font-weight: bold;
-	color: #e0c341;
+	color: var(--aivalon-lantern-yellow);
 }
 
 /* Pico's classless breakpoints top out at max-width:1200px/1450px on wide
@@ -380,7 +394,7 @@ html.sidebar-collapsed #sidebar-toggle {
    borrowed from the asymmetric-bubble idea (character.ai) but without
    bubbles, since AIvalon's messages read as flowing prose, not short
    back-and-forth lines. */
-.message-narrator {
+:is(.message-narrator, .message-character) {
 	border-left-color: rgba(204, 159, 69, 0.45);
 }
 
@@ -516,9 +530,36 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .chat-header {
+	position: sticky;
+	top: 0;
+	z-index: 11;
+	background: var(--pico-background-color);
 	display: flex;
 	align-items: center;
 	gap: 1rem;
+}
+
+/* On a phone a wrapping title would pin ~200px over the story: keep the
+   sticky header (it holds the panel toggle) to one compact line. */
+@media (max-width: 640px) {
+	.chat-header {
+		gap: 0.5rem;
+	}
+
+	.chat-header .chat-cover {
+		width: 2.25rem;
+		height: 2.25rem;
+	}
+
+	.chat-header h1 {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		font-size: 1.25rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 }
 
 .chat-cover {
@@ -529,8 +570,34 @@ html.sidebar-collapsed #sidebar-toggle {
 	flex-shrink: 0;
 }
 
+.chat-header h1 {
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.chat-cover-initial {
+	display: grid;
+	place-items: center;
+	background: var(--pico-secondary-background);
+	color: var(--pico-color);
+	font-weight: 700;
+}
+
+.chat-cover-initial[data-cover-variant="1"] {
+	background: var(--pico-card-background-color);
+}
+
+.chat-cover-initial[data-cover-variant="2"] {
+	background: var(--pico-muted-border-color);
+}
+
+.chat-cover-initial[data-cover-variant="3"] {
+	background: var(--pico-card-sectioning-background-color);
+}
+
 /* --- Chat input row: toolbar (small, left-aligned "Generate image")
-   above a single-line input+Send row, Send living inside that row
+   above the growing textarea and Send row, Send living inside that row
    rather than stacked below it as its own full-width button. --- */
 .chat-input-toolbar {
 	display: flex;
@@ -551,12 +618,14 @@ html.sidebar-collapsed #sidebar-toggle {
 	color: var(--pico-muted-color);
 }
 
-/* "Generate image" specifically: grey/muted (the .icon-button default
-   above) until there's an actual LLM reply to draw from, then gold —
-   Lord's call, a visible state change rather than a disabled button
-   indistinguishable at a glance from an enabled one. */
-#generate-image-btn:not(:disabled) {
-	border-color: var(--pico-primary);
+#generate-image-btn,
+#generate-image-btn:is(:hover, :focus) {
+	border: 0;
+	transition: none;
+	box-shadow: none;
+}
+
+#generate-image-btn:not(:disabled):is(:hover, :focus-visible) {
 	color: var(--pico-primary);
 }
 
@@ -567,10 +636,13 @@ html.sidebar-collapsed #sidebar-toggle {
 	margin: 0;
 }
 
-.chat-input-row input {
+.chat-input-row textarea {
 	flex: 1 1 0%;
 	min-width: 0;
+	max-height: 40dvh;
 	margin: 0;
+	overflow-y: auto;
+	resize: none;
 }
 
 .send-button {
@@ -1149,6 +1221,21 @@ html.sidebar-collapsed #sidebar-toggle {
 	box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.4);
 }
 
+.options-dropdown[hidden] {
+	display: none;
+}
+
+.options-dropdown.opens-up {
+	top: auto;
+	bottom: 100%;
+	margin-top: 0;
+	margin-bottom: 0.25rem;
+}
+
+.options-dropdown:not(.lang-switcher-dropdown) {
+	overflow-y: auto;
+}
+
 .options-dropdown form {
 	display: contents;
 }
@@ -1427,36 +1514,52 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	background: rgba(0, 0, 0, 0.6);
 }
 
-/* Right-hand session info panel (chat.templ's sessionPanel) — a
-   compact card pinned to the top-right corner of the viewport (fixed
-   positioning, so it stays there through any amount of scrolling in
-   a long session) rather than a full-height off-canvas drawer. Opacity
-   + a small translateY instead of sliding in from off-screen, since
-   there's no "off-screen track" to slide from any more once it's not
-   full height. */
+/* The narrow panel is a modal sheet. On desktop it occupies a
+   reserved gutter beside the reading column. */
 .session-panel {
 	position: fixed;
-	top: 4.5rem;
-	right: 1rem;
-	width: 22rem;
-	max-height: calc(100vh - 6rem);
+	inset: auto 0 0 auto;
+	width: min(100%, 22rem);
+	min-width: 0;
+	max-width: 100%;
+	height: auto;
+	min-height: 0;
+	max-height: calc(100dvh - 1rem);
+	margin: 0;
 	overflow-y: auto;
+	overscroll-behavior: contain;
 	background: var(--pico-card-background-color);
+	backdrop-filter: none;
 	border: 1px solid var(--pico-muted-border-color);
-	border-radius: var(--pico-border-radius, 0.5rem);
-	box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.4);
+	border-radius: var(--pico-border-radius) var(--pico-border-radius) 0 0;
 	padding: 1rem;
+	padding-bottom: max(1rem, env(safe-area-inset-bottom));
 	z-index: 20;
-	opacity: 0;
-	visibility: hidden;
-	transform: translateY(-0.5rem);
-	transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
 }
 
-.session-panel.open {
-	opacity: 1;
-	visibility: visible;
-	transform: translateY(0);
+.session-panel[open] {
+	display: block;
+}
+
+.session-panel::backdrop {
+	background: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
+}
+
+@media (min-width: 1200px) {
+	body:has(.session-panel[open]) {
+		--session-panel-gutter: min(30vw, 23rem);
+	}
+
+	body > main:has(.session-panel[open]) {
+		margin-right: var(--session-panel-gutter);
+	}
+
+	.session-panel {
+		inset: 4.5rem 1rem auto auto;
+		width: calc(var(--session-panel-gutter) - 1rem);
+		max-height: calc(100dvh - 5.5rem);
+		border-radius: var(--pico-border-radius);
+	}
 }
 
 .session-panel-header {
@@ -1484,6 +1587,8 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 .session-panel .tab-btn {
 	padding: 0.3rem 0.5rem;
 	font-size: 0.8rem;
+	box-shadow: none;
+	transition: none;
 }
 
 .session-summary {
@@ -1515,54 +1620,45 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	gap: 0.5rem;
 }
 
-/* Fixed, not just pushed to the flex row's end: Lord's call — a
-   button living inside the (non-sticky) .chat-header used to scroll
-   away with the rest of the page, so reopening/closing the session
-   panel mid-conversation meant scrolling back to the top first. Fixed
-   positioning keeps it reachable the whole time, same idea as the
-   panel it opens. z-index above the panel's own (20) so it stays
-   clickable (to close the panel) even while the panel is open. */
 .session-panel-toggle {
-	position: fixed;
-	top: 1rem;
-	right: 1rem;
-	width: auto;
-	margin: 0;
-	padding: 0.25rem 0.6rem;
-	z-index: 21;
+	display: grid;
+	place-items: center;
+	flex: 0 0 44px;
+	transition: none;
+	min-width: 44px;
+	min-height: 44px;
+	margin: 0 0 0 auto;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--pico-primary);
+	box-shadow: none;
 }
 
-.chat-header {
-	position: relative;
+.session-panel-toggle:is(:hover, :focus) {
+	box-shadow: none;
 }
 
-/* The chat page's own background-image wrapper (set inline per
-   session — see ChatPage) needs its content to stay legible over
-   whatever photo ends up behind it — the .has-bg-image glass rules at
-   the end of this file handle the messages themselves. It's also a column flexbox spanning at least
-   the viewport height so the input row (flex-shrink:0, last child)
-   always ends up at the bottom of the page — Lord's call: a short or
-   empty conversation used to leave it floating right under the last
-   message instead of anchored to the bottom, since it was just
-   whatever came next in normal block flow. .chat-messages-wrap taking
-   the remaining space (flex:1) is what pushes it down there. */
+.session-panel-toggle:hover {
+	background: var(--pico-secondary-background);
+	color: var(--pico-primary-hover);
+}
+
+body:has(.chat-page-bg) {
+	min-height: 100dvh;
+}
+
+body > main:has(.chat-page-bg) {
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 0;
+}
+
 .chat-page-bg {
 	border-radius: var(--pico-border-radius, 0.25rem);
 	display: flex;
+	flex: 1 0 auto;
 	flex-direction: column;
-	/* min-height:100vh alone is computed against the viewport AS THE
-	   MOBILE BROWSER'S OWN TOOLBAR STOOD AT LOAD TIME — on a phone
-	   whose address bar auto-hides on scroll, that's a shorter
-	   viewport than the one you get a moment later once it slides
-	   away, so the page visibly grows/jumps right after load (Lord's
-	   "une barre unie qui apparait en haut... dès que je bouge elle
-	   disparaît"). dvh (dynamic viewport height) tracks the REAL
-	   current viewport instead, eliminating that jump. Declared
-	   second on purpose: a browser that doesn't know the dvh unit
-	   ignores this whole line (invalid value), keeping the vh
-	   fallback above rather than breaking. */
-	min-height: 100vh;
-	min-height: 100dvh;
 }
 
 /* Only a session WITH a background image breaks out of <main>'s own
@@ -1594,26 +1690,20 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	box-sizing: border-box;
 }
 
-/* .chat-messages-wrap holds #messages (the loaded history) and #live
-   (the in-progress/just-finished streamed reply — see Stream's own
-   OOB swap in handlers_chat.go, which replaces #live's own content
-   rather than relocating it into #messages) as ONE flex column that
-   grows to fill the page. #messages used to carry flex:1 itself,
-   which stretched it alone to the page's full height and left #live
-   sitting far below the last real message instead of right after it
-   — Lord's bug report ("sa réponse devrait être juste en dessous").
-   Moving flex:1 up to the shared wrapper keeps both children stacked
-   tight at the top, with any extra space landing below both instead
-   of between them. */
+/* Keep the conversation at the top and the composer at the bottom. */
 .chat-messages-wrap {
 	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
 }
 
-.chat-input-toolbar,
-.chat-input-row {
-	flex-shrink: 0;
+.chat-composer {
+	position: sticky;
+	bottom: 0;
+	z-index: 12;
+	border-top: 1px solid var(--pico-muted-border-color);
+	background: var(--pico-background-color);
+	padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
 }
 
 .options-dropdown button.danger:hover,
@@ -1656,7 +1746,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .tab-btn:hover,
-.tab-btn:focus {
+.tab-btn:focus-visible {
 	--pico-color: #e8e2d4;
 	color: var(--pico-color);
 }
@@ -1763,10 +1853,29 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	   Position/height/border stay as set in the unconditional rule
 	   above (sticky, full height, right border) so it still reads as
 	   a left-hand rail, not a bar. */
-	body > header {
+	body > header,
+	html.sidebar-collapsed > body > header {
 		flex: 0 0 48px;
 		max-width: 48px;
-		padding: 0.75rem 0.25rem;
+		padding: 0.75rem 1px;
+	}
+
+	.chat-page-bg .options-trigger,
+	.lang-switcher-trigger,
+	.session-panel-header button,
+	.chat-page-bg .back-link,
+	.session-panel .tab-btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.lang-switcher-trigger:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.chat-page-bg .back-link {
+		display: inline-flex;
+		align-items: center;
 	}
 
 	.sidebar-header {
@@ -1812,16 +1921,6 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 		display: block;
 		overflow-x: auto;
 		white-space: nowrap;
-	}
-
-	/* The 22rem fixed width (session-panel) is wider than most
-	   phone screens outright; let it fill the viewport instead
-	   (minus a consistent 1rem gutter) rather than overflowing or
-	   getting clipped against the right edge. */
-	.session-panel {
-		width: calc(100vw - 2rem);
-		right: 1rem;
-		left: 1rem;
 	}
 
 	/* Smaller than desktop's 10rem minimum: at 56px now permanently
@@ -1897,6 +1996,10 @@ html.sidebar-collapsed .lang-switcher-dropdown {
    picker. One row that scrolls sideways, never wraps (also on mobile).
    Padding leaves room for the selected glow, which overflow-x:auto
    would otherwise clip. */
+#session-modal form :is(input[type="text"], select, fieldset, details) {
+	margin-bottom: 0.75rem;
+}
+
 .character-picker {
 	display: flex;
 	gap: 0.6rem;
@@ -1924,19 +2027,34 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .character-pick:focus-visible {
-	outline: 2px solid var(--pico-primary-hover);
+	outline: 2px solid var(--pico-primary);
 	outline-offset: 2px;
 }
 
-/* --- Chat layout toggle (ChatPage's .chat-layout-toggle) ---
-   In-flow at the header's end; margin-right clears the fixed ☰
-   (.session-panel-toggle) that sits over the same corner on narrow
-   screens. */
-.chat-layout-toggle {
-	margin-left: auto;
-	margin-right: 3rem;
-	font-size: 0.9rem;
-	flex-shrink: 0;
+.character-pick .vignette-fallback {
+	padding-bottom: 2rem;
+	color: var(--pico-secondary-inverse);
+}
+
+.character-pick .vignette-label {
+	font-size: 0.85rem;
+	line-height: 1.25;
+	overflow-wrap: normal;
+	hyphens: auto;
+}
+
+.character-pick .vignette-label > span {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+.chat-layout-options label {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	margin-inline-end: 0.75rem;
 }
 
 /* Bubble layout: narrator left, user right. #live holds the streaming
@@ -1958,7 +2076,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 
 /* Flatter corner on the speaker's own side; the accent stripe moves
    to that side too. */
-.chat-bubbles .message-narrator {
+.chat-bubbles :is(.message-narrator, .message-character) {
 	align-self: flex-start;
 	border-bottom-left-radius: 0.25rem;
 	border-left: 2px solid rgba(204, 159, 69, 0.45);
@@ -1987,7 +2105,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	padding: 0.55rem 0.85rem;
 	border-bottom: none;
 	border-radius: var(--pico-border-radius, 0.5rem);
-	background: rgba(18, 16, 32, 0.68);
+	background: color-mix(in srgb, var(--pico-background-color) 95%, transparent);
 	-webkit-backdrop-filter: blur(8px);
 	backdrop-filter: blur(8px);
 }
@@ -1996,13 +2114,13 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	border-radius: 1rem;
 }
 
-.chat-bubbles.has-bg-image .message-narrator {
+.chat-bubbles.has-bg-image :is(.message-narrator, .message-character) {
 	border-bottom-left-radius: 0.25rem;
 }
 
 .chat-bubbles.has-bg-image .message-user {
 	border-bottom-right-radius: 0.25rem;
-	background: rgba(29, 26, 48, 0.72);
+	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 98%, transparent);
 }
 
 /* backdrop-filter makes each .message its own stacking context, which
@@ -2011,4 +2129,51 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 .has-bg-image .message:has(.options-dropdown:not([hidden])) {
 	position: relative;
 	z-index: 11;
+}
+
+.chat-action-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.chat-action-row button {
+	width: auto;
+	margin: 0;
+}
+
+.reply-error-detail,
+.reply-error-detail summary,
+#copy-status {
+	color: var(--pico-muted-color);
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+
+#reply-tokens {
+	white-space: pre-wrap;
+}
+
+.send-button[hidden] {
+	display: none;
+}
+
+.copy-field {
+	position: fixed;
+	inset: 0 auto auto 0;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.delete-confirm-footer .button-danger {
+	color: var(--pico-primary-inverse);
+}
+
+#live[aria-busy="true"] {
+	white-space: normal;
+	pointer-events: auto;
+}
+
+#live[aria-busy="true"]::before {
+	content: none;
 }
