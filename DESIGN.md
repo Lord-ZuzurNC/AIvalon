@@ -22,8 +22,8 @@ colors:
   field-night: "#19172a"
   field-border: "#332e4d"
   placeholder-mist: "#8d86a0"
-  dusk-blue: "#5f8ac2"
-  lantern-yellow: "#e0c341"
+  dusk-blue: "#6b95cc"
+  lantern-yellow: "#b39d60"
   danger-rose: "#e06c75"
 typography:
   display:
@@ -154,8 +154,8 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 - **Ember Ink** (#1c1526): text on any gold fill.
 
 ### Secondary
-- **Twilight Lilac** (#9b94b3): secondary text accents.
-- **Twilight Fill** (#433e63, hover #534c78): secondary buttons, nav hover, the user's side of the chat (left/right rule), avatar fallbacks.
+- **Twilight Lilac** (#9b94b3): secondary text accents and the user’s speaker rule.
+- **Twilight Fill** (#433e63, hover #534c78): secondary buttons, nav hover, avatar fallbacks.
 
 ### Tertiary
 - **Vault Violet** (#3b1f5e): only for things hidden in the Vault (vaulted-count pill, vault marker). Gold on violet and violet on gold both clear 4.5:1.
@@ -168,8 +168,8 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 - **Heading Golds** (#e4c583 h1, #d4af6a h2, #c7a263 h3): headings step down from pale to deep gold; h4–h5 use Parchment, h6 Mist Muted.
 
 ### Content colors (chat only)
-- **Dusk Blue** (#5f8ac2, upright): actions and narration delimited by asterisks. The formatter removes the asterisks.
-- **Lantern Yellow** (#e0c341, bold): dialogue in straight double quotes, curly double quotes, or guillemets. The formatter preserves the quote marks.
+- **Dusk Blue** (#6b95cc, upright, 4.71:1 on the lightest background glow): actions and narration delimited by asterisks. The formatter removes the asterisks.
+- **Lantern Yellow** (#b39d60, weight 600, 7.06:1 on Night Canvas): dialogue in straight double quotes, curly double quotes, or guillemets. The formatter preserves the quote marks.
 - **Danger Rose** (#e06c75): destructive buttons and delete glyphs only.
 
 ### Named Rules
@@ -196,10 +196,10 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 
 A two-column shell: a sticky left rail and a single reading column.
 
-- **Sidebar rail:** 220px wide on desktop, full viewport height (`100dvh`), sticky, bordered right with Shore Line. A toggle collapses it to an icon-only rail. Below 640px it is always the icon rail at 48px; it never becomes a top bar.
-- **Main column:** `max-width: 860px`, padding 1.5rem on every viewport (AIvalon owns this padding rather than inheriting Pico's breakpoint-dependent zeroing).
+- **Sidebar rail:** 220px wide on desktop, full viewport height (`100dvh`), sticky, bordered right with Shore Line. A toggle collapses it to an icon-only rail. Below 640px the rail is 48px wide with icons only. On a chat session, the header menu opens the rail as an overlay.
+- **Main column:** `max-width: 860px`, padding 1.5rem on desktop. Phone chat sessions use 0.75rem side padding.
 - **Grids:** card lists use `repeat(auto-fit, minmax(10rem, 1fr))` with a 1rem gap, so a single card fills the row instead of sitting at the minimum.
-- **Chat bubbles** (optional layout): max width `min(75%, 34rem)`; narrator and characters left, user right.
+- **Chat bubbles** (optional layout): max width `min(75%, 34rem)` on desktop and 85% on phones; narrator and characters left, user right.
 - **Spacing rhythm:** 0.125rem (nav gaps), 0.4rem (corner inset of overlays), 0.75rem (message spacing, nav padding), 1rem (grid gaps), 1.5rem (page and rail padding).
 - **Breakpoints:** 640px for the phone layout, 1200px for the docked session panel and its visible Story label. Pico handles the base sizing tiers.
 
@@ -231,10 +231,10 @@ Borders are hairlines: 1px Shore Line for dividers, a 2px left (or right) rule t
 Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill and adds the gold glow. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with white text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill, white text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
 
 ### Chat controls
-The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
+The sticky chat header uses a 1.5rem title capped at two balanced lines and a 2rem round avatar when available. On phones the title fits on one line and a Shore Line border separates the header from the story. The header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
 
 ### Navigation (sidebar)
-Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Hover: Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. A two-letter language badge and the About link sit at the bottom of the rail.
+Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Inactive links turn Lantern Gold on hover and focus over a Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. A two-letter language badge and the About link sit at the bottom of the rail.
 
 ### Inputs
 Field Night background, Field Border, Parchment text, Placeholder Mist placeholder; active border turns Lantern Gold. Selects, textareas and checkboxes follow Pico with the same tokens.
@@ -249,7 +249,7 @@ Chat list rows show the first attached character’s primary avatar or initial, 
 Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border: **visible** count is gold fill with violet text; **vaulted** count is violet fill with gold text. The swap is the meaning.
 
 ### Chat messages (signature)
-Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and characters, and Twilight Fill for the user. Inside, upright Dusk Blue marks actions and bold Lantern Yellow marks dialogue, including its quote marks. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator and characters on Card Night, user on Card Night Raised) with the speaker rule kept on the outer edge.
+Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and characters, and Twilight Lilac for the user (6.50:1 on Night Canvas and 5.86:1 on Card Night Raised). Inside, upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator and characters on Card Night, user on Card Night Raised) with the speaker rule kept on the outer edge.
 
 ### Vault PIN pad
 A modal numeric keypad with a row of PIN shapes that fill gold (with the gold glow) as digits are entered. Backspace, validate, and cancel are separate keys.

@@ -9,6 +9,12 @@ import (
 )
 
 templ Layout(title string, active string) {
+	@pageLayout(title, active, false) {
+		{ children... }
+	}
+}
+
+templ pageLayout(title, active string, chat bool) {
 	<!DOCTYPE html>
 	<html lang={ i18n.FromContext(ctx) } data-theme="dark">
 		<head>
@@ -39,8 +45,11 @@ templ Layout(title string, active string) {
 			<script src="/static/htmx.min.js"></script>
 			<script src="/static/htmx-sse.js"></script>
 		</head>
-		<body>
-			<header>
+		<body class={ templ.KV("chat-screen", chat) }>
+			if chat {
+				<a class="chat-skip-link" href="#chat-content">{ i18n.T(ctx, "chat.skip_to_message_box") }</a>
+			}
+			<header id="site-sidebar">
 				<div class="sidebar-header">
 					<strong class="brand"><span class="nav-label">AIvalon</span></strong>
 					<button id="sidebar-toggle" type="button" aria-label={ i18n.T(ctx, "nav.sidebar_toggle") } aria-expanded="true" title={ i18n.T(ctx, "nav.sidebar_toggle") }>«</button>

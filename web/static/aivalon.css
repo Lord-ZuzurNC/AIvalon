@@ -12,12 +12,13 @@
    ============================================================ */
 :root[data-theme="dark"] {
 	--pico-background-color: #121020;
-	--pico-color: #e8e2d4;
+	--aivalon-parchment: #e8e2d4;
+	--pico-color: var(--aivalon-parchment);
 	--pico-text-selection-color: rgba(204, 159, 69, 0.3);
 	--pico-muted-color: #938c9c;
 	--pico-muted-border-color: #2a2740;
-	--aivalon-dusk-blue: #5f8ac2;
-	--aivalon-lantern-yellow: #e0c341;
+	--aivalon-dusk-blue: #6b95cc;
+	--aivalon-lantern-yellow: #b39d60;
 
 	--pico-primary: #cc9f45;
 	--pico-primary-background: #c0923a;
@@ -204,7 +205,7 @@ h1, h2, h3,
 }
 
 .dialogue {
-	font-weight: bold;
+	font-weight: 600;
 	color: var(--aivalon-lantern-yellow);
 }
 
@@ -300,6 +301,7 @@ body > header nav ul {
 }
 
 body > header nav a {
+	--pico-color: var(--aivalon-parchment);
 	display: flex;
 	align-items: center;
 	padding: 0.5rem 0.75rem;
@@ -314,7 +316,8 @@ body > header nav a[aria-current="page"] {
 	color: var(--pico-primary-inverse);
 }
 
-body > header nav a:not([aria-current="page"]):hover {
+body > header nav a:not([aria-current="page"]):is(:hover, :focus) {
+	color: var(--pico-primary);
 	background: var(--pico-secondary-background);
 }
 
@@ -399,7 +402,7 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .message-user {
-	border-left-color: var(--pico-secondary-background);
+	border-left-color: var(--pico-secondary);
 }
 
 .message-header {
@@ -539,61 +542,53 @@ html.sidebar-collapsed #sidebar-toggle {
 	gap: 1rem;
 }
 
-/* On a phone a wrapping title would pin ~200px over the story: keep the
-   sticky header (it holds the panel toggle) to one compact line. */
-@media (max-width: 640px) {
-	.chat-header {
-		gap: 0.5rem;
-	}
-
-	.chat-header .chat-cover {
-		width: 2.25rem;
-		height: 2.25rem;
-	}
-
-	.chat-header h1 {
-		flex: 1;
-		min-width: 0;
-		margin: 0;
-		font-size: 1.25rem;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-}
-
 .chat-cover {
-	width: 3rem;
-	height: 3rem;
-	border-radius: var(--pico-border-radius, 0.25rem);
+	width: 2rem;
+	height: 2rem;
+	border-radius: 50%;
 	object-fit: cover;
 	flex-shrink: 0;
-}
-
-.chat-header h1 {
-	min-width: 0;
-	margin: 0;
-	overflow-wrap: anywhere;
 }
 
 .chat-cover-initial {
 	display: grid;
 	place-items: center;
-	background: var(--pico-secondary-background);
+	background: inherit;
 	color: var(--pico-color);
 	font-weight: 700;
 }
 
-.chat-cover-initial[data-cover-variant="1"] {
+.chat-header h1 {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	font-size: 1.5rem;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+	overflow: hidden;
+}
+
+.chat-skip-link {
+	position: fixed;
+	z-index: 31;
+	inset: 0.75rem auto auto 0.75rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0 0.75rem;
 	background: var(--pico-card-background-color);
 }
 
-.chat-cover-initial[data-cover-variant="2"] {
-	background: var(--pico-muted-border-color);
+.chat-skip-link:not(:focus) {
+	clip-path: inset(50%);
 }
 
-.chat-cover-initial[data-cover-variant="3"] {
-	background: var(--pico-card-sectioning-background-color);
+.chat-nav-toggle,
+.session-summary-title {
+	display: none;
 }
 
 /* --- Chat input row: toolbar (small, left-aligned "Generate image")
@@ -1197,6 +1192,17 @@ html.sidebar-collapsed #sidebar-toggle {
 	font-size: 1.1rem;
 	line-height: 1;
 	cursor: pointer;
+}
+
+.message .options-trigger {
+	min-height: 44px;
+	transition: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.message:not(:hover, :focus-within) .options-trigger[aria-expanded="false"] {
+		opacity: 0.4;
+	}
 }
 
 .options-trigger:hover,
@@ -1833,6 +1839,7 @@ body > main:has(.chat-page-bg) {
 }
 
 .chat-list-link {
+	--pico-color: var(--aivalon-parchment);
 	display: flex;
 	flex: 1;
 	align-items: center;
@@ -1843,7 +1850,7 @@ body > main:has(.chat-page-bg) {
 	text-decoration: none;
 }
 
-.chat-list-link:is(:hover, :focus-visible) {
+.chat-list-link:is(:hover, :focus) {
 	color: var(--pico-primary);
 }
 
@@ -1932,6 +1939,79 @@ body > main:has(.chat-page-bg) {
 		max-width: 48px;
 		padding: 0.75rem 1px;
 	}
+
+	body.chat-screen > header {
+		display: none;
+		position: fixed;
+		inset: 0 auto 0 0;
+		z-index: 30;
+		width: 48px;
+		background: var(--pico-background-color);
+		transition: none;
+	}
+
+	body.chat-screen.chat-nav-open > header {
+		display: flex;
+	}
+
+	body.chat-screen > header nav a {
+		min-height: 44px;
+		outline-offset: -2px;
+	}
+
+	body.chat-screen > main {
+		padding-inline: 0.75rem;
+	}
+
+	.chat-screen .has-bg-image {
+		margin-inline: -0.75rem;
+		width: calc(100% + 1.5rem);
+		max-width: calc(100% + 1.5rem);
+		padding-inline: 0.75rem;
+	}
+
+	.chat-header {
+		gap: 0.4rem;
+		border-bottom: 1px solid var(--pico-muted-border-color);
+	}
+
+	.chat-header h1 {
+		display: block;
+		font-size: 1.25rem;
+		white-space: nowrap;
+		text-wrap: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.session-summary-title {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+
+	.chat-nav-toggle {
+		display: grid;
+		place-items: center;
+		flex: 0 0 44px;
+		width: 44px;
+		height: 44px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+		color: var(--pico-primary);
+		transition: none;
+	}
+
+	.chat-nav-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
+		background: var(--pico-secondary-background);
+		box-shadow: none;
+	}
+
+	.chat-input-row textarea {
+		min-height: 44px;
+	}
+
 
 	.chat-list .options-trigger,
 	.chat-list .options-dropdown button,
@@ -2169,8 +2249,18 @@ body > main:has(.chat-page-bg) {
 	flex-direction: column;
 }
 
+.chat-bubbles {
+	--chat-bubble-width: min(75%, 34rem);
+}
+
+@media (max-width: 640px) {
+	.chat-bubbles {
+		--chat-bubble-width: 85%;
+	}
+}
+
 .chat-bubbles .message {
-	max-width: min(75%, 34rem);
+	max-width: var(--chat-bubble-width);
 	padding: 0.55rem 0.85rem;
 	border: none;
 	border-radius: 1rem;
@@ -2188,13 +2278,13 @@ body > main:has(.chat-page-bg) {
 .chat-bubbles .message-user {
 	align-self: flex-end;
 	border-bottom-right-radius: 0.25rem;
-	border-right: 2px solid var(--pico-secondary-background);
+	border-right: 2px solid var(--pico-secondary);
 	background: var(--pico-card-sectioning-background-color);
 }
 
 /* A short bubble is content-sized; give the edit textarea room. */
 .chat-bubbles .message.editing {
-	width: min(75%, 34rem);
+	width: var(--chat-bubble-width);
 }
 
 /* Glass backdrop, both layouts, only on sessions with a background

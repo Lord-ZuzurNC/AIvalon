@@ -348,7 +348,7 @@ templ replyFailure(sessionID int64, key, detail string, oob bool) {
 }
 
 templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
-	@Layout(session.Title, "chats") {
+	@pageLayout(session.Title, "chats", true) {
  {{ hasImageProfiles := len(imageForm.Profiles) > 0 }}
 		<div
 			if session.BackgroundImagePath != "" {
@@ -371,12 +371,18 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				@BackLink("/chat", i18n.T(ctx, "nav.chats"))
 			}
 			<div class="chat-header">
-				if cover.Initial != "" {
-					<span class="chat-cover chat-cover-initial" data-cover-variant={ fmt.Sprint(cover.Variant) } aria-hidden="true">{ cover.Initial }</span>
-				} else {
-					<img class="chat-cover" src={ cover.Image } alt=""/>
+				{{ avatarImage := "" }}
+				for _, character := range info.Characters {
+					if avatarImage == "" && character.ImagePath != "" {
+						{{ avatarImage = imageSrc(character.ImagePath) }}
+					}
 				}
-				<h1>{ session.Title }</h1>
+				if avatarImage != "" {
+					<img class="chat-cover" src={ avatarImage } alt=""/>
+				} else if cover.Initial != "" {
+					<span class="chat-cover chat-cover-initial" aria-hidden="true">{ cover.Initial }</span>
+				}
+				<h1 title={ session.Title }>{ session.Title }</h1>
 				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } title={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">
 					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<circle cx="12" cy="12" r="9"></circle>
@@ -384,7 +390,45 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					</svg>
 					<span class="session-panel-toggle-label" aria-hidden="true">{ i18n.T(ctx, "chat.panel_tab_story") }</span>
 				</button>
+				<button type="button" class="chat-nav-toggle" aria-label={ i18n.T(ctx, "nav.menu") } aria-controls="site-sidebar" aria-expanded="false">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+						<path d="M4 6h16M4 12h16M4 18h16"></path>
+					</svg>
+				</button>
 			</div>
+			<script>
+				(function () {
+					var toggle = document.querySelector(".chat-nav-toggle");
+					var sidebar = document.getElementById(toggle.getAttribute("aria-controls"));
+					var phone = matchMedia("(max-width: 640px)");
+
+					function setOpen(open) {
+						document.body.classList.toggle("chat-nav-open", open);
+						toggle.setAttribute("aria-expanded", String(open));
+					}
+
+					toggle.addEventListener("click", function () {
+						var open = toggle.getAttribute("aria-expanded") !== "true";
+						setOpen(open);
+						if (open) sidebar.querySelector(".nav-main a").focus();
+					});
+					document.addEventListener("click", function (event) {
+						if (!sidebar.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+					});
+					sidebar.addEventListener("focusout", function (event) {
+						if (event.relatedTarget && !sidebar.contains(event.relatedTarget) && event.relatedTarget !== toggle) setOpen(false);
+					});
+					sidebar.addEventListener("keydown", function (event) {
+						if (event.key === "Escape" && !event.defaultPrevented && toggle.getAttribute("aria-expanded") === "true") {
+							if (sidebar.querySelector(".options-dropdown:not([hidden])")) return;
+							event.preventDefault();
+							setOpen(false);
+							toggle.focus();
+						}
+					});
+					phone.addEventListener("change", function () { setOpen(false); });
+				})();
+			</script>
 			<div class="chat-messages-wrap">
 				<div id="messages" role="log">
 					if len(messages) == 0 {
@@ -684,6 +728,8 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 			</div>
 			<div id="session-tabpanel-story" role="tabpanel" aria-labelledby="session-tab-story" tabindex="0">
 				<dl class="session-summary">
+					<dt class="session-summary-title">{ i18n.T(ctx, "chat.field_title") }</dt>
+					<dd class="session-summary-title">{ session.Title }</dd>
 					<dt>{ i18n.T(ctx, "chat.field_backend_profile") }</dt>
 					<dd>
 						if info.BackendProfileName != "" {

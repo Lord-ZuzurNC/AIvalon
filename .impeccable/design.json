@@ -307,13 +307,13 @@
       "dusk-blue": {
         "role": "content",
         "displayName": "Dusk Blue",
-        "canonical": "#5f8ac2",
+        "canonical": "#6b95cc",
         "tonalRamp": [
           "#1a2533",
           "#2b405c",
           "#395b88",
           "#4676b6",
-          "#7295c4",
+          "#6b95cc",
           "#9eb5d2",
           "#c7d3e3",
           "#eff2f6"
@@ -322,16 +322,16 @@
       "lantern-yellow": {
         "role": "content",
         "displayName": "Lantern Yellow",
-        "canonical": "#e0c341",
+        "canonical": "#b39d60",
         "tonalRamp": [
-          "#3a3312",
-          "#6b5c1c",
-          "#9f8822",
-          "#d8b724",
-          "#ddc559",
-          "#e2d38e",
-          "#ebe3bf",
-          "#f8f6ec"
+          "#332a14",
+          "#5a4b28",
+          "#81703f",
+          "#b39d60",
+          "#c5b582",
+          "#d7cba5",
+          "#e9e1c8",
+          "#f8f5ed"
         ]
       },
       "danger-rose": {
@@ -474,9 +474,9 @@
       "name": "Chat Message",
       "kind": "custom",
       "refersTo": "chat-bubble-narrator",
-      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and bold Lantern Yellow marks dialogue, including its quote marks.",
+      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks.",
       "html": "<div class=\"ds-msg\"><div class=\"ds-msg-narrator\"><span class=\"ds-action\">She lifts the lantern.</span> <b class=\"ds-dialogue\">\"The tide is turning.\"</b></div><div class=\"ds-msg-user\">I follow her down to the shore.</div></div>",
-      "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#433e63!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#5f8ac2;font-style:normal}.ds-dialogue{color:#e0c341;font-weight:bold}"
+      "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#9b94b3!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#6b95cc;font-style:normal}.ds-dialogue{color:#b39d60;font-weight:600}"
     }
   ],
   "narrative": {
