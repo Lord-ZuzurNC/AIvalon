@@ -368,13 +368,14 @@ templ languageSwitcher() {
 		{{ current := i18n.FromContext(ctx) }}
 		<div class="lang-switcher options-menu">
 			<button type="button" class="lang-switcher-trigger options-trigger" aria-label={ i18n.T(ctx, "lang.switcher_label") } aria-haspopup="true" aria-expanded="false" aria-controls="lang-switcher-dropdown" data-menu-id="lang-switcher-dropdown" onclick="toggleOptionsMenu(this.dataset.menuId)">{ strings.ToUpper(current) }</button>
-			<div id="lang-switcher-dropdown" class="options-dropdown lang-switcher-dropdown" role="menu" hidden>
+			<div id="lang-switcher-dropdown" class="options-dropdown lang-switcher-dropdown" role="menu" aria-describedby="lang-switcher-note" hidden>
 				for _, l := range langs {
 					<form method="post" action="/settings/language">
 						<input type="hidden" name="redirect" class="lang-switcher-redirect" value="/"/>
 						<button type="submit" name="lang" value={ l.Code } role="menuitem" aria-current?={ l.Code == current }>{ l.Name }</button>
 					</form>
 				}
+				<p id="lang-switcher-note" role="presentation">{ i18n.T(ctx, "lang.story_language_note") }</p>
 			</div>
 		</div>
 	}
@@ -487,9 +488,12 @@ templ Avatar(imagePath, name string) {
 		<img class="avatar" src={ imageSrc(imagePath) } alt={ name }/>
 	} else {
 		{{ initial := "" }}
-		if len(name) > 0 {
-			{{ initial = name[0:1] }}
-		}
+		{{
+			for _, letter := range strings.TrimSpace(name) {
+				initial = string(letter)
+				break
+			}
+		}}
 		<span class="avatar avatar-fallback" aria-hidden="true">{ initial }</span>
 	}
 }

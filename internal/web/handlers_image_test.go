@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -465,16 +464,13 @@ func TestDemoModeDisablesGeneration(t *testing.T) {
 		t.Fatalf("SuggestImagePrompt under DemoMode: body %s", w.Body.String())
 	}
 
-	// The button itself renders disabled too — not just the endpoint.
+	// Demo pages hide the generation control even with a configured backend.
 	r := httptest.NewRequest("GET", "/x", nil)
 	r.SetPathValue("id", fmt.Sprint(f.session))
 	page := httptest.NewRecorder()
 	h.Show(page, r)
-	if !strings.Contains(page.Body.String(), `id="generate-image-btn"`) {
-		t.Fatal("the Generate image button must still be present (visible, just inert)")
-	}
-	if !regexp.MustCompile(`id="generate-image-btn"[^>]*\bdisabled\b`).MatchString(page.Body.String()) {
-		t.Fatal("the Generate image button must render disabled under DemoMode")
+	if strings.Contains(page.Body.String(), `id="generate-image-btn"`) {
+		t.Fatal("the Generate image button must be hidden under DemoMode")
 	}
 }
 

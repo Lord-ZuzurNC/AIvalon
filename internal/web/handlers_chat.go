@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
@@ -87,6 +88,37 @@ func (h ChatHandlers) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, r, ChatListPage(sessions, pager, llmProfiles, personas, characters, lorebooks, presets, len(imageProfiles(profiles)) > 0))
+}
+
+func chatExcerpt(content string) string {
+	text := strings.Join(strings.Fields(strings.ReplaceAll(content, "*", "")), " ")
+	runes := []rune(text)
+	if len(runes) > 120 {
+		return strings.TrimSpace(string(runes[:119])) + "…"
+	}
+	return text
+}
+
+func relativeChatTime(ctx context.Context, timestamp string, now time.Time) string {
+	created, err := time.Parse(time.RFC3339Nano, timestamp)
+	if err != nil {
+		return ""
+	}
+	age := now.Sub(created)
+	switch {
+	case age >= 24*time.Hour:
+		return fmt.Sprintf(i18n.T(ctx, "chat.activity_days"), int(age/(24*time.Hour)))
+	case age >= time.Hour:
+		return fmt.Sprintf(i18n.T(ctx, "chat.activity_hours"), int(age/time.Hour))
+	case age >= time.Minute:
+		return fmt.Sprintf(i18n.T(ctx, "chat.activity_minutes"), int(age/time.Minute))
+	default:
+		return i18n.T(ctx, "chat.activity_now")
+	}
+}
+
+func isAIMessage(role string) bool {
+	return role == "narrator" || role == "character"
 }
 
 func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
@@ -512,20 +544,20 @@ func (h ChatHandlers) messageIDs(r *http.Request) (sessionID, messageID int64, e
 	return sessionID, messageID, nil
 }
 
-// RegenerateMessage drops the AI reply being regenerated (and anything
-// after it, though there normally is nothing) and redirects back to the
-// session. It writes no new reply itself: the redirect lands back on
-// Show, which — since the message right before the deleted one is a
-// user turn, by construction of this app's turn order — sets
-// The redirect starts a fresh reply from the remaining user line.
+// RegenerateMessage removes the latest AI turn and redirects to restart the reply.
 func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := db.DeleteMessagesFrom(h.DB, sessionID, messageID); err != nil {
+	deleted, err := db.DeleteLatestAIMessage(h.DB, sessionID, messageID)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !deleted {
+		http.Error(w, i18n.T(r.Context(), "chat.regenerate_latest_only"), http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/chat/%d?reply=1", sessionID), http.StatusSeeOther)
@@ -548,7 +580,7 @@ func (h ChatHandlers) BranchMessage(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/chat/%d", newSessionID), http.StatusSeeOther)
 }
 
-// EditMessage saves a user line. Regeneration also removes the later turns.
+// EditMessage saves a user or AI line. Regeneration also removes the later turns.
 func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
@@ -556,21 +588,26 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	message, err := db.GetMessage(h.DB, messageID)
-	if err != nil || message.Role != "user" {
-		http.Error(w, "invalid user message", http.StatusBadRequest)
+	if err != nil || (message.Role != "user" && !isAIMessage(message.Role)) {
+		http.Error(w, i18n.T(r.Context(), "chat.edit_invalid_message"), http.StatusBadRequest)
 		return
 	}
 	content := strings.TrimSpace(r.FormValue("content"))
 	if content == "" {
-		http.Error(w, "content is required", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "chat.edit_content_required"), http.StatusBadRequest)
 		return
 	}
 	location := fmt.Sprintf("/chat/%d", sessionID)
-	if r.FormValue("mode") == "save" {
+	mode := r.FormValue("mode")
+	switch {
+	case mode == "save":
 		err = db.UpdateMessageContent(h.DB, messageID, content)
-	} else {
+	case message.Role == "user" && (mode == "" || mode == "regenerate"):
 		err = db.EditMessageAndDeleteLater(h.DB, sessionID, messageID, content)
 		location += "?reply=1"
+	default:
+		http.Error(w, i18n.T(r.Context(), "chat.edit_invalid_mode"), http.StatusBadRequest)
+		return
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -580,8 +617,7 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteMessage removes a message and, per Lord's call, everything
-// that came after it too — same cascade DeleteMessagesFrom already
-// does for Regenerate/Edit, reused here rather than duplicated.
+// that came after it too.
 func (h ChatHandlers) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
@@ -726,16 +762,12 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	var final strings.Builder
 	final.WriteString(`<div id="live" hx-swap-oob="true">`)
 	for _, d := range display {
-		if err := MessageBlock(session.ID, d).Render(r.Context(), &final); err != nil {
+		if err := MessageBlock(session.ID, d, true).Render(r.Context(), &final); err != nil {
 			emitError(err)
 			return
 		}
 	}
 	final.WriteString(`</div>`)
-	if err := generateImageButton(true).Render(r.Context(), &final); err != nil {
-		emitError(err)
-		return
-	}
 	// SSE's framing is line-based: each physical line of an event's
 	// payload needs its own "data:" prefix, or a bare newline inside it
 	// is read as "end of this event" instead of literal content (per

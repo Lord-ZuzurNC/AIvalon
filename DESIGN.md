@@ -201,7 +201,7 @@ A two-column shell: a sticky left rail and a single reading column.
 - **Grids:** card lists use `repeat(auto-fit, minmax(10rem, 1fr))` with a 1rem gap, so a single card fills the row instead of sitting at the minimum.
 - **Chat bubbles** (optional layout): max width `min(75%, 34rem)`; narrator and characters left, user right.
 - **Spacing rhythm:** 0.125rem (nav gaps), 0.4rem (corner inset of overlays), 0.75rem (message spacing, nav padding), 1rem (grid gaps), 1.5rem (page and rail padding).
-- **Breakpoint:** one AIvalon breakpoint at 640px (phone); Pico's own tiers handle the rest.
+- **Breakpoints:** 640px for the phone layout, 1200px for the docked session panel and its visible Story label. Pico handles the base sizing tiers.
 
 ## Elevation & Depth
 
@@ -231,7 +231,7 @@ Borders are hairlines: 1px Shore Line for dividers, a 2px left (or right) rule t
 Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill and adds the gold glow. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with white text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill, white text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
 
 ### Chat controls
-The sticky chat header ends with a flat Lantern Gold information icon that opens the session panel. Its hit area is at least 44 × 44px and hover uses Twilight Fill. The Summary tab contains the List and Bubbles radio choices and the browser remembers the selected layout. Generate image uses a flat Mist Muted icon and label above the composer. Hover and keyboard focus use Lantern Gold.
+The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
 
 ### Navigation (sidebar)
 Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Hover: Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. A two-letter language badge and the About link sit at the bottom of the rail.
@@ -239,8 +239,11 @@ Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Par
 ### Inputs
 Field Night background, Field Border, Parchment text, Placeholder Mist placeholder; active border turns Lantern Gold. Selects, textareas and checkboxes follow Pico with the same tokens.
 
-### Vignette cards (Characters, Worlds, Chats)
+### Vignette cards (Characters, Worlds)
 2:3 portrait, Card Night background, 0.5rem radius, image `object-fit: cover`, or a Twilight Fill tile with a large initial when there is no image. The name sits at the bottom in bold white on a black-to-transparent fade. Corner overlays at 0.4rem inset: a delete circle (top right, Danger Rose glyph on 55% black) and count pills (top left).
+
+### Chat list
+Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu.
 
 ### Count pills (signature)
 Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border: **visible** count is gold fill with violet text; **vaulted** count is violet fill with gold text. The swap is the meaning.

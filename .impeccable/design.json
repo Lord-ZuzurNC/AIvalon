@@ -457,6 +457,20 @@
       "css": ".ds-vignette{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;position:relative;display:block;width:10rem;aspect-ratio:2/3;border-radius:.5rem;overflow:hidden;background:#433e63;text-decoration:none}.ds-vignette:hover{filter:brightness(1.06)}.ds-vignette:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-vignette:active{filter:none}.ds-vignette-initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;font-weight:700;color:#938c9c}.ds-vignette-label{position:absolute;left:0;right:0;bottom:0;padding:.6rem .75rem;font-weight:700;color:#fff;background:linear-gradient(to top,rgba(0,0,0,.85),transparent)}.ds-pills{position:absolute;top:.4rem;left:.4rem;display:flex;gap:.2rem;font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums}.ds-pills>span{padding:.1rem .5rem;border-radius:.4rem;border:1px solid #cc9f45}.ds-pill-visible{background:#cc9f45;color:#3b1f5e}.ds-pill-vaulted{background:#3b1f5e;color:#cc9f45}"
     },
     {
+      "name": "Chat List Row",
+      "kind": "custom",
+      "description": "Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu.",
+      "html": "<a class=\"ds-chat-row\" href=\"#\"><span class=\"ds-chat-avatar\" aria-hidden=\"true\">M</span><span class=\"ds-chat-copy\"><strong>The Quest</strong><small>She lifts the lantern.</small></span><time datetime=\"2026-12-10T18:00:00Z\">2 h ago</time></a>",
+      "css": ".ds-chat-row{display:flex;align-items:center;gap:.4rem;min-height:44px;background:#121020;color:#e8e2d4;text-decoration:none}.ds-chat-row:is(:hover,:focus-visible){color:#cc9f45}.ds-chat-row:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-chat-avatar{display:grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:50%;background:#433e63;color:#fff}.ds-chat-copy{flex:1;min-width:0}.ds-chat-copy small,.ds-chat-row time{color:#938c9c;font-size:.8rem}.ds-chat-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-chat-row time{font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Session Panel",
+      "kind": "custom",
+      "description": "The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
+      "html": "<section class=\"ds-session-panel\" aria-label=\"Session\"><header><strong>Session</strong><button type=\"button\" aria-label=\"Close\">×</button></header><nav aria-label=\"Session sections\"><span aria-current=\"true\">Story</span><span>Characters</span><span>Appearance</span><span>Gallery</span></nav></section>",
+      "css": ".ds-session-panel{padding:1rem;background:#181527;color:#e8e2d4;border:1px solid #2a2740;border-radius:.5rem}.ds-session-panel header,.ds-session-panel nav{display:flex;align-items:center;justify-content:space-between}.ds-session-panel button{min-width:44px;min-height:44px;border:0;border-radius:.5rem;color:#938c9c;background:transparent}.ds-session-panel button:hover{background:#433e63}.ds-session-panel button:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-session-panel nav{gap:.4rem;overflow:auto;color:#938c9c;font-size:.8rem}.ds-session-panel nav span{padding:.3rem .25rem;border-bottom:2px solid transparent}.ds-session-panel [aria-current]{color:#e8e2d4;border-bottom-color:#cc9f45}"
+    },
+    {
       "name": "Chat Message",
       "kind": "custom",
       "refersTo": "chat-bubble-narrator",
@@ -474,7 +488,8 @@
       "Serif for headings and the brand, system sans for the working interface.",
       "Prose-first chat: messages read as flowing narration, with a reading column capped at 860px.",
       "Flat tonal layering; atmosphere is ambient, never a surface treatment on components.",
-      "The sticky chat header ends with a flat Lantern Gold information icon that opens the session panel. Its hit area is at least 44 × 44px and hover uses Twilight Fill. The Summary tab contains the List and Bubbles radio choices and the browser remembers the selected layout. Generate image uses a flat Mist Muted icon and label above the composer. Hover and keyboard focus use Lantern Gold."
+      "The sticky chat header has a flat Lantern Gold information button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. The tabs are Story (summary, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
+      "Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu."
     ],
     "rules": [
       {

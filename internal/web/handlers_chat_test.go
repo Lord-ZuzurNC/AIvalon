@@ -11,8 +11,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 )
 
@@ -460,5 +462,171 @@ func TestPostComposerMessage(t *testing.T) {
 	}
 	if len(messages) == 0 || messages[len(messages)-1].Content != "First line\n\nSecond line" {
 		t.Fatalf("multiline content was not preserved: %+v", messages)
+	}
+}
+
+func TestRegenerateOnlyDeletesLatestAIMessage(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	messages, err := db.ListMessages(f.db, f.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstReply := messages[len(messages)-1].ID
+	newer, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: "next"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{firstReply, newer} {
+		w := chatMessagePost(h.RegenerateMessage, f.session, id, nil)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("regenerating message %d: status %d, want 400", id, w.Code)
+		}
+	}
+	latest, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "narrator", Content: "reply"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := chatMessagePost(h.RegenerateMessage, f.session, latest, nil)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d?reply=1", f.session) {
+		t.Fatalf("regenerating latest AI reply: status %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+	messages, err = db.ListMessages(f.db, f.session)
+	if err != nil || len(messages) != 3 || messages[1].ID != firstReply || messages[2].ID != newer {
+		t.Fatalf("remaining messages: %+v, error %v", messages, err)
+	}
+}
+
+func TestEditAIMessagePreservesLaterTurns(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	for _, role := range []string{"character", "narrator"} {
+		t.Run(role, func(t *testing.T) {
+			id, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: role, Content: "old"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			later, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: "later"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			form := url.Values{"content": {"revised"}, "mode": {"regenerate"}}
+			w := chatMessagePost(h.EditMessage, f.session, id, form)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("AI edit with regenerate: status %d, want 400", w.Code)
+			}
+			if m, err := db.GetMessage(f.db, id); err != nil || m.Content != "old" {
+				t.Fatalf("AI message after rejected edit: %+v, error %v", m, err)
+			}
+			form.Set("mode", "save")
+			w = chatMessagePost(h.EditMessage, f.session, id, form)
+			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d", f.session) {
+				t.Fatalf("AI plain edit: status %d, location %q", w.Code, w.Header().Get("Location"))
+			}
+			if m, err := db.GetMessage(f.db, id); err != nil || m.Content != "revised" || m.Role != role {
+				t.Fatalf("saved AI message: %+v, error %v", m, err)
+			}
+			if _, err := db.GetMessage(f.db, later); err != nil {
+				t.Fatalf("later turn was lost: %v", err)
+			}
+		})
+	}
+}
+
+func chatMessagePost(handler http.HandlerFunc, sessionID, messageID int64, form url.Values) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, "/chat", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("id", fmt.Sprint(sessionID))
+	r.SetPathValue("messageID", fmt.Sprint(messageID))
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	return w
+}
+
+func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	session, err := db.GetSession(f.db, f.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, candidate := range []db.Session{
+		{Title: "Quiet session", BackendProfileID: session.BackendProfileID},
+		{Title: "Vault secret", BackendProfileID: session.BackendProfileID, IsVaulted: true},
+	} {
+		if _, err := db.CreateSession(f.db, candidate); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	formatTime := func(t time.Time) string { return t.Format("2006-01-02T15:04:05.000Z") }
+	if _, err := f.db.Exec(`UPDATE sessions SET created_at = CASE WHEN id = ? THEN ? ELSE ? END`,
+		f.session, formatTime(now.Add(-4*time.Hour)), formatTime(now.Add(-3*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE messages SET created_at = ?, content = CASE role WHEN 'character' THEN ? ELSE content END WHERE session_id = ?`,
+		formatTime(now.Add(-2*time.Hour-time.Minute)), "*She waves.*\n   « Bonjour ! »", f.session); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/chat", nil)
+	r = r.WithContext(i18n.WithLang(r.Context(), "fr"))
+	w := httptest.NewRecorder()
+	h.List(w, r)
+	body := w.Body.String()
+	quest, quiet := strings.Index(body, "The Quest"), strings.Index(body, "Quiet session")
+	if w.Code != http.StatusOK || quest < 0 || quiet < quest || strings.Contains(body, "Vault secret") {
+		t.Fatalf("unexpected chat list order or visibility (status %d)", w.Code)
+	}
+	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h"} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("missing chat preview %q", expected)
+		}
+	}
+	if got := chatExcerpt(strings.Repeat("é", 121)); got != strings.Repeat("é", 119)+"…" {
+		t.Errorf("unexpected Unicode excerpt: %q", got)
+	}
+}
+
+func TestChatPageMessageActionsAndImageControls(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	latest, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "narrator", Content: "latest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := func() string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/chat", nil)
+		r.SetPathValue("id", fmt.Sprint(f.session))
+		h.Show(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("show chat: status %d, body %s", w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	body := show()
+	if strings.Count(body, "/regenerate\"") != 1 || !strings.Contains(body, fmt.Sprintf("/messages/%d/regenerate", latest)) {
+		t.Error("only the latest AI message should have a regenerate action")
+	}
+	if strings.Count(body, `name="mode" value="save"`) != 3 || strings.Count(body, `name="mode" value="regenerate"`) != 1 {
+		t.Error("all three messages should be editable, with edit and regenerate available only for the user message")
+	}
+	if !strings.Contains(body, "Merlin, Arthur") {
+		t.Error("the story summary should list the characters")
+	}
+	for _, control := range []string{`id="generate-image-btn"`, `id="session-tab-gallery"`, `id="session-tabpanel-gallery"`} {
+		if strings.Contains(body, control) {
+			t.Errorf("without an image profile, found %s", control)
+		}
+	}
+	if _, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "image", Kind: "image", BaseURL: "http://example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	body = show()
+	for _, control := range []string{`id="generate-image-btn"`, `id="session-tab-gallery"`, `id="session-tabpanel-gallery"`} {
+		if !strings.Contains(body, control) {
+			t.Errorf("with an image profile, missing %s", control)
+		}
 	}
 }

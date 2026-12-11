@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"strings"
+ "time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
@@ -16,7 +17,8 @@ import (
 // component and not inlined: a reply you just watched stream in needs
 // the same Regenerate/Branch/Delete/Copy options as one loaded from
 // history, without a page reload.
-templ MessageBlock(sessionID int64, m DisplayMessage) {
+templ MessageBlock(sessionID int64, m DisplayMessage, last bool) {
+ {{ editable := m.Role == "user" || isAIMessage(m.Role) }}
 	<div class={ "message", "message-" + m.Role } data-content={ m.Content }>
 		<div class="message-header">
 			if m.ImagePath != "" {
@@ -39,14 +41,15 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 			<div class="options-menu">
 				<button type="button" class="options-trigger" aria-label={ i18n.T(ctx, "chat.message_options") } aria-haspopup="true" aria-expanded="false" aria-controls={ fmt.Sprintf("options-message-%d", m.ID) } data-menu-id={ fmt.Sprintf("options-message-%d", m.ID) } onclick="toggleOptionsMenu(this.dataset.menuId)">⋮</button>
 				<div id={ fmt.Sprintf("options-message-%d", m.ID) } class="options-dropdown" role="menu" hidden>
-					if m.Role == "user" {
+					if editable {
 						<button type="button" role="menuitem" onclick="toggleEditForm(this)">{ i18n.T(ctx, "common.action_edit") }</button>
-					} else {
-						if m.Role != "image" {
-							<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/regenerate", sessionID, m.ID)) }>
-								<button type="submit" role="menuitem">{ i18n.T(ctx, "chat.action_regenerate") }</button>
-							</form>
-						}
+					}
+					if last && isAIMessage(m.Role) {
+						<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/regenerate", sessionID, m.ID)) }>
+							<button type="submit" role="menuitem">{ i18n.T(ctx, "chat.action_regenerate") }</button>
+						</form>
+					}
+					if !last || m.Role != "user" {
 						<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/branch", sessionID, m.ID)) }>
 							<button type="submit" role="menuitem" title={ i18n.T(ctx, "chat.action_branch_help") }>{ i18n.T(ctx, "chat.action_branch") }</button>
 						</form>
@@ -58,12 +61,14 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 				</div>
 			</div>
 		</div>
-		if m.Role == "user" {
+		if editable {
 			<form class="message-edit-form" style="display:none" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/edit", sessionID, m.ID)) }>
 				<textarea name="content" rows="3">{ m.Content }</textarea>
 				<div class="chat-action-row">
 					<button type="submit" name="mode" value="save">{ i18n.T(ctx, "common.action_save") }</button>
-					<button type="submit" name="mode" value="regenerate" class="secondary">{ i18n.T(ctx, "chat.save_regenerate") }</button>
+					if m.Role == "user" {
+ <button type="submit" name="mode" value="regenerate" class="secondary">{ i18n.T(ctx, "chat.save_regenerate") }</button>
+ }
 					<button type="button" class="secondary" onclick="cancelEditForm(this)">{ i18n.T(ctx, "common.cancel") }</button>
 				</div>
 			</form>
@@ -71,7 +76,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 	</div>
 }
 
-templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles bool) {
+templ ChatListPage(sessions []db.SessionPreview, pager Pager, profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles bool) {
 	@Layout(i18n.T(ctx, "nav.chats"), "chats") {
 		if len(profiles) == 0 {
 			<div class="page-header">
@@ -84,10 +89,26 @@ templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProf
 			<p><em>{ i18n.T(ctx, "chat.empty_sessions") }</em></p>
 		} else {
 			@searchFilterInput("chat")
-			<ul class="list-with-actions" data-search-scope="chat">
+			{{ now := time.Now() }}
+			<ul class="list-with-actions chat-list" data-search-scope="chat">
 				for _, s := range sessions {
 					<li data-search-name={ s.Title }>
-						<a href={ templ.URL(fmt.Sprintf("/chat/%d", s.ID)) }>{ s.Title }</a>
+						<a class="chat-list-link" href={ templ.URL(fmt.Sprintf("/chat/%d", s.ID)) }>
+							{{ avatarName := s.CharacterName }}
+							if avatarName == "" {
+								{{ avatarName = s.Title }}
+							}
+							@Avatar(s.CharacterImage, avatarName)
+							<span class="chat-list-copy">
+								<strong class="chat-list-title">{ s.Title }</strong>
+								if excerpt := chatExcerpt(s.LastMessage); excerpt != "" {
+									<span class="chat-list-excerpt">{ excerpt }</span>
+								}
+							</span>
+							if relative := relativeChatTime(ctx, s.LastMessageAt, now); relative != "" {
+								<time class="chat-list-time" datetime={ s.LastMessageAt }>{ relative }</time>
+							}
+						</a>
 						@OptionsMenu(fmt.Sprintf("options-chat-%d", s.ID), []MenuAction{
 							{Label: i18n.T(ctx, "chat.action_duplicate"), Action: fmt.Sprintf("/chat/%d/duplicate", s.ID)},
 							{Label: i18n.T(ctx, "chat.hide_into_vault"), Action: fmt.Sprintf("/vault/chats/%d/in", s.ID)},
@@ -268,14 +289,6 @@ templ sendIcon() {
 	</svg>
 }
 
-// generateImageButton is its own component (not inlined in ChatPage)
-// so the Stream handler's final SSE swap can re-emit the EXACT same
-// markup to flip it from disabled to enabled — one definition, no
-// risk of the two drifting apart. hx-swap-oob="true" is harmless on
-// a normal page load (nothing is doing an htmx swap then); it only
-// matters when this exact markup rides inside an SSE payload, where
-// htmx's SSE extension finds the existing #generate-image-btn and
-// replaces it in place.
 templ generateImageButton(enabled bool) {
 	<button
 		type="button"
@@ -283,7 +296,6 @@ templ generateImageButton(enabled bool) {
 		class="icon-button"
 		data-modal-id="image-modal"
 		disabled?={ !enabled }
-		hx-swap-oob="true"
 		onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')"
 	>
 		@imageIcon()
@@ -298,7 +310,7 @@ templ generateImageButton(enabled bool) {
 // risks an image with zero scene context to draw from.
 func hasLLMReply(messages []DisplayMessage) bool {
 	for _, m := range messages {
-		if m.Role == "character" || m.Role == "narrator" {
+		if isAIMessage(m.Role) {
 			return true
 		}
 	}
@@ -337,6 +349,7 @@ templ replyFailure(sessionID int64, key, detail string, oob bool) {
 
 templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
 	@Layout(session.Title, "chats") {
+ {{ hasImageProfiles := len(imageForm.Profiles) > 0 }}
 		<div
 			if session.BackgroundImagePath != "" {
 				style={ fmt.Sprintf("background-image:url(/static/%s);background-size:cover;background-position:center;background-attachment:fixed;", session.BackgroundImagePath) }
@@ -364,11 +377,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					<img class="chat-cover" src={ cover.Image } alt=""/>
 				}
 				<h1>{ session.Title }</h1>
-				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">
+				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } title={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">
 					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<circle cx="12" cy="12" r="9"></circle>
 						<path d="M12 11v5m0-8h.01"></path>
 					</svg>
+					<span class="session-panel-toggle-label" aria-hidden="true">{ i18n.T(ctx, "chat.panel_tab_story") }</span>
 				</button>
 			</div>
 			<div class="chat-messages-wrap">
@@ -376,8 +390,8 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					if len(messages) == 0 {
 						<p><em>{ i18n.T(ctx, "chat.no_messages_yet") }</em></p>
 					}
-					for _, m := range messages {
-						@MessageBlock(session.ID, m)
+					for index, m := range messages {
+						@MessageBlock(session.ID, m, index == len(messages)-1)
 					}
 					if startReply {
 						<div
@@ -420,12 +434,16 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 			<!-- Filled by an out-of-band SSE swap (ContextTrimNotice) when
 			     this reply's prompt had to leave old messages out. -->
 			<div id="context-trim-notice" class="context-trim-notice" role="status" aria-live="polite"></div>
-			@imageGenModal(session.ID, imageForm, imageForm.activePreset(session.ImagePresetID))
+			if hasImageProfiles && !DemoMode {
+				@imageGenModal(session.ID, imageForm, imageForm.activePreset(session.ImagePresetID))
+			}
 			<div id="copy-status" role="status" aria-live="polite" data-copied={ i18n.T(ctx, "chat.copied") }></div>
 			<div class="chat-composer">
-				<div class="chat-input-toolbar">
-					@generateImageButton(hasLLMReply(messages) && !DemoMode)
-				</div>
+				if hasImageProfiles && !DemoMode {
+					<div class="chat-input-toolbar">
+						@generateImageButton(hasLLMReply(messages))
+					</div>
+				}
 				<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages", session.ID)) } class="chat-input-row" data-session-id={ fmt.Sprint(session.ID) }>
 					<input type="hidden" name="composer" value="1"/>
 					<label for="chat-content" class="visually-hidden">{ i18n.T(ctx, "chat.compose_message") }</label>
@@ -443,7 +461,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				</form>
 			</div>
 		</div>
-		@sessionPanel(session, bgOptions, info, messages, imageForm.Presets)
+		@sessionPanel(session, bgOptions, info, messages, imageForm.Presets, hasImageProfiles)
 		<script>
 			// Land on the bottom of the conversation on load, and keep
 			// following it as tokens stream in / the final styled swap
@@ -557,6 +575,11 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 						if (placeholder) placeholder.remove();
 					}
 				});
+				stream.addEventListener("htmx:sseMessage", function (event) {
+					if (event.detail.type !== "message") return;
+					var imageButton = document.getElementById("generate-image-btn");
+					if (imageButton) imageButton.disabled = false;
+				});
 				stream.addEventListener("htmx:sseClose", finishReply);
 				stream.addEventListener("htmx:sseError", function (event) {
 					if (stop.hidden) return;
@@ -644,22 +667,22 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 	}
 }
 
-templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info SessionInfo, messages []DisplayMessage, presets []db.ImagePreset) {
+templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info SessionInfo, messages []DisplayMessage, presets []db.ImagePreset, hasImageProfiles bool) {
 	<dialog id="session-panel" class="session-panel" data-native-dialog aria-labelledby="session-panel-title">
 		<div class="session-panel-header">
-			<strong id="session-panel-title">{ i18n.T(ctx, "chat.session_heading") }</strong>
-			<button type="button" aria-label={ i18n.T(ctx, "common.close") } autofocus>×</button>
+			<h2 id="session-panel-title" tabindex="-1" autofocus>{ i18n.T(ctx, "chat.session_heading") }</h2>
+			<button type="button" aria-label={ i18n.T(ctx, "common.close") }>×</button>
 		</div>
 		<div class="tabs">
 			<div role="tablist" class="tab-list" aria-labelledby="session-panel-title">
-				<button type="button" role="tab" class="tab-btn" id="session-tab-summary" aria-controls="session-tabpanel-summary" aria-selected="true" tabindex="0">{ i18n.T(ctx, "chat.panel_tab_summary") }</button>
-				<button type="button" role="tab" class="tab-btn" id="session-tab-characters" aria-controls="session-tabpanel-characters" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "character.title") }</button>
-				<button type="button" role="tab" class="tab-btn" id="session-tab-world" aria-controls="session-tabpanel-world" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "world.title") }</button>
-				<button type="button" role="tab" class="tab-btn" id="session-tab-persona" aria-controls="session-tabpanel-persona" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_persona") }</button>
-				<button type="button" role="tab" class="tab-btn" id="session-tab-gallery" aria-controls="session-tabpanel-gallery" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_gallery") }</button>
-				<button type="button" role="tab" class="tab-btn" id="session-tab-background" aria-controls="session-tabpanel-background" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_background") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-story" aria-controls="session-tabpanel-story" aria-selected="true" tabindex="0">{ i18n.T(ctx, "chat.panel_tab_story") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-characters" aria-controls="session-tabpanel-characters" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_characters") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-appearance" aria-controls="session-tabpanel-appearance" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_appearance") }</button>
+				if hasImageProfiles {
+					<button type="button" role="tab" class="tab-btn" id="session-tab-gallery" aria-controls="session-tabpanel-gallery" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_gallery") }</button>
+				}
 			</div>
-			<div id="session-tabpanel-summary" role="tabpanel" aria-labelledby="session-tab-summary" tabindex="0">
+			<div id="session-tabpanel-story" role="tabpanel" aria-labelledby="session-tab-story" tabindex="0">
 				<dl class="session-summary">
 					<dt>{ i18n.T(ctx, "chat.field_backend_profile") }</dt>
 					<dd>
@@ -670,31 +693,45 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 						}
 					</dd>
 					<dt>{ i18n.T(ctx, "chat.panel_tab_persona") }</dt>
-					<dd>{ info.Persona.Name }</dd>
-					<dt>{ i18n.T(ctx, "world.title") }</dt>
 					<dd>
-						if info.LorebookName != "" {
-							{ info.LorebookName }
+						<strong>{ info.Persona.Name }</strong>
+						if info.Persona.Description != "" {
+							<p>{ info.Persona.Description }</p>
 						} else {
-							<em>{ i18n.T(ctx, "chat.summary_none_attached") }</em>
+							<p><em>{ i18n.T(ctx, "chat.panel_persona_no_description") }</em></p>
 						}
 					</dd>
-					<dt>{ i18n.T(ctx, "character.title") }</dt>
+					<dt>{ i18n.T(ctx, "world.title") }</dt>
+					<dd>
+						if info.LorebookName == "" {
+							<em>{ i18n.T(ctx, "chat.panel_world_empty") }</em>
+						} else {
+							<a href={ templ.URL(fmt.Sprintf("/world/%d", session.LorebookID)) }>{ info.LorebookName }</a>
+							if len(info.ActiveLorebookEntries) == 0 {
+								<p><em>{ i18n.T(ctx, "chat.panel_world_no_active_entries") }</em></p>
+							} else {
+								<p><small>{ i18n.T(ctx, "chat.panel_world_active_entries_help") }</small></p>
+								<ul class="panel-list">
+									for _, e := range info.ActiveLorebookEntries {
+										<li>{ strings.Join(e.Keys, ", ") }</li>
+									}
+								</ul>
+							}
+						}
+					</dd>
+					<dt>{ i18n.T(ctx, "chat.panel_tab_characters") }</dt>
 					<dd>
 						if len(info.Characters) == 0 {
 							<em>{ i18n.T(ctx, "chat.summary_freeform") }</em>
-						} else if len(info.Characters) == 1 {
-							{ i18n.T(ctx, "chat.summary_attached_count_one") }
 						} else {
-							{ fmt.Sprintf(i18n.T(ctx, "chat.summary_attached_count_other"), len(info.Characters)) }
+							{{ names := make([]string, 0, len(info.Characters)) }}
+							for _, character := range info.Characters {
+								{{ names = append(names, character.Name) }}
+							}
+							{ strings.Join(names, ", ") }
 						}
 					</dd>
 				</dl>
-				<fieldset class="chat-layout-options">
-					<legend>{ i18n.T(ctx, "chat.layout_label") }</legend>
-					<label><input type="radio" name="chat-layout" value="list" checked/>{ i18n.T(ctx, "chat.layout_list") }</label>
-					<label><input type="radio" name="chat-layout" value="bubble"/>{ i18n.T(ctx, "chat.layout_bubble") }</label>
-				</fieldset>
 			</div>
 			<div id="session-tabpanel-characters" role="tabpanel" aria-labelledby="session-tab-characters" tabindex="0" hidden="hidden">
 				if len(info.Characters) == 0 {
@@ -710,31 +747,28 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					</ul>
 				}
 			</div>
-			<div id="session-tabpanel-world" role="tabpanel" aria-labelledby="session-tab-world" tabindex="0" hidden="hidden">
-				if info.LorebookName == "" {
-					<p><em>{ i18n.T(ctx, "chat.panel_world_empty") }</em></p>
+			<div id="session-tabpanel-appearance" role="tabpanel" aria-labelledby="session-tab-appearance" tabindex="0" hidden="hidden">
+				<h3>{ i18n.T(ctx, "chat.panel_tab_background") }</h3>
+				if len(bgOptions) == 0 {
+					<p><em>{ i18n.T(ctx, "chat.panel_background_empty") }</em></p>
 				} else {
-					<p><a href={ templ.URL(fmt.Sprintf("/world/%d", session.LorebookID)) }>{ info.LorebookName }</a></p>
-					if len(info.ActiveLorebookEntries) == 0 {
-						<p><em>{ i18n.T(ctx, "chat.panel_world_no_active_entries") }</em></p>
-					} else {
-						<p><small>{ i18n.T(ctx, "chat.panel_world_active_entries_help") }</small></p>
-						<ul class="panel-list">
-							for _, e := range info.ActiveLorebookEntries {
-								<li>{ strings.Join(e.Keys, ", ") }</li>
+					<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/background", session.ID)) }>
+						<select name="background_image_path">
+							<option value="" selected?={ session.BackgroundImagePath == "" }>{ i18n.T(ctx, "chat.panel_background_none_option") }</option>
+							for _, opt := range bgOptions {
+								<option value={ opt.Path } selected?={ session.BackgroundImagePath == opt.Path }>{ opt.Label }</option>
 							}
-						</ul>
-					}
+						</select>
+						<button type="submit">{ i18n.T(ctx, "chat.apply") }</button>
+					</form>
 				}
+				<fieldset class="chat-layout-options">
+					<legend>{ i18n.T(ctx, "chat.layout_label") }</legend>
+					<label><input type="radio" name="chat-layout" value="list" checked/>{ i18n.T(ctx, "chat.layout_list") }</label>
+					<label><input type="radio" name="chat-layout" value="bubble"/>{ i18n.T(ctx, "chat.layout_bubble") }</label>
+				</fieldset>
 			</div>
-			<div id="session-tabpanel-persona" role="tabpanel" aria-labelledby="session-tab-persona" tabindex="0" hidden="hidden">
-				<p><strong>{ info.Persona.Name }</strong></p>
-				if info.Persona.Description != "" {
-					<p>{ info.Persona.Description }</p>
-				} else {
-					<p><em>{ i18n.T(ctx, "chat.panel_persona_no_description") }</em></p>
-				}
-			</div>
+			if hasImageProfiles {
 			<div id="session-tabpanel-gallery" role="tabpanel" aria-labelledby="session-tab-gallery" tabindex="0" hidden="hidden">
 				<!-- Same plain POST+Apply+redirect form as the Background tab. -->
 				<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/image-preset", session.ID)) }>
@@ -765,29 +799,16 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					}
 				</div>
 				if !hasImages {
-					<p><em>@templ.Raw(i18n.T(ctx, "chat.panel_gallery_empty_html"))</em></p>
+					<p><em>{ i18n.T(ctx, "chat.panel_gallery_empty") }</em></p>
 				}
 			</div>
-			<div id="session-tabpanel-background" role="tabpanel" aria-labelledby="session-tab-background" tabindex="0" hidden="hidden">
-				if len(bgOptions) == 0 {
-					<p><em>{ i18n.T(ctx, "chat.panel_background_empty") }</em></p>
-				} else {
-					<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/background", session.ID)) }>
-						<select name="background_image_path">
-							<option value="" selected?={ session.BackgroundImagePath == "" }>{ i18n.T(ctx, "chat.panel_background_none_option") }</option>
-							for _, opt := range bgOptions {
-								<option value={ opt.Path } selected?={ session.BackgroundImagePath == opt.Path }>{ opt.Label }</option>
-							}
-						</select>
-						<button type="submit">{ i18n.T(ctx, "chat.apply") }</button>
-					</form>
-				}
-			</div>
+			}
 		</div>
 		<script>
 			(function () {
 				var panel = document.getElementById("session-panel");
 				var toggle = document.querySelector(".session-panel-toggle");
+				var heading = document.getElementById("session-panel-title");
 				var close = panel.querySelector(".session-panel-header button");
 				var docked = matchMedia("(min-width: 1200px)");
 
@@ -805,7 +826,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					if (docked.matches) panel.show();
 					else panel.showModal();
 					toggle.setAttribute("aria-expanded", "true");
-					close.focus();
+					heading.focus();
 				}
 				function closePanel() {
 					panel.close();

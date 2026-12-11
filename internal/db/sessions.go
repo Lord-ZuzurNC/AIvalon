@@ -36,19 +36,41 @@ type ChatMessage struct {
 	ImagePath       string
 }
 
-// ListSessions returns one page of non-vaulted sessions, newest first.
-// limit < 0 means "no limit" — see ListLorebooks.
-func ListSessions(db *sql.DB, limit, offset int) ([]Session, error) {
-	rows, err := db.Query(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted FROM sessions WHERE is_vaulted = 0 ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, limit, offset)
+// SessionPreview contains the list metadata for a non-vaulted session.
+type SessionPreview struct {
+	Session
+	CharacterName  string
+	CharacterImage string
+	LastMessage    string
+	LastMessageAt  string
+}
+
+// ListSessions returns one page of non-vaulted sessions by latest activity.
+// Sessions without messages use their creation time. A negative limit returns all rows.
+func ListSessions(db *sql.DB, limit, offset int) ([]SessionPreview, error) {
+	rows, err := db.Query(`
+		SELECT s.id, s.title, s.backend_profile_id, COALESCE(s.persona_id, 0), COALESCE(s.lorebook_id, 0), s.is_vaulted,
+			COALESCE(cc.name, ''), COALESCE(cci.image_path, ''), COALESCE(m.content, ''), COALESCE(m.created_at, '')
+		FROM sessions s
+		LEFT JOIN messages m ON m.id = (
+			SELECT id FROM messages WHERE session_id = s.id ORDER BY created_at DESC, id DESC LIMIT 1
+		)
+		LEFT JOIN character_cards cc ON cc.id = (
+			SELECT character_card_id FROM session_characters WHERE session_id = s.id ORDER BY turn_order, character_card_id LIMIT 1
+		)
+		LEFT JOIN character_card_images cci ON cci.id = cc.primary_image_id
+		WHERE s.is_vaulted = 0
+		ORDER BY COALESCE(m.created_at, s.created_at) DESC, s.id DESC
+		LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("listing sessions: %w", err)
 	}
 	defer rows.Close()
 
-	var sessions []Session
+	var sessions []SessionPreview
 	for rows.Next() {
-		var s Session
-		if err := rows.Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted); err != nil {
+		var s SessionPreview
+		if err := rows.Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.CharacterName, &s.CharacterImage, &s.LastMessage, &s.LastMessageAt); err != nil {
 			return nil, fmt.Errorf("scanning session: %w", err)
 		}
 		sessions = append(sessions, s)
@@ -258,18 +280,27 @@ func DeleteMessage(db *sql.DB, id int64) error {
 // inserted in conversation order, so "id >= fromMessageID within this
 // session" is exactly "this message onward" — no separate timestamp
 // comparison needed.
-//
-// Two callers, two different "from": Regenerate deletes the AI reply
-// itself to produce a fresh one in its place. Edit deletes everything
-// AFTER the edited message (pass editedID+1) — the edited message's own
-// new content is written separately via UpdateMessageContent, since
-// editing it doesn't mean deleting it.
 func DeleteMessagesFrom(db *sql.DB, sessionID, fromMessageID int64) error {
 	_, err := db.Exec(`DELETE FROM messages WHERE session_id = ? AND id >= ?`, sessionID, fromMessageID)
 	if err != nil {
 		return fmt.Errorf("deleting messages from %d in session %d: %w", fromMessageID, sessionID, err)
 	}
 	return nil
+}
+
+// DeleteLatestAIMessage deletes only a narrator or character turn that is
+// still last. Checking and deleting in one statement protects newer turns.
+func DeleteLatestAIMessage(db *sql.DB, sessionID, messageID int64) (bool, error) {
+	result, err := db.Exec(`
+		DELETE FROM messages
+		WHERE session_id = ? AND id = ? AND role IN ('narrator', 'character')
+			AND id = (SELECT id FROM messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
+		sessionID, messageID, sessionID)
+	if err != nil {
+		return false, fmt.Errorf("deleting latest AI message: %w", err)
+	}
+	deleted, err := result.RowsAffected()
+	return deleted == 1, err
 }
 
 // BranchSession is Branch's write: a new session, same backend

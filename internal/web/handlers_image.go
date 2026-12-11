@@ -41,15 +41,7 @@ func (f ImageGenForm) activePreset(presetID int64) db.ImagePreset {
 // with — A1111's own txt2img defaults.
 var defaultImageParams = db.ImagePreset{Steps: 20, CFGScale: 7, Width: 512, Height: 512, SamplerName: "Euler a", Seed: -1}
 
-// DemoMode disables real image generation (AIVALON_DEMO=1, see
-// cmd/aivalon/main.go) for distributing a trial build that doesn't
-// need a reachable A1111/Forge instance — Lord's ask: the "Generate
-// image" button stays visible (same disabled styling the UI already
-// uses when there's nothing to generate from yet) rather than being
-// hidden, so a demo viewer can see the feature exists. A package-level
-// var rather than threading a new param through every chat template:
-// it's a whole-process setting, fixed for the lifetime of the server,
-// same shape as defaultImageParams above.
+// DemoMode disables image generation for trial builds (AIVALON_DEMO=1).
 var DemoMode bool
 
 func (h ChatHandlers) imageGenForm() (ImageGenForm, error) {

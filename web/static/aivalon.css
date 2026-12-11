@@ -1296,12 +1296,23 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .lang-switcher-dropdown {
+	/* Position outside the rail's clipping area so both languages and
+	   the story-language note fit in either sidebar mode. */
+	position: fixed;
 	top: auto;
-	bottom: 100%;
-	left: 0;
+	bottom: 3.5rem;
+	left: 1.5rem;
 	right: auto;
-	margin-top: 0;
-	margin-bottom: 0.25rem;
+	margin: 0;
+}
+
+#lang-switcher-note {
+	margin: 0;
+	padding: 0.4rem 0.6rem;
+	width: max-content;
+	max-width: calc(100vw - 5.5rem);
+	color: var(--pico-muted-color);
+	font-size: 0.8rem;
 }
 
 /* [aria-current] here, NOT [aria-current="true"]: templ's
@@ -1321,22 +1332,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	color: var(--pico-primary);
 }
 
-/* Collapsed sidebar (56px wide, see html.sidebar-collapsed > body >
-   header above): the trigger itself (a small square code badge,
-   e.g. "EN"/"FR" — already compact, no separate label text) fits
-   fine at that width, so it's shown here too rather than hidden —
-   Lord's ask (task t_b471483e): the switcher must stay reachable
-   above the About icon in both sidebar modes. Only the DROPDOWN
-   needs a different positioning strategy: anchored (position:
-   absolute) to the trigger like the expanded mode does, its full-
-   width language names (e.g. "Français") would get clipped by the
-   rail's own overflow-x:hidden (needed elsewhere to keep the width
-   transition clean) well before reaching its own min-width. Fixed
-   positioning escapes that ancestor's overflow (it establishes its
-   own containing block against the viewport, not the rail) — offsets
-   are hardcoded against the rail's own fixed 56px collapsed width and
-   the nav-footer's fixed bottom slot, both constants in this CSS, not
-   computed from anything that could drift silently. */
+/* Keep the language badge reachable above About in the icon rail. */
 html.sidebar-collapsed .lang-switcher {
 	display: flex;
 }
@@ -1358,12 +1354,7 @@ html.sidebar-collapsed .nav-footer {
 }
 
 html.sidebar-collapsed .lang-switcher-dropdown {
-	position: fixed;
-	top: auto;
 	left: 64px;
-	right: auto;
-	bottom: 3.5rem;
-	margin: 0;
 }
 
 .options-dropdown button.danger {
@@ -1569,26 +1560,46 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	margin-bottom: 1rem;
 }
 
-.session-panel-header button {
-	width: auto;
-	padding: 0.1rem 0.6rem;
+.session-panel-header h2 {
 	margin: 0;
+	font-size: 1.25rem;
 }
 
-/* The session panel's own tabs reuse .tab-list/.tab-btn (Settings'
-   pattern) but need to fit 6 short labels into ~22rem instead of
-   Settings' full-width page — tighter padding/font and wrapping
-   instead of a single forced row. */
+.session-panel-header button {
+	width: auto;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	background: transparent;
+	color: var(--pico-muted-color);
+	font-size: 1.25rem;
+	box-shadow: none;
+	transition: none;
+}
+
+.session-panel-header button:hover {
+	background: var(--pico-secondary-background);
+	box-shadow: none;
+}
+
 .session-panel .tab-list {
-	flex-wrap: wrap;
+	gap: 0;
+	overflow-x: auto;
 	margin-bottom: 0.75rem;
 }
 
 .session-panel .tab-btn {
-	padding: 0.3rem 0.5rem;
+	flex: 1 0 auto;
+	padding: 0.3rem 0.25rem;
 	font-size: 0.8rem;
 	box-shadow: none;
 	transition: none;
+}
+
+.session-panel .tab-btn:focus-visible {
+	outline-offset: -2px;
 }
 
 .session-summary {
@@ -1642,6 +1653,23 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 .session-panel-toggle:hover {
 	background: var(--pico-secondary-background);
 	color: var(--pico-primary-hover);
+}
+
+.session-panel-toggle-label {
+	display: none;
+}
+
+@media (min-width: 1200px) {
+	.session-panel-toggle {
+		display: inline-flex;
+		flex: 0 0 auto;
+		gap: 0.4rem;
+		padding-inline: 0.75rem;
+	}
+
+	.session-panel-toggle-label {
+		display: inline;
+	}
 }
 
 body:has(.chat-page-bg) {
@@ -1804,6 +1832,51 @@ body > main:has(.chat-page-bg) {
 	padding: 0.4rem 0;
 }
 
+.chat-list-link {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 0.4rem;
+	min-width: 0;
+	min-height: 44px;
+	color: var(--pico-color);
+	text-decoration: none;
+}
+
+.chat-list-link:is(:hover, :focus-visible) {
+	color: var(--pico-primary);
+}
+
+.chat-list-link .avatar {
+	flex: none;
+	margin: 0;
+}
+
+.chat-list-copy {
+	flex: 1;
+	min-width: 0;
+}
+
+.chat-list-title,
+.chat-list-excerpt {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chat-list-excerpt,
+.chat-list-time {
+	color: var(--pico-muted-color);
+	font-size: 0.8rem;
+}
+
+.chat-list-time {
+	flex: none;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
 /* Vault tab rows: eye (unhide, gold) + trash (delete, red) sit
    together as one flex child so justify-content: space-between on
    the <li> above still just splits [link] from [this one group]. */
@@ -1860,13 +1933,32 @@ body > main:has(.chat-page-bg) {
 		padding: 0.75rem 1px;
 	}
 
+	.chat-list .options-trigger,
+	.chat-list .options-dropdown button,
 	.chat-page-bg .options-trigger,
+	.chat-page-bg .options-dropdown button,
+	.lang-switcher-dropdown button,
+	.session-panel .panel-list a,
+	.session-panel .session-summary a,
 	.lang-switcher-trigger,
 	.session-panel-header button,
 	.chat-page-bg .back-link,
 	.session-panel .tab-btn {
 		min-width: 44px;
 		min-height: 44px;
+	}
+
+	.session-panel :is(.panel-list, .session-summary) a {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.chat-list li {
+		gap: 0.4rem;
+	}
+
+	.lang-switcher-dropdown {
+		left: 64px;
 	}
 
 	.lang-switcher-trigger:focus-visible {
@@ -2048,6 +2140,17 @@ body > main:has(.chat-page-bg) {
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow: hidden;
+}
+
+.chat-layout-options {
+	margin-top: 1rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--pico-muted-border-color);
+}
+
+.chat-layout-options legend {
+	float: left;
+	width: 100%;
 }
 
 .chat-layout-options label {
