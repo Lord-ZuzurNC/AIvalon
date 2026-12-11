@@ -21,7 +21,7 @@ colors:
   card-night-raised: "#1d1a30"
   field-night: "#19172a"
   field-border: "#332e4d"
-  placeholder-mist: "#6b6480"
+  placeholder-mist: "#8d86a0"
   dusk-blue: "#5f8ac2"
   lantern-yellow: "#e0c341"
   danger-rose: "#e06c75"
@@ -163,7 +163,7 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 ### Neutral
 - **Night Canvas** (#121020): page background.
 - **Card Night** (#181527) and **Card Night Raised** (#1d1a30): cards, narrator bubbles, and the raised layer (user bubbles, code, card sections).
-- **Field Night** (#19172a) with **Field Border** (#332e4d): form fields; **Placeholder Mist** (#6b6480) for placeholders.
+- **Field Night** (#19172a) with **Field Border** (#332e4d): form fields; **Placeholder Mist** (#8d86a0) for placeholders.
 - **Parchment** (#e8e2d4): body text. **Mist Muted** (#938c9c): secondary text. **Shore Line** (#2a2740): hairline borders and dividers.
 - **Heading Golds** (#e4c583 h1, #d4af6a h2, #c7a263 h3): headings step down from pale to deep gold; h4–h5 use Parchment, h6 Mist Muted.
 
@@ -211,7 +211,6 @@ Flat by default: depth is tonal (Night Canvas, then Card Night, then Card Night 
 - `0 0 1.1rem rgba(204, 159, 69, 0.3)`: gold glow on primary button hover (incumbent; do not extend to other components).
 - `0 0 0.9rem rgba(204, 159, 69, 0.55)`: filled PIN shape on the Vault pad.
 - `0 0.25rem 0.75rem rgba(0, 0, 0, 0.4)`: dropdown menus (options, language switcher).
-- `0 0.5rem 1.5rem rgba(0, 0, 0, 0.4)`: the slide-in session panel.
 
 **Atmosphere:** a fixed page background of three soft radial glows (gold top, violet lower-left, gold lower-right) plus a faint 1px stardust layer. It is the isle's sky; it lives on `body` only.
 

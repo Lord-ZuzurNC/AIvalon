@@ -480,7 +480,7 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.ParseForm()
-	content := strings.TrimSpace(r.FormValue("content"))
+	content := strings.TrimSpace(strings.ReplaceAll(r.FormValue("content"), "\r\n", "\n"))
 	if content == "" {
 		http.Redirect(w, r, fmt.Sprintf("/chat/%d", id), http.StatusSeeOther)
 		return
@@ -489,7 +489,11 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d?reply=1", id), http.StatusSeeOther)
+	location := fmt.Sprintf("/chat/%d?reply=1", id)
+	if r.FormValue("composer") == "1" {
+		location += "&sent=1"
+	}
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
 // messageIDs pulls {id} and {messageID} out of the route, checks the

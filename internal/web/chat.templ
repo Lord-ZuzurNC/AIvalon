@@ -343,9 +343,11 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 			<script>
 				// Applied before #messages parses so a saved Bubble
 				// layout doesn't flash as List first.
-				if (localStorage.getItem("aivalon-chat-layout") === "bubble") {
-					document.currentScript.parentElement.classList.add("chat-bubbles");
-				}
+				try {
+					if (localStorage.getItem("aivalon-chat-layout") === "bubble") {
+						document.currentScript.parentElement.classList.add("chat-bubbles");
+					}
+				} catch (_) {}
 			</script>
 			if session.IsVaulted {
 				@BackLink("/vault?tab=chats", i18n.T(ctx, "common.nav_vault"))
@@ -356,7 +358,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				<img class="chat-cover" src={ coverImage } alt=""/>
 				<h1>{ session.Title }</h1>
 				<button type="button" class="view-toggle-btn chat-layout-toggle" onclick="toggleChatLayout()" data-label-list={ i18n.T(ctx, "chat.layout_list") } data-label-bubble={ i18n.T(ctx, "chat.layout_bubble") } aria-label={ i18n.T(ctx, "chat.layout_list") } title={ i18n.T(ctx, "chat.layout_list") }>☰</button>
-				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } onclick="document.getElementById('session-panel').classList.toggle('open')">☰</button>
+				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">☰</button>
 			</div>
 			<div class="chat-messages-wrap">
 				<div id="messages" role="log">
@@ -400,24 +402,28 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 			<!-- Filled by an out-of-band SSE swap (ContextTrimNotice) when
 			     this reply's prompt had to leave old messages out. -->
 			<div id="context-trim-notice" class="context-trim-notice" role="status" aria-live="polite"></div>
-			<div class="chat-input-toolbar">
-				@generateImageButton(hasLLMReply(messages) && !DemoMode)
-			</div>
 			@imageGenModal(session.ID, imageForm, imageForm.activePreset(session.ImagePresetID))
 			<div id="copy-status" role="status" aria-live="polite" data-copied={ i18n.T(ctx, "chat.copied") }></div>
-			<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages", session.ID)) } class="chat-input-row">
-				<input type="text" name="content" placeholder={ i18n.T(ctx, "chat.say_something_placeholder") } autocomplete="off" required="required"/>
-				<button id="chat-send" type="submit" class="send-button" hidden?={ startReply } aria-label={ i18n.T(ctx, "chat.send") }>
-					@sendIcon()
-				</button>
-				if startReply {
-					<button id="chat-stop" type="button" class="send-button" disabled aria-label={ i18n.T(ctx, "chat.stop") } title={ i18n.T(ctx, "chat.stop") }>
-						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<rect x="6" y="6" width="12" height="12" rx="1"></rect>
-						</svg>
+			<div class="chat-composer">
+				<div class="chat-input-toolbar">
+					@generateImageButton(hasLLMReply(messages) && !DemoMode)
+				</div>
+				<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages", session.ID)) } class="chat-input-row" data-session-id={ fmt.Sprint(session.ID) }>
+					<input type="hidden" name="composer" value="1"/>
+					<label for="chat-content" class="visually-hidden">{ i18n.T(ctx, "chat.compose_message") }</label>
+					<textarea id="chat-content" name="content" rows="1" placeholder={ i18n.T(ctx, "chat.say_something_placeholder") } autocomplete="off" required></textarea>
+					<button id="chat-send" type="submit" class="send-button" hidden?={ startReply } aria-label={ i18n.T(ctx, "chat.send") }>
+						@sendIcon()
 					</button>
-				}
-			</form>
+					if startReply {
+						<button id="chat-stop" type="button" class="send-button" disabled aria-label={ i18n.T(ctx, "chat.stop") } title={ i18n.T(ctx, "chat.stop") }>
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<rect x="6" y="6" width="12" height="12" rx="1"></rect>
+							</svg>
+						</button>
+					}
+				</form>
+			</div>
 		</div>
 		@sessionPanel(session, bgOptions, info, messages, imageForm.Presets)
 		<script>
@@ -437,12 +443,78 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 			})();
 
 			(function () {
+				var field = document.getElementById("chat-content");
+				var send = document.getElementById("chat-send");
+				var form = field.form;
+				var touch = matchMedia("(pointer: coarse)");
+				var draftKey = "aivalon-draft-" + form.dataset.sessionId;
+				var submittedKey = draftKey + "-submitted";
 				var url = new URL(location.href);
-				if (url.searchParams.has("reply")) {
+
+				try {
+					var draft = localStorage.getItem(draftKey);
+					if (url.searchParams.get("sent") === "1" && draft === sessionStorage.getItem(submittedKey)) {
+						localStorage.removeItem(draftKey);
+						draft = null;
+					}
+					sessionStorage.removeItem(submittedKey);
+					field.value = draft || "";
+				} catch (_) {}
+				if (url.searchParams.has("reply") || url.searchParams.has("sent")) {
 					url.searchParams.delete("reply");
+					url.searchParams.delete("sent");
 					history.replaceState(history.state, "", url);
 				}
 
+				function resizeComposer() {
+					var scrollTop = field.scrollTop;
+					field.style.height = "auto";
+					field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + "px";
+					field.scrollTop = scrollTop;
+				}
+				function saveDraft() {
+					try {
+						if (field.value) localStorage.setItem(draftKey, field.value);
+						else localStorage.removeItem(draftKey);
+					} catch (_) {}
+				}
+
+				var width = form.clientWidth;
+				new ResizeObserver(function () {
+					if (width === form.clientWidth) return;
+					width = form.clientWidth;
+					resizeComposer();
+				}).observe(form);
+				resizeComposer();
+				field.addEventListener("input", function () {
+					resizeComposer();
+					saveDraft();
+				});
+				field.addEventListener("keydown", function (event) {
+					if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || touch.matches) return;
+					event.preventDefault();
+					if (!send.hidden && field.value.trim()) form.requestSubmit(send);
+				});
+				form.addEventListener("submit", function (event) {
+					if (send.hidden || !field.value.trim()) {
+						event.preventDefault();
+						return;
+					}
+					saveDraft();
+					try {
+						sessionStorage.setItem(submittedKey, field.value);
+					} catch (_) {}
+				});
+				window.addEventListener("pageshow", function (event) {
+					if (!event.persisted) return;
+					try {
+						field.value = localStorage.getItem(draftKey) || "";
+					} catch (_) {}
+					resizeComposer();
+				});
+			})();
+
+			(function () {
 				var stream = document.getElementById("reply-stream");
 				if (!stream) return;
 
@@ -457,9 +529,6 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					if (restoreFocus) send.focus();
 				}
 
-				send.form.addEventListener("submit", function (event) {
-					if (!stop.hidden) event.preventDefault();
-				});
 				stream.addEventListener("htmx:sseOpen", function (event) {
 					source = event.detail.source;
 					stop.disabled = false;
@@ -579,30 +648,22 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 	}
 }
 
-// sessionPanel is the collapsible right-hand card with this session's
-// own info — opened via the chat-header's "☰" button (plain CSS
-// :not/.open toggle, no htmx needed for a client-only show/hide).
-// Tabs reuse Settings' exact [hidden]+aria-selected pattern (see
-// switchPanelTab below, a copy of settings.templ's switchSettingsTab —
-// each page owns its own script in this codebase, nothing shared
-// globally, so duplicating ~8 lines beats inventing a shared-script
-// mechanism for one function).
 templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info SessionInfo, messages []DisplayMessage, presets []db.ImagePreset) {
-	<aside id="session-panel" class="session-panel">
+	<dialog id="session-panel" class="session-panel" data-native-dialog aria-labelledby="session-panel-title">
 		<div class="session-panel-header">
-			<strong>{ i18n.T(ctx, "chat.session_heading") }</strong>
-			<button type="button" aria-label={ i18n.T(ctx, "common.close") } onclick="document.getElementById('session-panel').classList.remove('open')">×</button>
+			<strong id="session-panel-title">{ i18n.T(ctx, "chat.session_heading") }</strong>
+			<button type="button" aria-label={ i18n.T(ctx, "common.close") } autofocus>×</button>
 		</div>
 		<div class="tabs">
-			<div role="tablist" class="tab-list">
-				<button type="button" role="tab" class="tab-btn" data-tab-target="summary" aria-selected="true" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_summary") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="characters" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "character.title") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="world" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "world.title") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="persona" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_persona") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="gallery" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_gallery") }</button>
-				<button type="button" role="tab" class="tab-btn" data-tab-target="background" aria-selected="false" onclick="switchPanelTab(this)">{ i18n.T(ctx, "chat.panel_tab_background") }</button>
+			<div role="tablist" class="tab-list" aria-labelledby="session-panel-title">
+				<button type="button" role="tab" class="tab-btn" id="session-tab-summary" aria-controls="session-tabpanel-summary" aria-selected="true" tabindex="0">{ i18n.T(ctx, "chat.panel_tab_summary") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-characters" aria-controls="session-tabpanel-characters" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "character.title") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-world" aria-controls="session-tabpanel-world" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "world.title") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-persona" aria-controls="session-tabpanel-persona" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_persona") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-gallery" aria-controls="session-tabpanel-gallery" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_gallery") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-background" aria-controls="session-tabpanel-background" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_background") }</button>
 			</div>
-			<div data-tab-panel="summary">
+			<div id="session-tabpanel-summary" role="tabpanel" aria-labelledby="session-tab-summary" tabindex="0">
 				<dl class="session-summary">
 					<dt>{ i18n.T(ctx, "chat.field_backend_profile") }</dt>
 					<dd>
@@ -632,7 +693,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					</dd>
 				</dl>
 			</div>
-			<div data-tab-panel="characters" hidden="hidden">
+			<div id="session-tabpanel-characters" role="tabpanel" aria-labelledby="session-tab-characters" tabindex="0" hidden="hidden">
 				if len(info.Characters) == 0 {
 					<p><em>{ i18n.T(ctx, "chat.panel_characters_empty") }</em></p>
 				} else {
@@ -646,7 +707,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					</ul>
 				}
 			</div>
-			<div data-tab-panel="world" hidden="hidden">
+			<div id="session-tabpanel-world" role="tabpanel" aria-labelledby="session-tab-world" tabindex="0" hidden="hidden">
 				if info.LorebookName == "" {
 					<p><em>{ i18n.T(ctx, "chat.panel_world_empty") }</em></p>
 				} else {
@@ -663,7 +724,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					}
 				}
 			</div>
-			<div data-tab-panel="persona" hidden="hidden">
+			<div id="session-tabpanel-persona" role="tabpanel" aria-labelledby="session-tab-persona" tabindex="0" hidden="hidden">
 				<p><strong>{ info.Persona.Name }</strong></p>
 				if info.Persona.Description != "" {
 					<p>{ info.Persona.Description }</p>
@@ -671,7 +732,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<p><em>{ i18n.T(ctx, "chat.panel_persona_no_description") }</em></p>
 				}
 			</div>
-			<div data-tab-panel="gallery" hidden="hidden">
+			<div id="session-tabpanel-gallery" role="tabpanel" aria-labelledby="session-tab-gallery" tabindex="0" hidden="hidden">
 				<!-- Same plain POST+Apply+redirect form as the Background tab. -->
 				<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/image-preset", session.ID)) }>
 					<label>
@@ -704,7 +765,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<p><em>@templ.Raw(i18n.T(ctx, "chat.panel_gallery_empty_html"))</em></p>
 				}
 			</div>
-			<div data-tab-panel="background" hidden="hidden">
+			<div id="session-tabpanel-background" role="tabpanel" aria-labelledby="session-tab-background" tabindex="0" hidden="hidden">
 				if len(bgOptions) == 0 {
 					<p><em>{ i18n.T(ctx, "chat.panel_background_empty") }</em></p>
 				} else {
@@ -721,17 +782,84 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 			</div>
 		</div>
 		<script>
-			function switchPanelTab(button) {
-				var target = button.dataset.tabTarget;
-				button.parentElement.querySelectorAll(".tab-btn").forEach(function (btn) {
-					btn.setAttribute("aria-selected", String(btn === button));
+			(function () {
+				var panel = document.getElementById("session-panel");
+				var toggle = document.querySelector(".session-panel-toggle");
+				var close = panel.querySelector(".session-panel-header button");
+				var docked = matchMedia("(min-width: 1200px)");
+
+				function openPanel() {
+					if (docked.matches) panel.show();
+					else panel.showModal();
+					toggle.setAttribute("aria-expanded", "true");
+					close.focus();
+				}
+				function closePanel() {
+					panel.close();
+					toggle.setAttribute("aria-expanded", "false");
+					toggle.focus();
+				}
+
+				toggle.addEventListener("click", function () {
+					if (panel.open) closePanel();
+					else openPanel();
 				});
-				button.closest(".tabs").querySelectorAll("[data-tab-panel]").forEach(function (panel) {
-					panel.hidden = panel.dataset.tabPanel !== target;
+				close.addEventListener("click", closePanel);
+				panel.addEventListener("cancel", function (event) {
+					event.preventDefault();
+					closePanel();
 				});
-			}
+				panel.addEventListener("click", function (event) {
+					if (docked.matches || event.target !== panel) return;
+					var bounds = panel.getBoundingClientRect();
+					if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+						event.clientY < bounds.top || event.clientY >= bounds.bottom) closePanel();
+				});
+				document.addEventListener("keydown", function (event) {
+					if (event.key !== "Escape" || !panel.open || !docked.matches ||
+						document.querySelector("dialog[open]:not(#session-panel), .options-dropdown:not([hidden])")) return;
+					event.preventDefault();
+					closePanel();
+				});
+				docked.addEventListener("change", function () {
+					if (!panel.open) return;
+					var focused = document.activeElement;
+					panel.close();
+					openPanel();
+					if (panel.contains(focused)) focused.focus();
+				});
+
+				var tablist = panel.querySelector('[role="tablist"]');
+				var tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+				function selectTab(selected) {
+					tabs.forEach(function (tab) {
+						var active = tab === selected;
+						tab.setAttribute("aria-selected", String(active));
+						tab.tabIndex = active ? 0 : -1;
+						document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+					});
+				}
+				tablist.addEventListener("click", function (event) {
+					var tab = event.target.closest('[role="tab"]');
+					if (tab) selectTab(tab);
+				});
+				tablist.addEventListener("keydown", function (event) {
+					var index = tabs.indexOf(event.target);
+					if (index < 0) return;
+					switch (event.key) {
+						case "ArrowLeft": index = (index + tabs.length - 1) % tabs.length; break;
+						case "ArrowRight": index = (index + 1) % tabs.length; break;
+						case "Home": index = 0; break;
+						case "End": index = tabs.length - 1; break;
+						default: return;
+					}
+					event.preventDefault();
+					selectTab(tabs[index]);
+					tabs[index].focus();
+				});
+			})();
 		</script>
-	</aside>
+	</dialog>
 }
 
 

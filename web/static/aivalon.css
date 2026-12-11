@@ -56,7 +56,7 @@
 	--pico-form-element-background-color: #19172a;
 	--pico-form-element-border-color: #332e4d;
 	--pico-form-element-color: var(--pico-color);
-	--pico-form-element-placeholder-color: #6b6480;
+	--pico-form-element-placeholder-color: #8d86a0;
 	--pico-form-element-active-border-color: var(--pico-primary);
 	--pico-form-element-focus-color: var(--pico-primary-focus);
 
@@ -65,6 +65,18 @@
 
 	--pico-border-radius: 0.5rem;
 	--pico-button-hover-box-shadow: 0 0 1.1rem rgba(204, 159, 69, 0.3);
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
 }
 
 /* No underline anywhere — Pico's own default (set via this same
@@ -530,7 +542,7 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 /* --- Chat input row: toolbar (small, left-aligned "Generate image")
-   above a single-line input+Send row, Send living inside that row
+   above the growing textarea and Send row, Send living inside that row
    rather than stacked below it as its own full-width button. --- */
 .chat-input-toolbar {
 	display: flex;
@@ -567,10 +579,13 @@ html.sidebar-collapsed #sidebar-toggle {
 	margin: 0;
 }
 
-.chat-input-row input {
+.chat-input-row textarea {
 	flex: 1 1 0%;
 	min-width: 0;
+	max-height: 40dvh;
 	margin: 0;
+	overflow-y: auto;
+	resize: none;
 }
 
 .send-button {
@@ -1149,6 +1164,21 @@ html.sidebar-collapsed #sidebar-toggle {
 	box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.4);
 }
 
+.options-dropdown[hidden] {
+	display: none;
+}
+
+.options-dropdown.opens-up {
+	top: auto;
+	bottom: 100%;
+	margin-top: 0;
+	margin-bottom: 0.25rem;
+}
+
+.options-dropdown:not(.lang-switcher-dropdown) {
+	overflow-y: auto;
+}
+
 .options-dropdown form {
 	display: contents;
 }
@@ -1427,36 +1457,52 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	background: rgba(0, 0, 0, 0.6);
 }
 
-/* Right-hand session info panel (chat.templ's sessionPanel) — a
-   compact card pinned to the top-right corner of the viewport (fixed
-   positioning, so it stays there through any amount of scrolling in
-   a long session) rather than a full-height off-canvas drawer. Opacity
-   + a small translateY instead of sliding in from off-screen, since
-   there's no "off-screen track" to slide from any more once it's not
-   full height. */
+/* The narrow panel is a modal sheet. On desktop it occupies a
+   reserved gutter beside the reading column. */
 .session-panel {
 	position: fixed;
-	top: 4.5rem;
-	right: 1rem;
-	width: 22rem;
-	max-height: calc(100vh - 6rem);
+	inset: auto 0 0 auto;
+	width: min(100%, 22rem);
+	min-width: 0;
+	max-width: 100%;
+	height: auto;
+	min-height: 0;
+	max-height: calc(100dvh - 1rem);
+	margin: 0;
 	overflow-y: auto;
+	overscroll-behavior: contain;
 	background: var(--pico-card-background-color);
+	backdrop-filter: none;
 	border: 1px solid var(--pico-muted-border-color);
-	border-radius: var(--pico-border-radius, 0.5rem);
-	box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.4);
+	border-radius: var(--pico-border-radius) var(--pico-border-radius) 0 0;
 	padding: 1rem;
+	padding-bottom: max(1rem, env(safe-area-inset-bottom));
 	z-index: 20;
-	opacity: 0;
-	visibility: hidden;
-	transform: translateY(-0.5rem);
-	transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
 }
 
-.session-panel.open {
-	opacity: 1;
-	visibility: visible;
-	transform: translateY(0);
+.session-panel[open] {
+	display: block;
+}
+
+.session-panel::backdrop {
+	background: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
+}
+
+@media (min-width: 1200px) {
+	body:has(.session-panel[open]) {
+		--session-panel-gutter: min(30vw, 23rem);
+	}
+
+	body > main:has(.session-panel[open]) {
+		margin-right: var(--session-panel-gutter);
+	}
+
+	.session-panel {
+		inset: 4.5rem 1rem auto auto;
+		width: calc(var(--session-panel-gutter) - 1rem);
+		max-height: calc(100dvh - 5.5rem);
+		border-radius: var(--pico-border-radius);
+	}
 }
 
 .session-panel-header {
@@ -1484,6 +1530,8 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 .session-panel .tab-btn {
 	padding: 0.3rem 0.5rem;
 	font-size: 0.8rem;
+	box-shadow: none;
+	transition: none;
 }
 
 .session-summary {
@@ -1536,33 +1584,21 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	position: relative;
 }
 
-/* The chat page's own background-image wrapper (set inline per
-   session — see ChatPage) needs its content to stay legible over
-   whatever photo ends up behind it — the .has-bg-image glass rules at
-   the end of this file handle the messages themselves. It's also a column flexbox spanning at least
-   the viewport height so the input row (flex-shrink:0, last child)
-   always ends up at the bottom of the page — Lord's call: a short or
-   empty conversation used to leave it floating right under the last
-   message instead of anchored to the bottom, since it was just
-   whatever came next in normal block flow. .chat-messages-wrap taking
-   the remaining space (flex:1) is what pushes it down there. */
+body:has(.chat-page-bg) {
+	min-height: 100dvh;
+}
+
+body > main:has(.chat-page-bg) {
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 0;
+}
+
 .chat-page-bg {
 	border-radius: var(--pico-border-radius, 0.25rem);
 	display: flex;
+	flex: 1 0 auto;
 	flex-direction: column;
-	/* min-height:100vh alone is computed against the viewport AS THE
-	   MOBILE BROWSER'S OWN TOOLBAR STOOD AT LOAD TIME — on a phone
-	   whose address bar auto-hides on scroll, that's a shorter
-	   viewport than the one you get a moment later once it slides
-	   away, so the page visibly grows/jumps right after load (Lord's
-	   "une barre unie qui apparait en haut... dès que je bouge elle
-	   disparaît"). dvh (dynamic viewport height) tracks the REAL
-	   current viewport instead, eliminating that jump. Declared
-	   second on purpose: a browser that doesn't know the dvh unit
-	   ignores this whole line (invalid value), keeping the vh
-	   fallback above rather than breaking. */
-	min-height: 100vh;
-	min-height: 100dvh;
 }
 
 /* Only a session WITH a background image breaks out of <main>'s own
@@ -1601,9 +1637,13 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	flex-direction: column;
 }
 
-.chat-input-toolbar,
-.chat-input-row {
-	flex-shrink: 0;
+.chat-composer {
+	position: sticky;
+	bottom: 0;
+	z-index: 12;
+	border-top: 1px solid var(--pico-muted-border-color);
+	background: var(--pico-background-color);
+	padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
 }
 
 .options-dropdown button.danger:hover,
@@ -1646,7 +1686,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .tab-btn:hover,
-.tab-btn:focus {
+.tab-btn:focus-visible {
 	--pico-color: #e8e2d4;
 	color: var(--pico-color);
 }
@@ -1753,10 +1793,35 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	   Position/height/border stay as set in the unconditional rule
 	   above (sticky, full height, right border) so it still reads as
 	   a left-hand rail, not a bar. */
-	body > header {
+	body > header,
+	html.sidebar-collapsed > body > header {
 		flex: 0 0 48px;
 		max-width: 48px;
-		padding: 0.75rem 0.25rem;
+		padding: 0.75rem 1px;
+	}
+
+	.chat-layout-toggle,
+	.chat-page-bg .options-trigger,
+	.lang-switcher-trigger,
+	.session-panel-header button,
+	.chat-page-bg .back-link,
+	.session-panel .tab-btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.lang-switcher-trigger:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.chat-page-bg .back-link {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.chat-header h1 {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.sidebar-header {
@@ -1802,16 +1867,6 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 		display: block;
 		overflow-x: auto;
 		white-space: nowrap;
-	}
-
-	/* The 22rem fixed width (session-panel) is wider than most
-	   phone screens outright; let it fill the viewport instead
-	   (minus a consistent 1rem gutter) rather than overflowing or
-	   getting clipped against the right edge. */
-	.session-panel {
-		width: calc(100vw - 2rem);
-		right: 1rem;
-		left: 1rem;
 	}
 
 	/* Smaller than desktop's 10rem minimum: at 56px now permanently

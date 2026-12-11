@@ -292,7 +292,7 @@
       "placeholder-mist": {
         "role": "neutral",
         "displayName": "Placeholder Mist",
-        "canonical": "#6b6480",
+        "canonical": "#8d86a0",
         "tonalRamp": [
           "#25232a",
           "#403d4a",
@@ -391,11 +391,6 @@
         "name": "dropdown",
         "value": "0 0.25rem 0.75rem rgba(0, 0, 0, 0.4)",
         "purpose": "Options and language dropdowns."
-      },
-      {
-        "name": "panel",
-        "value": "0 0.5rem 1.5rem rgba(0, 0, 0, 0.4)",
-        "purpose": "Slide-in session panel."
       }
     ],
     "motion": [
@@ -443,7 +438,7 @@
       "refersTo": "input",
       "description": "Form field on night background.",
       "html": "<input class=\"ds-input\" placeholder=\"Character name\">",
-      "css": ".ds-input{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#19172a;color:#e8e2d4;border:1px solid #332e4d;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;width:16rem}.ds-input::placeholder{color:#6b6480}.ds-input:hover{border-color:#433e63}.ds-input:focus-visible{outline:2px solid #cc9f45;outline-offset:2px;border-color:#cc9f45}.ds-input:active{border-color:#cc9f45}"
+      "css": ".ds-input{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#19172a;color:#e8e2d4;border:1px solid #332e4d;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;width:16rem}.ds-input::placeholder{color:#8d86a0}.ds-input:hover{border-color:#433e63}.ds-input:focus-visible{outline:2px solid #cc9f45;outline-offset:2px;border-color:#cc9f45}.ds-input:active{border-color:#cc9f45}"
     },
     {
       "name": "Sidebar Nav",

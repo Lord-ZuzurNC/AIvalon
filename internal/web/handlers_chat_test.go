@@ -439,3 +439,26 @@ func TestChatStopSavesOnlyNonemptyPartialReply(t *testing.T) {
 		})
 	}
 }
+
+func TestPostComposerMessage(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	post := func(content string) *httptest.ResponseRecorder {
+		return postForm(h.PostMessage, f.session, url.Values{"content": {content}, "composer": {"1"}})
+	}
+
+	if location := post(" \r\n ").Header().Get("Location"); location != fmt.Sprintf("/chat/%d", f.session) {
+		t.Fatalf("blank message location = %q", location)
+	}
+	w := post("  First line\r\n\r\nSecond line  ")
+	if location := w.Header().Get("Location"); w.Code != http.StatusSeeOther || location != fmt.Sprintf("/chat/%d?reply=1&sent=1", f.session) {
+		t.Fatalf("composer response = %d, location %q", w.Code, location)
+	}
+	messages, err := db.ListMessages(f.db, f.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) == 0 || messages[len(messages)-1].Content != "First line\n\nSecond line" {
+		t.Fatalf("multiline content was not preserved: %+v", messages)
+	}
+}

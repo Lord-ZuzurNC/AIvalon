@@ -253,6 +253,7 @@
   "chat.layout_bubble": "Bubble layout — tap to switch to list",
   "chat.session_info": "Session info",
   "chat.no_messages_yet": "No messages yet — say something below to start.",
+  "chat.compose_message": "Message",
   "chat.say_something_placeholder": "Say something...",
   "chat.narrator": "Narrator",
   "chat.reply_pending": "…",

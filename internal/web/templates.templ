@@ -110,7 +110,7 @@ templ Layout(title string, active string) {
 				// instead, so this never closes the dialog from a click
 				// meant for its content.
 				document.addEventListener("click", function (e) {
-					if (e.target.tagName === "DIALOG") {
+					if (e.target.tagName === "DIALOG" && !e.target.hasAttribute("data-native-dialog")) {
 						e.target.removeAttribute("open");
 					}
 				});
@@ -144,12 +144,27 @@ templ Layout(title string, active string) {
 						if (trigger) {
 							trigger.setAttribute("aria-expanded", "true");
 						}
+						if (!menu.classList.contains("lang-switcher-dropdown")) {
+							menu.classList.remove("opens-up");
+							menu.style.maxHeight = "";
+							var anchor = menu.parentElement.getBoundingClientRect();
+							var bounds = menu.getBoundingClientRect();
+							var bottom = document.documentElement.clientHeight;
+							var composer = menu.closest(".chat-page-bg")?.querySelector(".chat-composer");
+							if (composer) bottom = Math.min(bottom, composer.getBoundingClientRect().top);
+							var gap = bounds.top - anchor.bottom;
+							var below = bottom - anchor.bottom - gap;
+							var above = anchor.top - gap;
+							var opensUp = bounds.height > below && above > below;
+							menu.classList.toggle("opens-up", opensUp);
+							menu.style.maxHeight = Math.max(0, opensUp ? above : below) + "px";
+						}
 						// Standard menu-button pattern: focus moves into
 						// the menu so arrows/Escape (see a11yScript) work
 						// straight away from the keyboard.
 						var first = menu.querySelector('[role="menuitem"]');
 						if (first) {
-							first.focus();
+							first.focus({ preventScroll: true });
 						}
 					}
 				}
@@ -191,7 +206,7 @@ templ a11yScript() {
 				});
 			}
 			function isManaged(dialog) {
-				return dialog.open && !dialog.matches(":modal");
+				return dialog.open && !dialog.matches(":modal, [data-native-dialog]");
 			}
 			function topDialog() {
 				var open = Array.prototype.filter.call(document.querySelectorAll("dialog[open]"), isManaged);
@@ -223,7 +238,7 @@ templ a11yScript() {
 			new MutationObserver(function (mutations) {
 				mutations.forEach(function (m) {
 					var dialog = m.target;
-					if (dialog.tagName !== "DIALOG" || dialog.matches(":modal")) {
+					if (dialog.tagName !== "DIALOG" || dialog.matches(":modal, [data-native-dialog]")) {
 						return;
 					}
 					if (dialog.open) {
