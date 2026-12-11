@@ -25,6 +25,13 @@ colors:
   dusk-blue: "#6b95cc"
   lantern-yellow: "#b39d60"
   danger-rose: "#e06c75"
+  danger-rose-bright: "#ff8690"
+  success-green: "#7fd88f"
+  sky-violet-haze: "rgba(108, 79, 168, 0.28)"
+  image-scrim: "rgba(0, 0, 0, 0.85)"
+  image-label-shadow: "rgba(0, 0, 0, 0.8)"
+  pin-scrim: "rgba(0, 0, 0, 0.6)"
+  night-scrim: "rgba(18, 16, 32, 0.72)"
 typography:
   display:
     fontFamily: "Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif"
@@ -62,6 +69,7 @@ rounded:
   pill: "0.4rem"
   base: "0.5rem"
   bubble: "1rem"
+  bubble-speaker-corner: "0.25rem"
   round: "50%"
 spacing:
   hairline: "0.125rem"
@@ -76,13 +84,13 @@ components:
     rounded: "{rounded.base}"
   button-secondary:
     backgroundColor: "{colors.twilight-fill}"
-    textColor: "#ffffff"
+    textColor: "{colors.parchment}"
     rounded: "{rounded.base}"
   button-secondary-hover:
     backgroundColor: "{colors.twilight-fill-hover}"
   button-danger:
     backgroundColor: "{colors.danger-rose}"
-    textColor: "#ffffff"
+    textColor: "{colors.ember-ink}"
     rounded: "{rounded.base}"
   button-create:
     backgroundColor: "{colors.lantern-gold-fill}"
@@ -126,6 +134,17 @@ components:
   chat-reply-notice:
     backgroundColor: "{colors.card-night}"
     textColor: "{colors.mist-muted}"
+  chat-message-delete:
+    backgroundColor: "{colors.card-night}"
+    textColor: "{colors.parchment}"
+    rounded: "{rounded.base}"
+  chat-phone-rail:
+    backgroundColor: "{colors.night-canvas}"
+    textColor: "{colors.parchment}"
+  new-chat-dialog:
+    backgroundColor: "{colors.card-night}"
+    textColor: "{colors.parchment}"
+    rounded: "{rounded.base}"
   chat-composer-hint:
     textColor: "{colors.mist-muted}"
 ---
@@ -175,7 +194,9 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 ### Content colors (chat only)
 - **Dusk Blue** (#6b95cc, upright, 4.71:1 on the lightest background glow): actions and narration delimited by asterisks. The formatter removes the asterisks.
 - **Lantern Yellow** (#b39d60, weight 600, 7.06:1 on Night Canvas): dialogue in straight double quotes, curly double quotes, or guillemets. The formatter preserves the quote marks.
-- **Danger Rose** (#e06c75): destructive buttons and delete glyphs only.
+### Status colors
+- **Danger Rose** (#e06c75) fills destructive controls with Ember Ink text (5.55:1). **Danger Rose Bright** (#ff8690) is the hover state for unfilled destructive glyphs.
+- **Success Green** (#7fd88f) marks positive status and validation feedback.
 
 ### Named Rules
 **The One Lantern Rule.** Gold marks what the user can act on or where they are. If a gold element is neither clickable nor the current location, it is wrong (Heading Golds are the single typographic exception).
@@ -201,8 +222,8 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 
 A two-column shell: a sticky left rail and a single reading column.
 
-- **Sidebar rail:** 220px wide on desktop, full viewport height (`100dvh`), sticky, bordered right with Shore Line. A toggle collapses it to an icon-only rail. Below 640px the rail is 48px wide with icons only. On a chat session, the header menu opens the rail as an overlay.
-- **Main column:** `max-width: 860px`, padding 1.5rem on desktop. Phone chat sessions use 0.75rem side padding.
+- **Sidebar rail:** 220px wide on desktop, full viewport height (`100dvh`), sticky, bordered right with Shore Line. A toggle collapses it to an icon-only rail. Below 640px the rail is 48px wide with icons only. On a phone chat session, the header menu opens a rail up to 220px wide with icons and localized text labels. A Night Scrim covers the chat behind it. Tapping the scrim or pressing Escape closes the rail and returns focus to the menu button.
+- **Main column:** `max-width: 860px`, padding 1.5rem on desktop. Phone chat sessions use 0.75rem side padding. Message prose is capped at the smaller of 68ch and 34em in both layouts, including the streaming preview. The column and speaker rules keep their existing width.
 - **Grids:** card lists use `repeat(auto-fit, minmax(10rem, 1fr))` with a 1rem gap, so a single card fills the row instead of sitting at the minimum.
 - **Chat bubbles** (optional layout): max width `min(75%, 34rem)` on desktop and 85% on phones; narrator and characters left, user right.
 - **Spacing rhythm:** 0.125rem (nav gaps), 0.4rem (corner inset of overlays), 0.75rem (message spacing, nav padding), 1rem (grid gaps), 1.5rem (page and rail padding).
@@ -217,7 +238,9 @@ Flat by default: depth is tonal (Night Canvas, then Card Night, then Card Night 
 - `0 0 0.9rem rgba(204, 159, 69, 0.55)`: filled PIN shape on the Vault pad.
 - `0 0.25rem 0.75rem rgba(0, 0, 0, 0.4)`: dropdown menus (options, language switcher).
 
-**Atmosphere:** a fixed page background of three soft radial glows (gold top, violet lower-left, gold lower-right) plus a faint 1px stardust layer. It is the isle's sky; it lives on `body` only.
+**Atmosphere:** a fixed page background of three soft radial glows (gold top, Sky Violet Haze at lower left, gold lower right) plus a faint 1px stardust layer. It lives on `body` only.
+
+**Scrims:** Night Scrim is Night Canvas at 72% opacity for the Story panel, message delete dialog, and phone chat rail. PIN Scrim is 60% black for the Vault keypad. Image Scrim is 85% black for labels and controls over imagery. Image Label Shadow preserves the existing 80% black text shadow.
 
 Over a chat background image, messages use Night Canvas at 95% opacity, with Card Night Raised at 98% for user bubbles.
 
@@ -226,32 +249,35 @@ Over a chat background image, messages use Night Canvas at 95% opacity, with Car
 
 ## Shapes
 
-Gently rounded throughout: 0.5rem (Pico's `--pico-border-radius`) on buttons, inputs, cards, nav items, and dialogs; 0.4rem on small count pills; 1rem on chat bubbles, with the speaker's corner tightened to 0.25rem; full circles for icon-only actions (create, delete-on-card). Character and world cards are portrait (2:3) with the image cropped to cover and the name laid on a dark bottom fade. Chat messages over a background image go edge to edge (radius 0, bleeding into the page padding).
+Gently rounded throughout: 0.5rem (Pico's `--pico-border-radius`) on buttons, inputs, cards, nav items, and dialogs; 0.4rem on small count pills; 1rem on chat bubbles, with a 0.25rem Bubble Speaker Corner; full circles for icon-only actions (create, delete-on-card). Character and world cards are portrait (2:3) with the image cropped to cover and the name laid on an Image Scrim. Chat messages over a background image go edge to edge (radius 0, bleeding into the page padding).
 
 Borders are hairlines: 1px Shore Line for dividers, a 2px left (or right) rule to mark who is speaking.
 
 ## Components
 
 ### Buttons
-Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill and adds the gold glow. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with white text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill, white text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph and a 44 × 44px minimum on phones. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
+Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill and adds the gold glow. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with Parchment text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill with Ember Ink text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph and a 44 × 44px minimum on phones. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
 
 ### Chat controls
-The sticky chat header uses a 1.5rem title capped at two balanced lines and a 2rem round avatar when available, with a Twilight Fill circle behind fallback initials. On phones the title fits on one line and a Shore Line border separates the header from the story. The header has a flat Lantern Gold open-book button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. On phones the panel is a full-width sheet with a stable 85dvh height and internal scrolling. Its 1rem semibold section headings sit below the 1.25rem panel title. The tabs are Summary (session, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
+The sticky chat header uses a 1.5rem title capped at two balanced lines and a 2rem round avatar when available, with a Twilight Fill circle behind fallback initials. On phones the 1.2rem title fits on one line and a Shore Line border separates the header from the story. The header has a flat Lantern Gold open-book button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. On phones the panel is a full-width sheet with a stable 85dvh height and internal scrolling. Its 1rem semibold section headings sit below the 1.2rem panel title. The tabs are Summary (session, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
 
 ### Composer hint
 The composer shows a dismissible Mist Muted hint beneath the input at 640px and wider. It covers action and dialogue formatting, Shift+Enter for a line break, ↑ to edit the last user message, and Alt+R to regenerate the last available AI reply. On phones a compact one-line formatting hint appears while the textarea or dismiss button has focus. The browser remembers dismissal across both layouts.
 
 ### Navigation (sidebar)
-Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Inactive links turn Lantern Gold on hover and focus over a Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. Phone navigation links have a 44 × 44px minimum target. A two-letter language badge and the About link sit at the bottom of the rail.
+Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Inactive links turn Lantern Gold Bright on hover and focus over a Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. Phone navigation links have a 44 × 44px minimum target. A two-letter language badge and the About link sit at the bottom of the rail.
 
 ### Inputs
 Field Night background, Field Border, Parchment text, Placeholder Mist placeholder; active border turns Lantern Gold. Selects, textareas and checkboxes follow Pico with the same tokens.
 
 ### Vignette cards (Characters, Worlds)
-2:3 portrait, Card Night background, 0.5rem radius, image `object-fit: cover`, or a Twilight Fill tile with a large initial when there is no image. The name sits at the bottom in bold white on a black-to-transparent fade. Corner overlays at 0.4rem inset: a delete circle (top right, Danger Rose glyph on 55% black) and count pills (top left). In the new chat picker, selected cards use a Lantern Gold border and check badge. The Parchment name label sits on Card Night and can span two lines. Fallback initials also use Parchment.
+2:3 portrait, Card Night background, 0.5rem radius, image `object-fit: cover`, or a Twilight Fill tile with a large initial when there is no image. The name sits at the bottom in bold Parchment on an Image Scrim. Corner overlays at 0.4rem inset: a delete circle (top right, Danger Rose glyph on Image Scrim) and count pills (top left). In the new chat picker, selected cards use a Lantern Gold border and check badge. The Parchment name label sits on Card Night and can span two lines. Fallback initials also use Parchment.
+
+### New chat dialog
+Characters appear before Title. Persona and World each use muted help beneath their selector. The default persona option shows the default name in parentheses.
 
 ### Chat list
-Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. On phones the excerpt and time use at least 0.875rem, and the excerpt keeps its ellipsis. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu.
+Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. On phones the excerpt and time use the 0.8rem Label size, and the excerpt keeps its ellipsis. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu.
 
 ### Count pills (signature)
 Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border: **visible** count is gold fill with violet text; **vaulted** count is violet fill with gold text. The swap is the meaning.
@@ -259,8 +285,11 @@ Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border
 ### Chat messages (signature)
 Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and characters, and Twilight Lilac for the user (6.50:1 on Night Canvas and 5.86:1 on Card Night Raised). Inside, upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator and characters on Card Night, user on Card Night Raised) with the speaker rule kept on the outer edge. Message menus use localized names with the speaker and message position. Inline editing hides the composer while keeping the speaker and menu trigger visible. After a send, the composer regains focus and the view lands at the latest message.
 
+### Message delete confirmation
+The message menu opens a dialog over the conversation. The dialog quotes up to 120 characters of plain text and explains that deletion also removes every later message. Cancel receives initial focus. Delete uses the existing confirmed POST. With JavaScript disabled, the message has a submit control that opens the full-page confirmation.
+
 ### Reply status
-A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry and Check the AI model are Lantern Gold links with 44px minimum touch targets on phones. Both notices include the model settings link. On phones Retry has a rounded gold outline.
+A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry uses the Twilight Fill secondary button treatment. The Lantern Gold model settings link sits at least 0.75rem away. Both controls have 44px minimum touch targets on phones.
 
 The waiting status names the writer in Mist Muted for single-character chats. Group and freeform chats use neutral copy and a streaming preview without a speaker rule. A second muted line appears after ten seconds without a token. The streaming preview takes over when the first token arrives.
 
@@ -275,7 +304,7 @@ A modal numeric keypad with a row of PIN shapes that fill gold (with the gold gl
 - **Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.
 - **Do** keep chat prose inside the 860px column and use tabular numerals for counts.
 - **Do** check a new screen at phone width (under 640px, 48px icon rail) and with French strings, which run longer.
-- **Do** put text over images on a dark layer (black fade or the chat message layers above), never a light one.
+- **Do** put text over images on a dark layer (Image Scrim or the chat message layers above), never a light one.
 
 ### Don't:
 - **Don't** add a second accent color, or use Vault Violet (#3b1f5e) for anything outside the Vault.
@@ -283,5 +312,5 @@ A modal numeric keypad with a row of PIN shapes that fill gold (with the gold gl
 - **Don't** load web fonts or any asset from a CDN.
 - **Don't** underline links; color already marks them.
 - **Don't** set controls or labels in the serif, or headings in the sans.
-- **Don't** use pure white (#fff) for body text; white is for text on images and on Twilight or Danger fills only.
+- **Don't** use pure white (#fff) for body text.
 - **Don't** turn the sidebar into a horizontal top bar on mobile.

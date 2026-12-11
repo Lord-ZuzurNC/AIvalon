@@ -18,6 +18,7 @@ import (
 // the same Regenerate/Branch/Delete/Copy options as one loaded from
 // history, without a page reload.
 templ MessageBlock(sessionID int64, m DisplayMessage, position int, last bool) {
+	{{ deleteAction := fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, m.ID) }}
 	{{ editable := m.Role == "user" || isAIMessage(m.Role) }}
 	{{ speaker := m.Speaker }}
 	switch m.Role {
@@ -69,11 +70,16 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last bool) {
 						</form>
 					}
 					<button type="button" role="menuitem" onclick="copyMessageContent(this)">{ i18n.T(ctx, "chat.action_copy") }</button>
-					<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, m.ID)) }>
+					<form method="post" action={ templ.URL(deleteAction) } data-delete-excerpt={ chatExcerpt(m.Content) }>
 						<button type="submit" class="danger" role="menuitem">{ i18n.T(ctx, "common.action_delete") }</button>
 					</form>
 				</div>
 			</div>
+			<noscript>
+				<form method="post" action={ templ.URL(deleteAction) }>
+					<button type="submit" class="secondary">{ i18n.T(ctx, "common.action_delete") }</button>
+				</form>
+			</noscript>
 		</div>
 		if editable {
 			<form class="message-edit-form" style="display:none" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/edit", sessionID, m.ID)) }>
@@ -164,26 +170,27 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 				if vaulted {
 					<input type="hidden" name="vault" value="1"/>
 				}
-				<label>
-					{ i18n.T(ctx, "chat.field_title_optional") }
-					<input type="text" name="title" placeholder={ i18n.T(ctx, "chat.title_placeholder") } value=""/>
-				</label>
 				<fieldset>
 					<legend>{ i18n.T(ctx, "chat.characters_legend") }</legend>
 					@characterPickerStrip(characters, "character_ids")
 				</fieldset>
 				<label>
+					{ i18n.T(ctx, "chat.field_title_optional") }
+					<input type="text" name="title" placeholder={ i18n.T(ctx, "chat.title_placeholder") } value=""/>
+				</label>
+				<label>
 					{ i18n.T(ctx, "chat.field_persona_optional") }
-					<select name="persona_id">
+					<select name="persona_id" aria-describedby="session-persona-help">
 						<option value="">{ fmt.Sprintf(i18n.T(ctx, "chat.persona_default_option"), db.DefaultPersona.Name) }</option>
 						for _, p := range personas {
 							<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
 						}
 					</select>
 				</label>
+				<small id="session-persona-help">{ i18n.T(ctx, "chat.persona_help") }</small>
 				<label>
 					{ i18n.T(ctx, "chat.lorebook_field_label") }
-					<select name="lorebook_id">
+					<select name="lorebook_id" aria-describedby="session-world-help">
 						<option value="">{ i18n.T(ctx, "chat.lorebook_none_option") }</option>
 						for _, l := range lorebooks {
 							if l.IsVaulted {
@@ -197,6 +204,7 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 						}
 					</select>
 				</label>
+				<small id="session-world-help">{ i18n.T(ctx, "chat.world_help") }</small>
 				<details>
 					<summary>{ i18n.T(ctx, "chat.more_options") }</summary>
 					<label>
@@ -368,6 +376,47 @@ templ replyFailure(session db.Session, key, detail string, oob bool) {
 	</div>
 }
 
+templ messageDeleteDialog() {
+	<dialog id="message-delete-dialog" data-native-dialog aria-labelledby="message-delete-title" aria-describedby="message-delete-warning message-delete-excerpt">
+		<article>
+			<header><strong id="message-delete-title">{ i18n.T(ctx, "chat.delete_message_title") }</strong></header>
+			<blockquote id="message-delete-excerpt"></blockquote>
+			<p id="message-delete-warning">{ i18n.T(ctx, "chat.delete_message_warning") }</p>
+			<footer class="delete-confirm-footer">
+				<button type="button" class="secondary" autofocus onclick="this.closest('dialog').close()">{ i18n.T(ctx, "common.cancel") }</button>
+				<form method="post" class="inline-form">
+					<input type="hidden" name="confirm" value="1"/>
+					<button type="submit" class="button-danger">{ i18n.T(ctx, "common.action_delete") }</button>
+				</form>
+			</footer>
+		</article>
+	</dialog>
+	<script>
+		(function () {
+			var dialog = document.getElementById("message-delete-dialog");
+			var excerpt = document.getElementById("message-delete-excerpt");
+			var trigger;
+			if (typeof dialog.showModal !== "function") return;
+
+			// Delegation also covers message menus inserted by the SSE swap.
+			document.getElementById("messages").addEventListener("submit", function (event) {
+				var form = event.target;
+				if (!form.hasAttribute("data-delete-excerpt")) return;
+				event.preventDefault();
+				trigger = form.closest(".options-menu").querySelector(".options-trigger");
+				closeOptionsMenus();
+				excerpt.textContent = form.dataset.deleteExcerpt;
+				excerpt.hidden = !excerpt.textContent;
+				dialog.querySelector("form").action = form.action;
+				dialog.showModal();
+			});
+			dialog.addEventListener("close", function () {
+				trigger?.focus({ preventScroll: true });
+			});
+		})();
+	</script>
+}
+
 templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
 	@pageLayout(session.Title, "chats", true) {
  {{ hasImageProfiles := len(imageForm.Profiles) > 0 }}
@@ -421,10 +470,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					var toggle = document.querySelector(".chat-nav-toggle");
 					var sidebar = document.getElementById(toggle.getAttribute("aria-controls"));
 					var phone = matchMedia("(max-width: 640px)");
+					var scrim = document.getElementById("chat-nav-scrim");
 
 					function setOpen(open) {
 						document.body.classList.toggle("chat-nav-open", open);
 						toggle.setAttribute("aria-expanded", String(open));
+						scrim.hidden = !open;
 					}
 
 					toggle.addEventListener("click", function () {
@@ -432,13 +483,14 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 						setOpen(open);
 						if (open) sidebar.querySelector(".nav-main a").focus();
 					});
-					document.addEventListener("click", function (event) {
-						if (!sidebar.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+					scrim.addEventListener("click", function () {
+						setOpen(false);
+						toggle.focus();
 					});
 					sidebar.addEventListener("focusout", function (event) {
 						if (event.relatedTarget && !sidebar.contains(event.relatedTarget) && event.relatedTarget !== toggle) setOpen(false);
 					});
-					sidebar.addEventListener("keydown", function (event) {
+					document.addEventListener("keydown", function (event) {
 						if (event.key === "Escape" && !event.defaultPrevented && toggle.getAttribute("aria-expanded") === "true") {
 							if (sidebar.querySelector(".options-dropdown:not([hidden])")) return;
 							event.preventDefault();
@@ -502,6 +554,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					}
 				</div>
 			</div>
+			@messageDeleteDialog()
 			<!-- Filled by an out-of-band SSE swap (ContextTrimNotice) when
 			     this reply's prompt had to leave old messages out. -->
 			<div id="context-trim-notice" class="context-trim-notice" role="status" aria-live="polite"></div>

@@ -582,10 +582,14 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 	if w.Code != http.StatusOK || quest < 0 || quiet < quest || strings.Contains(body, "Vault secret") {
 		t.Fatalf("unexpected chat list order or visibility (status %d)", w.Code)
 	}
-	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h", "Titre (facultatif)", html.EscapeString(fmt.Sprintf("Par défaut : « %s »", db.DefaultPersona.Name))} {
+	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h", "Titre (facultatif)", "Qui vous incarnez dans cette histoire", "Lieux et histoires dont le conteur peut s’inspirer", html.EscapeString(fmt.Sprintf("Par défaut (%s)", db.DefaultPersona.Name))} {
 		if !strings.Contains(body, expected) {
 			t.Errorf("missing chat list content %q", expected)
 		}
+	}
+	characters, title := strings.Index(body, `name="character_ids"`), strings.Index(body, `name="title"`)
+	if characters < 0 || title < characters {
+		t.Error("new chat should show the character picker before the title field")
 	}
 	if got := chatExcerpt(strings.Repeat("é", 121)); got != strings.Repeat("é", 119)+"…" {
 		t.Errorf("unexpected Unicode excerpt: %q", got)
@@ -732,7 +736,47 @@ func TestDeleteMessageConfirmation(t *testing.T) {
 	w := chatMessagePost(h.DeleteMessage, f.session, messages[0].ID, url.Values{})
 	body := w.Body.String()
 	if w.Code != http.StatusOK || !strings.Contains(body, "Delete this message?") ||
-		!strings.Contains(body, `class="button-danger">Delete</button>`) || strings.Contains(body, "Delete anyway") {
+		!strings.Contains(body, `class="button-danger">Delete</button>`) || strings.Contains(body, "Delete anyway") ||
+		!strings.Contains(body, fmt.Sprintf(`href="/chat/%d" role="button" class="secondary" autofocus`, f.session)) {
 		t.Fatalf("unexpected confirmation, status %d", w.Code)
+	}
+	remaining, err := db.ListMessages(f.db, f.session)
+	if err != nil || len(remaining) != len(messages) {
+		t.Fatalf("unconfirmed deletion changed the conversation: %v, %v", remaining, err)
+	}
+	w = chatMessagePost(h.DeleteMessage, f.session, messages[0].ID, url.Values{"confirm": {"1"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d", f.session) {
+		t.Fatalf("confirmed deletion returned %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+	remaining, err = db.ListMessages(f.db, f.session)
+	if err != nil || len(remaining) != 0 {
+		t.Fatalf("confirmed deletion left messages: %v, %v", remaining, err)
+	}
+}
+
+func TestChatMessageDeleteOffersPlainTextExcerpt(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	content := "<b> Bonjour\n" + strings.Repeat("é", 130)
+	id, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/chat", nil)
+	r.SetPathValue("id", fmt.Sprint(f.session))
+	h.Show(w, r)
+	body := w.Body.String()
+	for _, want := range []string{
+		`id="message-delete-dialog"`,
+		fmt.Sprintf(`action="/chat/%d/messages/%d/delete"`, f.session, id),
+		`data-delete-excerpt="&lt;b&gt; Bonjour ` + strings.Repeat("é", 107) + `…"`,
+		`name="confirm" value="1"`,
+		`autofocus`,
+		"this message and every message after it",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
 	}
 }

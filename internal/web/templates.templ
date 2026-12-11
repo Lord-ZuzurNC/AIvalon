@@ -48,6 +48,7 @@ templ pageLayout(title, active string, chat bool) {
 		<body class={ templ.KV("chat-screen", chat) }>
 			if chat {
 				<a class="chat-skip-link" href="#chat-content">{ i18n.T(ctx, "chat.skip_to_message_box") }</a>
+				<div id="chat-nav-scrim" hidden></div>
 			}
 			<header id="site-sidebar">
 				<div class="sidebar-header">
@@ -906,7 +907,7 @@ templ deleteConfirmDialog(active, name, title, action, cancelHref string, sessio
 					</ul>
 				}
 				<footer class="delete-confirm-footer">
-					<button type="button" class="secondary" autofocus data-cancel-href={ cancelHref } onclick="location.href=this.dataset.cancelHref">{ i18n.T(ctx, "common.cancel") }</button>
+					<a href={ templ.URL(cancelHref) } role="button" class="secondary" autofocus>{ i18n.T(ctx, "common.cancel") }</a>
 					<form method="post" action={ templ.URL(action) } class="inline-form">
 						<input type="hidden" name="confirm" value="1"/>
 						{{ deleteKey := "common.action_delete" }}

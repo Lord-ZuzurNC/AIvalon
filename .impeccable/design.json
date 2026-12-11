@@ -348,6 +348,48 @@
           "#e9c1c4",
           "#f8edee"
         ]
+      },
+      "danger-rose-bright": {
+        "role": "error",
+        "displayName": "Danger Rose Bright",
+        "canonical": "#ff8690",
+        "tonalRamp": []
+      },
+      "success-green": {
+        "role": "success",
+        "displayName": "Success Green",
+        "canonical": "#7fd88f",
+        "tonalRamp": []
+      },
+      "sky-violet-haze": {
+        "role": "neutral",
+        "displayName": "Sky Violet Haze",
+        "canonical": "rgba(108, 79, 168, 0.28)",
+        "tonalRamp": []
+      },
+      "image-scrim": {
+        "role": "neutral",
+        "displayName": "Image Scrim",
+        "canonical": "rgba(0, 0, 0, 0.85)",
+        "tonalRamp": []
+      },
+      "image-label-shadow": {
+        "role": "neutral",
+        "displayName": "Image Label Shadow",
+        "canonical": "rgba(0, 0, 0, 0.8)",
+        "tonalRamp": []
+      },
+      "pin-scrim": {
+        "role": "neutral",
+        "displayName": "PIN Scrim",
+        "canonical": "rgba(0, 0, 0, 0.6)",
+        "tonalRamp": []
+      },
+      "night-scrim": {
+        "role": "neutral",
+        "displayName": "Night Scrim",
+        "canonical": "rgba(18, 16, 32, 0.72)",
+        "tonalRamp": []
       }
     },
     "typographyMeta": {
@@ -422,7 +464,7 @@
       "refersTo": "button-secondary",
       "description": "Alternative or cancel action.",
       "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
-      "css": ".ds-btn-secondary{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#433e63;color:#fff;border:1px solid #433e63;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;cursor:pointer}.ds-btn-secondary:hover{background:#534c78;border-color:#534c78}.ds-btn-secondary:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-btn-secondary:active{background:#433e63}"
+      "css": ".ds-btn-secondary{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#433e63;color:#e8e2d4;border:1px solid #433e63;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;cursor:pointer}.ds-btn-secondary:hover{background:#534c78;border-color:#534c78}.ds-btn-secondary:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-btn-secondary:active{background:#433e63}"
     },
     {
       "name": "Danger Button",
@@ -430,7 +472,7 @@
       "refersTo": "button-danger",
       "description": "Destructive confirm only.",
       "html": "<button class=\"ds-btn-danger\">Delete</button>",
-      "css": ".ds-btn-danger{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#e06c75;color:#fff;border:1px solid #e06c75;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;cursor:pointer}.ds-btn-danger:hover{filter:brightness(1.08)}.ds-btn-danger:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-btn-danger:active{filter:none}"
+      "css": ".ds-btn-danger{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#e06c75;color:#1c1526;border:1px solid #e06c75;border-radius:.5rem;padding:.75rem 1rem;font-size:1rem;cursor:pointer}.ds-btn-danger:hover{filter:brightness(1.08)}.ds-btn-danger:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-btn-danger:active{filter:none}"
     },
     {
       "name": "Text Input",
@@ -444,9 +486,9 @@
       "name": "Sidebar Nav",
       "kind": "nav",
       "refersTo": "nav-item",
-      "description": "Vertical rail links; gold fill marks the current page. Phone links have a 44 × 44px minimum target.",
+      "description": "Vertical rail links; gold fill marks the current page. Phone links have a 44 × 44px minimum target. The phone chat overlay shows icons and labels on Night Canvas over a Night Scrim. Clicking the scrim or pressing Escape restores focus to the menu button.",
       "html": "<nav class=\"ds-nav\"><a href=\"#\" aria-current=\"page\">Chats</a><a href=\"#\">Characters</a><a href=\"#\">Worlds</a><a href=\"#\">Settings</a></nav>",
-      "css": ".ds-nav{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;display:flex;flex-direction:column;gap:.125rem;width:220px;background:#121020;padding:1rem;border-right:1px solid #2a2740}.ds-nav a{color:#e8e2d4;text-decoration:none;padding:.5rem .75rem;border-radius:.5rem}.ds-nav a:hover:not([aria-current]){background:#433e63}.ds-nav a[aria-current]{background:#c0923a;color:#1c1526}.ds-nav a:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-nav a:active{background:#534c78}@media(width < 640px){.ds-nav a{min-width:44px;min-height:44px;display:flex;align-items:center}}"
+      "css": ".ds-nav{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;display:flex;flex-direction:column;gap:.125rem;width:220px;background:#121020;padding:1rem;border-right:1px solid #2a2740}.ds-nav a{color:#e8e2d4;text-decoration:none;padding:.5rem .75rem;border-radius:.5rem}.ds-nav a:hover:not([aria-current]){background:#433e63;color:#e4bd6c}.ds-nav a[aria-current]{background:#c0923a;color:#1c1526}.ds-nav a:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-nav a:active{background:#534c78}@media(width < 640px){.ds-nav a{min-width:44px;min-height:44px;display:flex;align-items:center}}"
     },
     {
       "name": "Vignette Card with Count Pills",
@@ -454,19 +496,19 @@
       "refersTo": "vignette-card",
       "description": "2:3 portrait card for characters/worlds; visible vs vaulted counts swap gold and violet.",
       "html": "<a href=\"#\" class=\"ds-vignette\"><span class=\"ds-pills\"><span class=\"ds-pill-visible\">3</span><span class=\"ds-pill-vaulted\">1</span></span><span class=\"ds-vignette-initial\">V</span><span class=\"ds-vignette-label\">Veyra</span></a>",
-      "css": ".ds-vignette{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;position:relative;display:block;width:10rem;aspect-ratio:2/3;border-radius:.5rem;overflow:hidden;background:#433e63;text-decoration:none}.ds-vignette:hover{filter:brightness(1.06)}.ds-vignette:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-vignette:active{filter:none}.ds-vignette-initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;font-weight:700;color:#938c9c}.ds-vignette-label{position:absolute;left:0;right:0;bottom:0;padding:.6rem .75rem;font-weight:700;color:#fff;background:linear-gradient(to top,rgba(0,0,0,.85),transparent)}.ds-pills{position:absolute;top:.4rem;left:.4rem;display:flex;gap:.2rem;font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums}.ds-pills>span{padding:.1rem .5rem;border-radius:.4rem;border:1px solid #cc9f45}.ds-pill-visible{background:#cc9f45;color:#3b1f5e}.ds-pill-vaulted{background:#3b1f5e;color:#cc9f45}"
+      "css": ".ds-vignette{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;position:relative;display:block;width:10rem;aspect-ratio:2/3;border-radius:.5rem;overflow:hidden;background:#433e63;text-decoration:none}.ds-vignette:hover{filter:brightness(1.06)}.ds-vignette:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-vignette:active{filter:none}.ds-vignette-initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;color:#e8e2d4}.ds-vignette-label{position:absolute;left:0;right:0;bottom:0;padding:.6rem .75rem;font-weight:700;color:#e8e2d4;background:rgba(0,0,0,.85)}.ds-pills{position:absolute;top:.4rem;left:.4rem;display:flex;gap:.2rem;font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums}.ds-pills>span{padding:.1rem .5rem;border-radius:.4rem;border:1px solid #cc9f45}.ds-pill-visible{background:#cc9f45;color:#3b1f5e}.ds-pill-vaulted{background:#3b1f5e;color:#cc9f45}"
     },
     {
       "name": "Chat List Row",
       "kind": "custom",
-      "description": "Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. On phones the excerpt and time use at least 0.875rem, and the excerpt keeps its ellipsis. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu.",
+      "description": "Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. On phones the excerpt and time use at least 0.8rem, and the excerpt keeps its ellipsis. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu.",
       "html": "<a class=\"ds-chat-row\" href=\"#\"><span class=\"ds-chat-avatar\" aria-hidden=\"true\">M</span><span class=\"ds-chat-copy\"><strong>The Quest</strong><small>She lifts the lantern.</small></span><time datetime=\"2026-12-10T18:00:00Z\">2 h ago</time></a>",
-      "css": ".ds-chat-row{display:flex;align-items:center;gap:.4rem;min-height:44px;background:#121020;color:#e8e2d4;text-decoration:none}.ds-chat-row:is(:hover,:focus-visible){color:#cc9f45}.ds-chat-row:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-chat-avatar{display:grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:50%;background:#433e63;color:#fff}.ds-chat-copy{flex:1;min-width:0}.ds-chat-copy small,.ds-chat-row time{color:#938c9c;font-size:.8rem}.ds-chat-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-chat-row time{font-variant-numeric:tabular-nums}@media(width < 640px){.ds-chat-copy small,.ds-chat-row time{font-size:.875rem}}"
+      "css": ".ds-chat-row{display:flex;align-items:center;gap:.4rem;min-height:44px;background:#121020;color:#e8e2d4;text-decoration:none}.ds-chat-row:is(:hover,:focus-visible){color:#cc9f45}.ds-chat-row:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-chat-avatar{display:grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:50%;background:#433e63;color:#e8e2d4}.ds-chat-copy{flex:1;min-width:0}.ds-chat-copy small,.ds-chat-row time{color:#938c9c;font-size:.8rem}.ds-chat-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-chat-row time{font-variant-numeric:tabular-nums}@media(width < 640px){.ds-chat-copy small,.ds-chat-row time{font-size:.8rem}}"
     },
     {
       "name": "Story Panel",
       "kind": "custom",
-      "description": "The sticky chat header has a flat Lantern Gold open-book button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. On phones the panel is a full-width sheet with a stable 85dvh height and internal scrolling. Its 1rem semibold section headings sit below the 1.25rem panel title. The tabs are Summary (session, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
+      "description": "The sticky chat header has a flat Lantern Gold open-book button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. On phones the panel is a full-width sheet with a stable 85dvh height and internal scrolling. Its 1rem semibold section headings sit below the 1.2rem panel title. The tabs are Summary (session, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
       "html": "<section class=\"ds-session-panel\" aria-label=\"Story\"><header><strong>Story</strong><button type=\"button\" aria-label=\"Close\">×</button></header><nav aria-label=\"Story sections\"><span aria-current=\"true\">Summary</span><span>Characters</span><span>Appearance</span><span>Gallery</span></nav></section>",
       "css": ".ds-session-panel{padding:1rem;background:#181527;color:#e8e2d4;border:1px solid #2a2740;border-radius:.5rem}.ds-session-panel header,.ds-session-panel nav{display:flex;align-items:center;justify-content:space-between}.ds-session-panel button{min-width:44px;min-height:44px;border:0;border-radius:.5rem;color:#938c9c;background:transparent}.ds-session-panel button:hover{background:#433e63}.ds-session-panel button:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-session-panel nav{gap:.4rem;overflow:auto;color:#938c9c;font-size:.8rem}.ds-session-panel nav span{padding:.3rem .25rem;border-bottom:2px solid transparent}.ds-session-panel [aria-current]{color:#e8e2d4;border-bottom-color:#cc9f45}@media(width < 640px){.ds-session-panel{width:100%;height:85dvh;overflow-y:auto}}"
     },
@@ -474,7 +516,7 @@
       "name": "Chat Message",
       "kind": "custom",
       "refersTo": "chat-bubble-narrator",
-      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. Message menus announce the speaker and message position. Inline editing keeps the speaker and menu visible and hides the composer.",
+      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. Message menus announce the speaker and message position. Inline editing keeps the speaker and menu visible and hides the composer. List and bubble prose use a maximum of min(68ch, 34em). Bubbles use a 0.25rem corner on the speaker side. The deletion dialog quotes up to 120 characters, warns that later messages are deleted too, and initially focuses Cancel.",
       "html": "<div class=\"ds-msg\"><div class=\"ds-msg-narrator\"><span class=\"ds-action\">She lifts the lantern.</span> <b class=\"ds-dialogue\">\"The tide is turning.\"</b></div><div class=\"ds-msg-user\">I follow her down to the shore.</div></div>",
       "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#9b94b3!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#6b95cc;font-style:normal}.ds-dialogue{color:#b39d60;font-weight:600}"
     },
@@ -482,9 +524,9 @@
       "name": "Reply Notice",
       "kind": "custom",
       "refersTo": "chat-reply-notice",
-      "description": "A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry and Check the AI model are Lantern Gold links with 44px minimum touch targets on phones. Both notices include the model settings link. On phones Retry has a rounded gold outline.",
-      "html": "<div class=\"ds-reply-notice\" role=\"status\"><p><span aria-hidden=\"true\">ⓘ</span> No reply yet.</p><a class=\"ds-retry\" href=\"#\">Retry</a> <a href=\"#\">Check the AI model</a></div>",
-      "css": ".ds-reply-notice{background:#181527;color:#938c9c;padding:.4rem .75rem}.ds-reply-notice p{margin:0}.ds-reply-notice a{display:inline-flex;align-items:center;color:#cc9f45;text-decoration:none}.ds-reply-notice a:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}@media(width < 640px){.ds-reply-notice a{min-height:44px}}@media(width < 640px){.ds-retry{min-width:44px;justify-content:center;padding-inline:.75rem;border:1px solid currentColor;border-radius:.5rem}}"
+      "description": "A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry uses the Twilight Fill secondary button treatment. The Lantern Gold model settings link sits at least 0.75rem away. Both controls have 44px minimum touch targets on phones.",
+      "html": "<div class=\"ds-reply-notice\" role=\"status\"><p><span aria-hidden=\"true\">ⓘ</span> No reply yet.</p><div class=\"ds-reply-actions\"><a class=\"ds-retry\" href=\"#\">Retry</a><a href=\"#\">Check the AI model</a></div></div>",
+      "css": ".ds-reply-notice{background:#181527;color:#938c9c;padding:.4rem .75rem}.ds-reply-notice p{margin:0}.ds-reply-notice a{display:inline-flex;align-items:center;color:#cc9f45;text-decoration:none}.ds-reply-notice a:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-reply-actions{display:flex;flex-wrap:wrap;gap:.75rem}.ds-reply-notice .ds-retry{padding:.5rem .75rem;border-radius:.5rem;background:#433e63;color:#e8e2d4}.ds-reply-notice .ds-retry:hover{background:#534c78}@media(max-width:640px){.ds-reply-notice a{min-height:44px}}"
     },
     {
       "name": "Composer Hint",
@@ -493,6 +535,18 @@
       "description": "The composer shows a dismissible Mist Muted hint beneath the input at 640px and wider. It covers action and dialogue formatting, Shift+Enter for a line break, ↑ to edit the last user message, and Alt+R to regenerate the last available AI reply. On phones a compact one-line formatting hint appears while the textarea or dismiss button has focus. The browser remembers dismissal across both layouts.",
       "html": "<div class=\"ds-composer-hint\"><small>*action* · \"dialogue\" · Shift+Enter for a new line · ↑ edit last · Alt+R regenerate</small><button type=\"button\" aria-label=\"Dismiss writing tips\">×</button></div>",
       "css": ".ds-composer-hint{display:none;background:#121020;color:#938c9c}@media(min-width:640px){.ds-composer-hint:not([hidden]){display:flex;align-items:center;gap:.4rem}}.ds-composer-hint button{border:0;background:transparent;color:inherit;padding:0 .4rem}.ds-composer-hint button:hover{background:#433e63;color:#e8e2d4}.ds-composer-hint button:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}"
+    },
+    {
+      "name": "Message Delete Dialog",
+      "kind": "custom",
+      "refersTo": "chat-message-delete",
+      "description": "Native chat dialog with a plain-text excerpt, later-message warning, and focus on Cancel. Delete submits the existing POST."
+    },
+    {
+      "name": "New Chat Dialog",
+      "kind": "custom",
+      "refersTo": "new-chat-dialog",
+      "description": "Characters come before Title. Muted help sits beneath Persona and World, and the default persona name appears in parentheses."
     }
   ],
   "narrative": {
@@ -504,8 +558,8 @@
       "Serif for headings and the brand, system sans for the working interface.",
       "Prose-first chat: messages read as flowing narration, with a reading column capped at 860px.",
       "Flat tonal layering; atmosphere is ambient, never a surface treatment on components.",
-      "The sticky chat header has a flat Lantern Gold open-book button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. On phones the panel is a full-width sheet with a stable 85dvh height and internal scrolling. Its 1rem semibold section headings sit below the 1.25rem panel title. The tabs are Summary (session, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
-      "Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. On phones the excerpt and time use at least 0.875rem, and the excerpt keeps its ellipsis. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu."
+      "The sticky chat header has a flat Lantern Gold open-book button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. On phones the panel is a full-width sheet with a stable 85dvh height and internal scrolling. Its 1rem semibold section headings sit below the 1.2rem panel title. The tabs are Summary (session, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.",
+      "Chat list rows show the first attached character’s primary avatar or initial, a Parchment title, a one-line Mist Muted excerpt, and the localized relative time of the last message. On phones the excerpt and time use the 0.8rem Label size, and the excerpt keeps its ellipsis. Titles turn Lantern Gold on hover and keyboard focus. Sessions are sorted by latest activity, and each row retains its options menu."
     ],
     "rules": [
       {
@@ -535,7 +589,7 @@
       "**Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.",
       "**Do** keep chat prose inside the 860px column and use tabular numerals for counts.",
       "**Do** check a new screen at phone width (under 640px, 48px icon rail) and with French strings, which run longer.",
-      "**Do** put text over images on a dark layer (black fade or the chat message layers), never a light one."
+      "**Do** put text over images on a dark layer (Image Scrim or the chat message layers), never a light one."
     ],
     "donts": [
       "**Don't** add a second accent color, or use Vault Violet (#3b1f5e) for anything outside the Vault.",
@@ -543,7 +597,7 @@
       "**Don't** load web fonts or any asset from a CDN.",
       "**Don't** underline links; color already marks them.",
       "**Don't** set controls or labels in the serif, or headings in the sans.",
-      "**Don't** use pure white (#fff) for body text; white is for text on images and on Twilight or Danger fills only.",
+      "**Don't** use pure white (#fff) for body text.",
       "**Don't** turn the sidebar into a horizontal top bar on mobile."
     ]
   }

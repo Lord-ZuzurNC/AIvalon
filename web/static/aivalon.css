@@ -35,7 +35,7 @@
 	--pico-secondary-border: var(--pico-secondary-background);
 	--pico-secondary-hover: #b3acc9;
 	--pico-secondary-hover-background: #534c78;
-	--pico-secondary-inverse: #fff;
+	--pico-secondary-inverse: var(--pico-color);
 
 	/* Not a Pico token — AIvalon's own "vaulted/hidden" counterpart to
 	   gold (the vignette's swapped x/y count pills, the vault marker).
@@ -67,6 +67,15 @@
 	--pico-code-color: #a79fc2;
 
 	--pico-border-radius: 0.5rem;
+	--bubble-speaker-corner: 0.25rem;
+	--danger-rose: #e06c75;
+	--danger-rose-bright: #ff8690;
+	--success-green: #7fd88f;
+	--sky-violet-haze: rgba(108, 79, 168, 0.28);
+	--image-scrim: rgba(0, 0, 0, 0.85);
+	--pin-scrim: rgba(0, 0, 0, 0.6);
+	--image-label-shadow: rgba(0, 0, 0, 0.8);
+	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
 	--pico-button-hover-box-shadow: 0 0 1.1rem rgba(204, 159, 69, 0.3);
 }
 
@@ -134,7 +143,8 @@ summary:focus-visible,
    Styling the modifier ourselves from Pico's own variables fixes
    every one of those at once instead of a one-off per component. */
 button.secondary,
-[role="button"].secondary {
+[role="button"].secondary,
+.reply-retry-link {
 	background: var(--pico-secondary-background);
 	border-color: var(--pico-secondary-border);
 	color: var(--pico-secondary-inverse);
@@ -143,9 +153,11 @@ button.secondary,
 button.secondary:hover,
 button.secondary:focus,
 [role="button"].secondary:hover,
-[role="button"].secondary:focus {
+[role="button"].secondary:focus,
+.reply-retry-link:is(:hover, :focus) {
 	background: var(--pico-secondary-hover-background);
 	border-color: var(--pico-secondary-hover-background);
+	color: var(--pico-secondary-inverse);
 }
 
 /* Flat table reset: Pico's classless build gives every <td>/<th> its
@@ -176,7 +188,7 @@ body {
 		radial-gradient(1px 1px at 85% 15%, rgba(232, 226, 212, 0.45), transparent),
 		radial-gradient(1px 1px at 40% 85%, rgba(232, 226, 212, 0.35), transparent),
 		radial-gradient(ellipse 70rem 40rem at 50% -15%, rgba(204, 159, 69, 0.22), transparent 70%),
-		radial-gradient(ellipse 55rem 45rem at -10% 105%, rgba(108, 79, 168, 0.28), transparent 65%),
+		radial-gradient(ellipse 55rem 45rem at -10% 105%, var(--sky-violet-haze), transparent 65%),
 		radial-gradient(ellipse 50rem 40rem at 110% 95%, rgba(204, 159, 69, 0.16), transparent 65%);
 	background-attachment: fixed;
 	background-size: 180px 180px, 220px 220px, 160px 160px, 200px 200px, auto, auto, auto;
@@ -305,7 +317,7 @@ body > header nav a {
 	display: flex;
 	align-items: center;
 	padding: 0.5rem 0.75rem;
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 	text-decoration: none;
 	color: var(--pico-color);
 	white-space: nowrap;
@@ -317,7 +329,7 @@ body > header nav a[aria-current="page"] {
 }
 
 body > header nav a:not([aria-current="page"]):is(:hover, :focus) {
-	color: var(--pico-primary);
+	color: var(--pico-primary-hover);
 	background: var(--pico-secondary-background);
 }
 
@@ -328,7 +340,7 @@ body > header nav a:not([aria-current="page"]):is(:hover, :focus) {
 	padding: 0.25rem 0.6rem;
 	background: transparent;
 	border: 1px solid var(--pico-muted-border-color);
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 	/* Same shadowing issue as .options-dropdown button (see its comment
 	   above): Pico's bare `button` rule redefines --pico-color locally;
 	   reassert it so this flat/outlined button reads the real text
@@ -415,6 +427,41 @@ html.sidebar-collapsed #sidebar-toggle {
 .message-header p {
 	margin: 0;
 	flex: 1;
+	min-width: 0;
+	/* Pico scales the root on desktop and a zero is wider than most prose. */
+	max-width: min(68ch, 34em);
+}
+
+#message-delete-dialog {
+	--pico-modal-overlay-background-color: var(--night-scrim);
+	--pico-modal-overlay-backdrop-filter: none;
+}
+
+#message-delete-dialog > article,
+#message-delete-dialog button,
+.reply-notice .reply-retry-link {
+	box-shadow: none;
+	transition: none;
+}
+
+#message-delete-dialog::backdrop {
+	background: transparent;
+}
+
+#message-delete-excerpt {
+	overflow-wrap: anywhere;
+}
+
+#session-modal label:has(+ :is(#session-persona-help, #session-world-help)),
+#session-modal select[aria-describedby] {
+	margin-bottom: 0;
+}
+
+#session-persona-help,
+#session-world-help {
+	display: block;
+	color: var(--pico-muted-color);
+	margin-bottom: var(--pico-spacing);
 }
 
 .message-edit-form {
@@ -433,7 +480,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	display: block;
 	max-width: 100%;
 	max-height: 70vh;
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 }
 
 .message-image-figure figcaption {
@@ -460,9 +507,9 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .avatar-fallback {
 	background: var(--pico-secondary-background);
-	color: #fff;
+	color: var(--pico-color);
 	font-weight: 700;
-	font-size: 0.85rem;
+	font-size: 0.8rem;
 }
 
 .image-field-preview {
@@ -471,7 +518,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	max-height: 50vh;
 	object-fit: contain;
 	background: var(--pico-secondary-background);
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 	margin-bottom: 0.75rem;
 }
 
@@ -490,7 +537,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	width: 100%;
 	height: 7rem;
 	object-fit: cover;
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 	margin-bottom: 0.25rem;
 }
 
@@ -500,7 +547,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	width: 100%;
 	margin: 0 0 0.25rem;
 	padding: 0.25rem 0.4rem;
-	font-size: 0.75rem;
+	font-size: 0.8rem;
 }
 
 /* Lorebook entries table's Keys cell (see lorebookKeysCell,
@@ -523,7 +570,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	background: none;
 	border: none;
 	box-shadow: none;
-	font-size: 0.75rem;
+	font-size: 0.8rem;
 	color: var(--pico-muted-color);
 	cursor: pointer;
 }
@@ -671,7 +718,7 @@ html.sidebar-collapsed #sidebar-toggle {
 .entry-count-sub {
 	margin: -0.25rem 0 1rem 0;
 	color: var(--pico-muted-color);
-	font-size: 0.85rem;
+	font-size: 0.8rem;
 }
 
 /* AboutPage's version/source/license/authorship block — a definition
@@ -709,7 +756,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	background: none;
 	border: none;
 	box-shadow: none;
-	font-size: 1.3rem;
+	font-size: 1.2rem;
 	line-height: 1;
 	color: var(--pico-primary);
 	cursor: pointer;
@@ -758,9 +805,9 @@ html.sidebar-collapsed #sidebar-toggle {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 3rem;
+	font-size: 2rem;
 	font-weight: 700;
-	color: var(--pico-muted-color);
+	color: var(--pico-color);
 	background: var(--pico-secondary-background);
 }
 
@@ -771,9 +818,9 @@ html.sidebar-collapsed #sidebar-toggle {
 	bottom: 0;
 	padding: 0.6rem 0.75rem;
 	font-weight: 700;
-	color: #fff;
-	background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
-	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+	color: var(--pico-color);
+	background: var(--image-scrim);
+	text-shadow: 0 1px 3px var(--image-label-shadow);
 	/* The link sits underneath at inset:0 — let clicks on the label
 	   text still reach it instead of eating them on an element that
 	   does nothing itself. */
@@ -800,10 +847,10 @@ html.sidebar-collapsed #sidebar-toggle {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 0.9rem;
+	font-size: 1rem;
 	line-height: 1;
-	background: rgba(0, 0, 0, 0.55);
-	color: #e06c75;
+	background: var(--image-scrim);
+	color: var(--danger-rose);
 	border: none;
 }
 
@@ -861,7 +908,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	background: rgba(0, 0, 0, 0.55);
+	background: var(--image-scrim);
 	color: var(--pico-primary);
 	border: none;
 }
@@ -924,9 +971,9 @@ html.sidebar-collapsed #sidebar-toggle {
 .button-danger {
 	width: auto;
 	margin: 0;
-	background: #e06c75;
-	border-color: #e06c75;
-	color: #fff;
+	background: var(--danger-rose);
+	border-color: var(--danger-rose);
+	color: var(--pico-primary-inverse);
 }
 
 .create-button {
@@ -937,7 +984,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 1.4rem;
+	font-size: 1.5rem;
 	line-height: 1;
 	padding: 0;
 	margin: 0;
@@ -960,7 +1007,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	background: none;
 	border: none;
 	box-shadow: none;
-	font-size: 1.3rem;
+	font-size: 1.2rem;
 	line-height: 1;
 	color: var(--pico-primary);
 	cursor: pointer;
@@ -1004,11 +1051,11 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .ping-dot.ping-ok {
-	color: #7fd88f;
+	color: var(--success-green);
 }
 
 .ping-dot.ping-down {
-	color: #e06c75;
+	color: var(--danger-rose);
 }
 
 .test-row {
@@ -1020,7 +1067,7 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .htmx-indicator {
 	opacity: 0;
-	font-size: 0.85rem;
+	font-size: 0.8rem;
 	color: var(--pico-muted-color);
 }
 
@@ -1030,11 +1077,11 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .test-result.test-ok {
-	color: #7fd88f;
+	color: var(--success-green);
 }
 
 .test-result.test-fail {
-	color: #e06c75;
+	color: var(--danger-rose);
 }
 
 /* The ✅/❌ cell in LorebookPage's entries table is the toggle itself
@@ -1161,7 +1208,7 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .loading-screen h1 {
 	color: var(--pico-primary);
-	font-size: 2.5rem;
+	font-size: 2rem;
 	margin-bottom: 0.5rem;
 }
 
@@ -1188,7 +1235,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	/* Same --pico-color shadowing fix as #sidebar-toggle/.options-dropdown. */
 	--pico-color: #e8e2d4;
 	color: var(--pico-color);
-	font-size: 1.1rem;
+	font-size: 1rem;
 	line-height: 1;
 	cursor: pointer;
 }
@@ -1207,7 +1254,7 @@ html.sidebar-collapsed #sidebar-toggle {
 .options-trigger:hover,
 .options-trigger:focus {
 	background: var(--pico-secondary-background);
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 }
 
 .options-dropdown {
@@ -1222,7 +1269,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	padding: 0.35rem;
 	background: var(--pico-card-background-color, #222);
 	border: 1px solid var(--pico-muted-border-color);
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 	box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.4);
 }
 
@@ -1252,7 +1299,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	margin: 0;
 	padding: 0.35rem 0.6rem;
 	border: none;
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 	background: transparent;
 	/* Pico's own `button` rule redefines the --pico-color custom
 	   property locally (to --pico-primary-inverse, meant for filled
@@ -1266,7 +1313,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	color: var(--pico-color);
 	text-align: left;
 	text-decoration: none;
-	font-size: 0.9rem;
+	font-size: 1rem;
 	cursor: pointer;
 }
 
@@ -1275,7 +1322,7 @@ html.sidebar-collapsed #sidebar-toggle {
 .options-dropdown button:hover,
 .options-dropdown button:focus {
 	background: var(--pico-secondary-background);
-	color: #fff;
+	color: var(--pico-primary-inverse);
 }
 
 /* --- Language switcher (nav footer, above About) ---
@@ -1293,8 +1340,8 @@ html.sidebar-collapsed #sidebar-toggle {
 .lang-switcher-trigger {
 	min-width: 2.25rem;
 	border: 1px solid var(--pico-muted-border-color);
-	border-radius: var(--pico-border-radius, 0.25rem);
-	font-size: 0.75rem;
+	border-radius: var(--pico-border-radius, 0.5rem);
+	font-size: 0.8rem;
 	font-weight: bold;
 	letter-spacing: 0.03em;
 	text-align: center;
@@ -1363,11 +1410,11 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .options-dropdown button.danger {
-	color: #e06c75;
+	color: var(--danger-rose);
 }
 
 .danger-text {
-	color: #e06c75;
+	color: var(--danger-rose);
 	font-weight: 600;
 }
 
@@ -1406,13 +1453,13 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	padding: 0.25rem;
 	background: none;
 	border: none;
-	color: #e06c75;
+	color: var(--danger-rose);
 }
 
 .icon-btn:hover,
 .icon-btn:focus {
 	background: none;
-	color: #ff8690;
+	color: var(--danger-rose-bright);
 }
 
 /* Numeric PIN pad: a shape tray (replaces the usual row of masked
@@ -1471,7 +1518,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	aspect-ratio: 1;
 	margin: 0;
 	padding: 0;
-	font-size: 1.1rem;
+	font-size: 1rem;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1507,7 +1554,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .pin-pad-modal::backdrop {
-	background: rgba(0, 0, 0, 0.6);
+	background: var(--pin-scrim);
 }
 
 /* The narrow panel is a modal sheet. On desktop it occupies a
@@ -1545,7 +1592,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .session-panel::backdrop {
-	background: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
+	background: var(--night-scrim);
 }
 
 @media (min-width: 1200px) {
@@ -1574,7 +1621,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 
 .session-panel-header h2 {
 	margin: 0;
-	font-size: 1.25rem;
+	font-size: 1.2rem;
 }
 
 .session-panel h3 {
@@ -1591,7 +1638,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	border: 0;
 	background: transparent;
 	color: var(--pico-muted-color);
-	font-size: 1.25rem;
+	font-size: 1.2rem;
 	box-shadow: none;
 	transition: none;
 }
@@ -1700,7 +1747,7 @@ body > main:has(.chat-page-bg) {
 }
 
 .chat-page-bg {
-	border-radius: var(--pico-border-radius, 0.25rem);
+	border-radius: var(--pico-border-radius, 0.5rem);
 	display: flex;
 	flex: 1 0 auto;
 	flex-direction: column;
@@ -1753,8 +1800,8 @@ body > main:has(.chat-page-bg) {
 
 .options-dropdown button.danger:hover,
 .options-dropdown button.danger:focus {
-	background: #e06c75;
-	color: #fff;
+	background: var(--danger-rose);
+	color: var(--pico-color);
 }
 
 /* --- Settings tabs ---
@@ -1806,7 +1853,7 @@ body > main:has(.chat-page-bg) {
 	display: inline-block;
 	color: var(--pico-muted-color);
 	text-decoration: none;
-	font-size: 0.9rem;
+	font-size: 1rem;
 	background: var(--pico-card-background-color);
 	padding: 0.25rem 0.6rem;
 	border-radius: var(--pico-border-radius, 0.5rem);
@@ -1919,7 +1966,7 @@ body > main:has(.chat-page-bg) {
 .icon-btn-gold:hover,
 .icon-btn-gold:focus {
 	background: none;
-	color: #e0b85a;
+	color: var(--pico-primary-hover);
 }
 
 /* ============================================================
@@ -1956,13 +2003,38 @@ body > main:has(.chat-page-bg) {
 		position: fixed;
 		inset: 0 auto 0 0;
 		z-index: 30;
-		width: 48px;
 		background: var(--pico-background-color);
 		transition: none;
 	}
 
 	body.chat-screen.chat-nav-open > header {
 		display: flex;
+		width: min(220px, calc(100vw - 44px));
+		max-width: none;
+		padding-inline: 0.75rem;
+	}
+
+	body.chat-nav-open #site-sidebar .nav-label {
+		display: inline;
+	}
+
+	body.chat-nav-open #site-sidebar .nav-initial {
+		order: -1;
+		width: auto;
+	}
+
+	body.chat-nav-open #site-sidebar nav a {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	#chat-nav-scrim:not([hidden]) {
+		display: block;
+		position: fixed;
+		inset: 0;
+		z-index: 29;
+		background: var(--night-scrim);
 	}
 
 	body > header nav a {
@@ -1989,7 +2061,7 @@ body > main:has(.chat-page-bg) {
 
 	.chat-header h1 {
 		display: block;
-		font-size: 1.25rem;
+		font-size: 1.2rem;
 		white-space: nowrap;
 		text-wrap: nowrap;
 		text-overflow: ellipsis;
@@ -2051,7 +2123,7 @@ body > main:has(.chat-page-bg) {
 
 	.chat-list-excerpt,
 	.chat-list-time {
-		font-size: 0.875rem;
+		font-size: 0.8rem;
 	}
 
 	.create-button {
@@ -2144,7 +2216,7 @@ body > main:has(.chat-page-bg) {
 	justify-content: space-between;
 	gap: 1rem;
 	margin: 1rem 0;
-	font-size: 0.9rem;
+	font-size: 1rem;
 	color: var(--pico-muted-color);
 	font-variant-numeric: tabular-nums;
 }
@@ -2159,7 +2231,7 @@ body > main:has(.chat-page-bg) {
 .entries-summary-count {
 	margin-left: 0.5rem;
 	color: var(--pico-muted-color);
-	font-size: 0.85rem;
+	font-size: 0.8rem;
 	font-variant-numeric: tabular-nums;
 }
 
@@ -2252,7 +2324,7 @@ body > main:has(.chat-page-bg) {
 	background: var(--pico-card-background-color);
 	color: var(--aivalon-parchment);
 	text-shadow: none;
-	font-size: 0.85rem;
+	font-size: 0.8rem;
 	line-height: 1.25;
 	overflow-wrap: anywhere;
 	hyphens: auto;
@@ -2314,13 +2386,13 @@ body > main:has(.chat-page-bg) {
    to that side too. */
 .chat-bubbles :is(.message-narrator, .message-character) {
 	align-self: flex-start;
-	border-bottom-left-radius: 0.25rem;
+	border-bottom-left-radius: var(--bubble-speaker-corner);
 	border-left: 2px solid rgba(204, 159, 69, 0.45);
 }
 
 .chat-bubbles .message-user {
 	align-self: flex-end;
-	border-bottom-right-radius: 0.25rem;
+	border-bottom-right-radius: var(--bubble-speaker-corner);
 	border-right: 2px solid var(--pico-secondary);
 	background: var(--pico-card-sectioning-background-color);
 }
@@ -2349,11 +2421,11 @@ body > main:has(.chat-page-bg) {
 }
 
 .chat-bubbles.has-bg-image :is(.message-narrator, .message-character) {
-	border-bottom-left-radius: 0.25rem;
+	border-bottom-left-radius: var(--bubble-speaker-corner);
 }
 
 .chat-bubbles.has-bg-image .message-user {
-	border-bottom-right-radius: 0.25rem;
+	border-bottom-right-radius: var(--bubble-speaker-corner);
 	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 98%, transparent);
 }
 
@@ -2380,7 +2452,7 @@ body > main:has(.chat-page-bg) {
 .reply-error-detail summary,
 #copy-status {
 	color: var(--pico-muted-color);
-	font-size: 0.875rem;
+	font-size: 0.8rem;
 	overflow-wrap: anywhere;
 }
 
@@ -2433,12 +2505,24 @@ body > main:has(.chat-page-bg) {
 	align-self: center;
 }
 
+.reply-notice .chat-action-row {
+	gap: 0.75rem;
+}
+
 .reply-notice a {
 	display: inline-flex;
 	align-items: center;
 }
 
-@media (width < 640px) {
+.reply-retry-link {
+	justify-content: center;
+	padding: 0.4rem 0.75rem;
+	border-width: 1px;
+	border-style: solid;
+	border-radius: var(--pico-border-radius);
+}
+
+@media (max-width: 640px) {
 	.reply-notice a,
 	.reply-error-detail summary {
 		min-height: 44px;
@@ -2449,11 +2533,7 @@ body > main:has(.chat-page-bg) {
 	}
 
 	.reply-notice .reply-retry-link {
-		justify-content: center;
 		min-width: 44px;
-		padding-inline: 0.75rem;
-		border: 1px solid currentColor;
-		border-radius: var(--pico-border-radius);
 	}
 }
 
