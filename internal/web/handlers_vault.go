@@ -187,11 +187,12 @@ type VaultContents struct {
 	// new-session pickers, except characters/lorebooks list vaulted
 	// AND non-vaulted rows together, sorted by name so same-named
 	// pairs sit side by side — the vault marker tells them apart.
-	Profiles       []db.BackendProfile
-	Personas       []db.Persona
-	PickCharacters []db.CharacterCard
-	PickLorebooks  []db.Lorebook
-	ImagePresets   []db.ImagePreset
+	Profiles         []db.BackendProfile
+	HasImageProfiles bool
+	Personas         []db.Persona
+	PickCharacters   []db.CharacterCard
+	PickLorebooks    []db.Lorebook
+	ImagePresets     []db.ImagePreset
 }
 
 func loadVaultContents(sqlDB *sql.DB) (VaultContents, error) {
@@ -212,6 +213,7 @@ func loadVaultContents(sqlDB *sql.DB) (VaultContents, error) {
 		// Same LLM-only filter as ChatHandlers.List — a vaulted session
 		// still needs to chat, so an "image" kind backend has no business
 		// in this picker either.
+		v.HasImageProfiles = len(imageProfiles(profiles)) > 0
 		for _, p := range profiles {
 			if p.Kind == "llm" {
 				v.Profiles = append(v.Profiles, p)

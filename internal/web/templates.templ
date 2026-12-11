@@ -10,7 +10,7 @@ import (
 
 templ Layout(title string, active string) {
 	<!DOCTYPE html>
-	<html lang="en" data-theme="dark">
+	<html lang={ i18n.FromContext(ctx) } data-theme="dark">
 		<head>
 			<!-- Sidebar-collapsed state must be known before the very
 			     first paint — reading it later (even "DOMContentLoaded"-
@@ -544,12 +544,13 @@ templ vignetteFace(imagePath, name string) {
 		<img class="vignette-image" src={ imageSrc(imagePath) } alt=""/>
 	} else {
 		{{ initial := "" }}
-		if len(name) > 0 {
-			{{ initial = name[0:1] }}
+		for _, r := range name {
+			{{ initial = string(r) }}
+			{{ break }}
 		}
 		<span class="vignette-image vignette-fallback" aria-hidden="true">{ initial }</span>
 	}
-	<span class="vignette-label">{ name }</span>
+	<span class="vignette-label"><span>{ name }</span></span>
 }
 
 // viewToggle is the List/Grid switch sitting above a list page's own
@@ -643,7 +644,7 @@ type MenuAction struct {
 // one first.
 templ OptionsMenu(menuID string, actions []MenuAction) {
 	<div class="options-menu">
-		<button type="button" class="options-trigger" aria-label="Options" aria-haspopup="true" aria-expanded="false" aria-controls={ menuID } data-menu-id={ menuID } onclick="toggleOptionsMenu(this.dataset.menuId)">⋮</button>
+		<button type="button" class="options-trigger" aria-label={ i18n.T(ctx, "common.options") } aria-haspopup="true" aria-expanded="false" aria-controls={ menuID } data-menu-id={ menuID } onclick="toggleOptionsMenu(this.dataset.menuId)">⋮</button>
 		<div id={ menuID } class="options-dropdown" role="menu" hidden>
 			for _, a := range actions {
 				if a.Href != "" {

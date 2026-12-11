@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 )
@@ -122,7 +123,7 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 	}
 	profile, err := db.GetBackendProfile(h.DB, profileID)
 	if err != nil || profile.Kind != "image" {
-		fail(errors.New("pick an image backend profile"))
+		fail(errors.New(i18n.T(r.Context(), "chat.image_model_invalid")))
 		return
 	}
 	params := imageclient.GenerationParams{

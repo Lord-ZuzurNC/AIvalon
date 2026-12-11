@@ -168,8 +168,8 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 - **Heading Golds** (#e4c583 h1, #d4af6a h2, #c7a263 h3): headings step down from pale to deep gold; h4–h5 use Parchment, h6 Mist Muted.
 
 ### Content colors (chat only)
-- **Dusk Blue** (#5f8ac2, italic): `*asterisk*` actions and narration inside a message. A mid blue on purpose, not a pale tint.
-- **Lantern Yellow** (#e0c341, bold): quoted dialogue.
+- **Dusk Blue** (#5f8ac2, upright): actions and narration delimited by asterisks. The formatter removes the asterisks.
+- **Lantern Yellow** (#e0c341, bold): dialogue in straight double quotes, curly double quotes, or guillemets. The formatter preserves the quote marks.
 - **Danger Rose** (#e06c75): destructive buttons and delete glyphs only.
 
 ### Named Rules
@@ -199,7 +199,7 @@ A two-column shell: a sticky left rail and a single reading column.
 - **Sidebar rail:** 220px wide on desktop, full viewport height (`100dvh`), sticky, bordered right with Shore Line. A toggle collapses it to an icon-only rail. Below 640px it is always the icon rail at 48px; it never becomes a top bar.
 - **Main column:** `max-width: 860px`, padding 1.5rem on every viewport (AIvalon owns this padding rather than inheriting Pico's breakpoint-dependent zeroing).
 - **Grids:** card lists use `repeat(auto-fit, minmax(10rem, 1fr))` with a 1rem gap, so a single card fills the row instead of sitting at the minimum.
-- **Chat bubbles** (optional layout): max width `min(75%, 34rem)`; narrator left, user right.
+- **Chat bubbles** (optional layout): max width `min(75%, 34rem)`; narrator and characters left, user right.
 - **Spacing rhythm:** 0.125rem (nav gaps), 0.4rem (corner inset of overlays), 0.75rem (message spacing, nav padding), 1rem (grid gaps), 1.5rem (page and rail padding).
 - **Breakpoint:** one AIvalon breakpoint at 640px (phone); Pico's own tiers handle the rest.
 
@@ -214,7 +214,7 @@ Flat by default: depth is tonal (Night Canvas, then Card Night, then Card Night 
 
 **Atmosphere:** a fixed page background of three soft radial glows (gold top, violet lower-left, gold lower-right) plus a faint 1px stardust layer. It is the isle's sky; it lives on `body` only.
 
-Over a chat background image, messages sit on a dark translucent layer (`rgba(18, 16, 32, 0.68)`), never a light one.
+Over a chat background image, messages use Night Canvas at 95% opacity, with Card Night Raised at 98% for user bubbles.
 
 ### Named Rules
 **The Calm Water Rule.** New components get depth from the tonal night layers, not from glows, gradients, or shadows. The existing glow, haze, and stardust stay; nothing new joins them.
@@ -230,6 +230,9 @@ Borders are hairlines: 1px Shore Line for dividers, a 2px left (or right) rule t
 ### Buttons
 Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill and adds the gold glow. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with white text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill, white text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
 
+### Chat controls
+The sticky chat header ends with a flat Lantern Gold information icon that opens the session panel. Its hit area is at least 44 × 44px and hover uses Twilight Fill. The Summary tab contains the List and Bubbles radio choices and the browser remembers the selected layout. Generate image uses a flat Mist Muted icon and label above the composer. Hover and keyboard focus use Lantern Gold.
+
 ### Navigation (sidebar)
 Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Hover: Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. A two-letter language badge and the About link sit at the bottom of the rail.
 
@@ -243,7 +246,7 @@ Field Night background, Field Border, Parchment text, Placeholder Mist placehold
 Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border: **visible** count is gold fill with violet text; **vaulted** count is violet fill with gold text. The swap is the meaning.
 
 ### Chat messages (signature)
-Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and Twilight Fill for the user. Inside, Dusk Blue italic marks actions and Lantern Yellow bold marks dialogue. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator on Card Night, user on Card Night Raised) with the speaker rule kept on the outer edge.
+Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and characters, and Twilight Fill for the user. Inside, upright Dusk Blue marks actions and bold Lantern Yellow marks dialogue, including its quote marks. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator and characters on Card Night, user on Card Night Raised) with the speaker rule kept on the outer edge.
 
 ### Vault PIN pad
 A modal numeric keypad with a row of PIN shapes that fill gold (with the gold glow) as digits are entered. Backspace, validate, and cancel are separate keys.
@@ -256,7 +259,7 @@ A modal numeric keypad with a row of PIN shapes that fill gold (with the gold gl
 - **Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.
 - **Do** keep chat prose inside the 860px column and use tabular numerals for counts.
 - **Do** check a new screen at phone width (under 640px, 48px icon rail) and with French strings, which run longer.
-- **Do** put text over images on a dark layer (black fade or `rgba(18, 16, 32, 0.68)`), never a light one.
+- **Do** put text over images on a dark layer (black fade or the chat message layers above), never a light one.
 
 ### Don't:
 - **Don't** add a second accent color, or use Vault Violet (#3b1f5e) for anything outside the Vault.

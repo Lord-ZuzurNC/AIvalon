@@ -460,9 +460,9 @@
       "name": "Chat Message",
       "kind": "custom",
       "refersTo": "chat-bubble-narrator",
-      "description": "Prose message with speaker rule; dusk-blue actions, lantern-yellow dialogue.",
-      "html": "<div class=\"ds-msg\"><div class=\"ds-msg-narrator\"><em class=\"ds-action\">She lifts the lantern.</em> <b class=\"ds-dialogue\">\"The tide is turning.\"</b></div><div class=\"ds-msg-user\">I follow her down to the shore.</div></div>",
-      "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#433e63!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#5f8ac2;font-style:italic}.ds-dialogue{color:#e0c341;font-weight:bold}"
+      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and bold Lantern Yellow marks dialogue, including its quote marks.",
+      "html": "<div class=\"ds-msg\"><div class=\"ds-msg-narrator\"><span class=\"ds-action\">She lifts the lantern.</span> <b class=\"ds-dialogue\">\"The tide is turning.\"</b></div><div class=\"ds-msg-user\">I follow her down to the shore.</div></div>",
+      "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#433e63!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#5f8ac2;font-style:normal}.ds-dialogue{color:#e0c341;font-weight:bold}"
     }
   ],
   "narrative": {
@@ -473,7 +473,8 @@
       "Parchment text on near-black indigo, never pure white on pure black.",
       "Serif for headings and the brand, system sans for the working interface.",
       "Prose-first chat: messages read as flowing narration, with a reading column capped at 860px.",
-      "Flat tonal layering; atmosphere is ambient, never a surface treatment on components."
+      "Flat tonal layering; atmosphere is ambient, never a surface treatment on components.",
+      "The sticky chat header ends with a flat Lantern Gold information icon that opens the session panel. Its hit area is at least 44 × 44px and hover uses Twilight Fill. The Summary tab contains the List and Bubbles radio choices and the browser remembers the selected layout. Generate image uses a flat Mist Muted icon and label above the composer. Hover and keyboard focus use Lantern Gold."
     ],
     "rules": [
       {
@@ -503,7 +504,7 @@
       "**Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.",
       "**Do** keep chat prose inside the 860px column and use tabular numerals for counts.",
       "**Do** check a new screen at phone width (under 640px, 48px icon rail) and with French strings, which run longer.",
-      "**Do** put text over images on a dark layer (black fade or `rgba(18, 16, 32, 0.68)`), never a light one."
+      "**Do** put text over images on a dark layer (black fade or the chat message layers), never a light one."
     ],
     "donts": [
       "**Don't** add a second accent color, or use Vault Violet (#3b1f5e) for anything outside the Vault.",

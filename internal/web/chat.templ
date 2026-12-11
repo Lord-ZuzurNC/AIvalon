@@ -48,7 +48,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 							</form>
 						}
 						<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/branch", sessionID, m.ID)) }>
-							<button type="submit" role="menuitem">{ i18n.T(ctx, "chat.action_branch") }</button>
+							<button type="submit" role="menuitem" title={ i18n.T(ctx, "chat.action_branch_help") }>{ i18n.T(ctx, "chat.action_branch") }</button>
 						</form>
 					}
 					<button type="button" role="menuitem" onclick="copyMessageContent(this)">{ i18n.T(ctx, "chat.action_copy") }</button>
@@ -71,14 +71,14 @@ templ MessageBlock(sessionID int64, m DisplayMessage) {
 	</div>
 }
 
-templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset) {
-	@Layout(i18n.T(ctx, "chat.title"), "chats") {
+templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles bool) {
+	@Layout(i18n.T(ctx, "nav.chats"), "chats") {
 		if len(profiles) == 0 {
 			<div class="page-header">
-				<h1>{ i18n.T(ctx, "chat.title") }</h1>
+				<h1>{ i18n.T(ctx, "nav.chats") }</h1>
 			</div>
 		} else {
-			@PageHeaderWithCreate(i18n.T(ctx, "chat.title"), "session-modal", i18n.T(ctx, "chat.new_session"))
+			@PageHeaderWithCreate(i18n.T(ctx, "nav.chats"), "session-modal", i18n.T(ctx, "chat.new_session"))
 		}
 		if len(sessions) == 0 {
 			<p><em>{ i18n.T(ctx, "chat.empty_sessions") }</em></p>
@@ -102,7 +102,7 @@ templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProf
 		if len(profiles) == 0 {
 			@templ.Raw(i18n.T(ctx, "chat.no_backend_html"))
 		} else {
-			@sessionModal(profiles, personas, characters, lorebooks, presets, false)
+			@sessionModal(profiles, personas, characters, lorebooks, presets, hasImageProfiles, false)
 		}
 	}
 }
@@ -112,7 +112,7 @@ templ ChatListPage(sessions []db.Session, pager Pager, profiles []db.BackendProf
 // vaulted and plain characters/lorebooks; the vaulted ones carry a
 // vault marker — the only place the two kinds are ever listed side
 // by side, so two same-named items stay distinguishable).
-templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, vaulted bool) {
+templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles, vaulted bool) {
 	<dialog id="session-modal">
 		<article>
 			<header>
@@ -133,14 +133,10 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 					{ i18n.T(ctx, "chat.field_title") }
 					<input type="text" name="title" placeholder={ i18n.T(ctx, "chat.title_placeholder") } value=""/>
 				</label>
-				<label>
-					{ i18n.T(ctx, "chat.field_backend_profile") }
-					<select name="backend_profile_id">
-						for _, p := range profiles {
-							<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
-						}
-					</select>
-				</label>
+				<fieldset>
+					<legend>{ i18n.T(ctx, "chat.characters_legend") }</legend>
+					@characterPickerStrip(characters, "character_ids")
+				</fieldset>
 				<label>
 					{ i18n.T(ctx, "chat.field_persona_optional") }
 					<select name="persona_id">
@@ -150,22 +146,6 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 						}
 					</select>
 				</label>
-				if len(presets) > 0 {
-					<label>
-						{ i18n.T(ctx, "chat.field_image_preset_optional") }
-						<select name="image_preset_id">
-							<option value="0">{ i18n.T(ctx, "chat.image_preset_none_option") }</option>
-							for _, p := range presets {
-								<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
-							}
-						</select>
-						<small>{ i18n.T(ctx, "chat.image_preset_help") }</small>
-					</label>
-				}
-				<fieldset>
-					<legend>{ i18n.T(ctx, "chat.characters_legend") }</legend>
-					@characterPickerStrip(characters, "character_ids")
-				</fieldset>
 				<label>
 					{ i18n.T(ctx, "chat.lorebook_field_label") }
 					<select name="lorebook_id">
@@ -182,6 +162,29 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 						}
 					</select>
 				</label>
+				<details>
+					<summary>{ i18n.T(ctx, "chat.more_options") }</summary>
+					<label>
+						{ i18n.T(ctx, "chat.field_backend_profile") }
+						<select name="backend_profile_id">
+							for _, p := range profiles {
+								<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
+							}
+						</select>
+					</label>
+					if hasImageProfiles && len(presets) > 0 {
+						<label>
+							{ i18n.T(ctx, "chat.field_image_preset_optional") }
+							<select name="image_preset_id">
+								<option value="0">{ i18n.T(ctx, "chat.image_preset_none_option") }</option>
+								for _, p := range presets {
+									<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
+								}
+							</select>
+							<small>{ i18n.T(ctx, "chat.image_preset_help") }</small>
+						</label>
+					}
+				</details>
 				<button type="submit">{ i18n.T(ctx, "chat.start_chat") }</button>
 			</form>
 		</article>
@@ -332,7 +335,7 @@ templ replyFailure(sessionID int64, key, detail string, oob bool) {
 	</div>
 }
 
-templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startReply bool, coverImage string, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
+templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
 	@Layout(session.Title, "chats") {
 		<div
 			if session.BackgroundImagePath != "" {
@@ -352,13 +355,21 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 			if session.IsVaulted {
 				@BackLink("/vault?tab=chats", i18n.T(ctx, "common.nav_vault"))
 			} else {
-				@BackLink("/chat", i18n.T(ctx, "chat.title"))
+				@BackLink("/chat", i18n.T(ctx, "nav.chats"))
 			}
 			<div class="chat-header">
-				<img class="chat-cover" src={ coverImage } alt=""/>
+				if cover.Initial != "" {
+					<span class="chat-cover chat-cover-initial" data-cover-variant={ fmt.Sprint(cover.Variant) } aria-hidden="true">{ cover.Initial }</span>
+				} else {
+					<img class="chat-cover" src={ cover.Image } alt=""/>
+				}
 				<h1>{ session.Title }</h1>
-				<button type="button" class="view-toggle-btn chat-layout-toggle" onclick="toggleChatLayout()" data-label-list={ i18n.T(ctx, "chat.layout_list") } data-label-bubble={ i18n.T(ctx, "chat.layout_bubble") } aria-label={ i18n.T(ctx, "chat.layout_list") } title={ i18n.T(ctx, "chat.layout_list") }>☰</button>
-				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">☰</button>
+				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.session_info") } aria-controls="session-panel" aria-expanded="false">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="9"></circle>
+						<path d="M12 11v5m0-8h.01"></path>
+					</svg>
+				</button>
 			</div>
 			<div class="chat-messages-wrap">
 				<div id="messages" role="log">
@@ -381,7 +392,14 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 								<div class="message message-narrator">
 									<div class="message-header">
 										<p>
-											<strong>{ i18n.T(ctx, "chat.narrator") }:</strong>{ " " }
+											<strong>
+												if len(info.Characters) == 1 {
+													{ info.Characters[0].Name }
+												} else {
+													{ i18n.T(ctx, "chat.narrator") }
+												}
+												{ ":" }
+											</strong>{ " " }
 											<span id="reply-placeholder">{ i18n.T(ctx, "chat.reply_pending") }</span><span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span>
 										</p>
 									</div>
@@ -592,28 +610,6 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				}
 			});
 
-			// List/Bubble layout, remembered globally (not per session)
-			// in localStorage. The button shows the CURRENT layout's
-			// own glyph (☰/💬), same convention as viewToggle. 💬
-			// (U+1F4AC SPEECH BALLOON) over 🗩 (U+1F5E9 LEFT SPEECH
-			// BUBBLE) on purpose — Lord's bug report: 🗩 has no glyph
-			// on stock Android (Pixel 8 Pro), renders as a tofu box.
-			// 💬 is near-universally supported.
-			function syncChatLayoutToggle() {
-				var bubble = document.querySelector(".chat-page-bg").classList.contains("chat-bubbles");
-				var btn = document.querySelector(".chat-layout-toggle");
-				var label = bubble ? btn.dataset.labelBubble : btn.dataset.labelList;
-				btn.textContent = bubble ? "💬" : "☰";
-				btn.setAttribute("aria-label", label);
-				btn.setAttribute("title", label);
-			}
-			function toggleChatLayout() {
-				var bubble = document.querySelector(".chat-page-bg").classList.toggle("chat-bubbles");
-				localStorage.setItem("aivalon-chat-layout", bubble ? "bubble" : "list");
-				syncChatLayoutToggle();
-			}
-			syncChatLayoutToggle();
-
 			var copyStatusTimer;
 			async function copyMessageContent(button) {
 				var message = button.closest(".message");
@@ -687,11 +683,18 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<dd>
 						if len(info.Characters) == 0 {
 							<em>{ i18n.T(ctx, "chat.summary_freeform") }</em>
+						} else if len(info.Characters) == 1 {
+							{ i18n.T(ctx, "chat.summary_attached_count_one") }
 						} else {
-							{ fmt.Sprintf(i18n.T(ctx, "chat.summary_attached_count"), len(info.Characters)) }
+							{ fmt.Sprintf(i18n.T(ctx, "chat.summary_attached_count_other"), len(info.Characters)) }
 						}
 					</dd>
 				</dl>
+				<fieldset class="chat-layout-options">
+					<legend>{ i18n.T(ctx, "chat.layout_label") }</legend>
+					<label><input type="radio" name="chat-layout" value="list" checked/>{ i18n.T(ctx, "chat.layout_list") }</label>
+					<label><input type="radio" name="chat-layout" value="bubble"/>{ i18n.T(ctx, "chat.layout_bubble") }</label>
+				</fieldset>
 			</div>
 			<div id="session-tabpanel-characters" role="tabpanel" aria-labelledby="session-tab-characters" tabindex="0" hidden="hidden">
 				if len(info.Characters) == 0 {
@@ -787,6 +790,16 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 				var toggle = document.querySelector(".session-panel-toggle");
 				var close = panel.querySelector(".session-panel-header button");
 				var docked = matchMedia("(min-width: 1200px)");
+
+				var chat = toggle.closest(".chat-page-bg");
+				var layout = panel.querySelector(".chat-layout-options");
+				var savedLayout = chat.classList.contains("chat-bubbles") ? "bubble" : "list";
+				layout.querySelector('input[value="' + savedLayout + '"]').checked = true;
+				layout.addEventListener("change", function (event) {
+					var choice = event.target.value;
+					chat.classList.toggle("chat-bubbles", choice === "bubble");
+					try { localStorage.setItem("aivalon-chat-layout", choice); } catch (_) {}
+				});
 
 				function openPanel() {
 					if (docked.matches) panel.show();

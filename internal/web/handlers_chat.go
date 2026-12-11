@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html"
 	"log"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"strconv"
@@ -87,14 +86,14 @@ func (h ChatHandlers) List(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	render(w, r, ChatListPage(sessions, pager, llmProfiles, personas, characters, lorebooks, presets))
+	render(w, r, ChatListPage(sessions, pager, llmProfiles, personas, characters, lorebooks, presets, len(imageProfiles(profiles)) > 0))
 }
 
 func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	profileID, err := strconv.ParseInt(r.FormValue("backend_profile_id"), 10, 64)
 	if err != nil {
-		http.Error(w, "a backend profile is required", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "chat.model_required"), http.StatusBadRequest)
 		return
 	}
 	// A session's backend must be able to chat — reject anything that
@@ -103,7 +102,7 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	// level; this is the server-side half, same shape as GenerateImage's
 	// own Kind check for the image side).
 	if profile, err := db.GetBackendProfile(h.DB, profileID); err != nil || profile.Kind != "llm" {
-		http.Error(w, "pick an LLM backend profile", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "chat.model_invalid"), http.StatusBadRequest)
 		return
 	}
 	title := strings.TrimSpace(r.FormValue("title"))
@@ -190,11 +189,6 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	needsReply := len(messages) > 0 && messages[len(messages)-1].Role == "user"
-	coverImage, err := h.resolveSessionCoverImage(session)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
 	bgOptions, err := h.backgroundOptions(session)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -210,7 +204,7 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	render(w, r, ChatPage(session, display, needsReply, needsReply && r.URL.Query().Get("reply") == "1", coverImage, bgOptions, info, imageForm))
+	render(w, r, ChatPage(session, display, needsReply, needsReply && r.URL.Query().Get("reply") == "1", resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
 }
 
 // SessionInfo is the right-hand panel's "what's attached to this
@@ -350,39 +344,30 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/chat/%d", id), http.StatusSeeOther)
 }
 
-// resolveSessionCoverImage picks what to show next to the chat title: the
-// session's Lorebook's own uploaded image when it has one, otherwise one
-// of a small set of local placeholder SVGs — randomized per Lord's
-// explicit "pick something random for now, we'll build a real default
-// later" — picked fresh on every page load rather than stored, since it's
-// a stand-in, not a setting.
-func (h ChatHandlers) resolveSessionCoverImage(session db.Session) (string, error) {
-	if session.LorebookID != 0 {
-		book, err := db.GetLorebook(h.DB, session.LorebookID)
-		if err != nil {
-			return "", err
-		}
-		if book.ImagePath != "" {
-			return "/static/" + book.ImagePath, nil
-		}
-	}
-	return randomPlaceholderCoverImage(), nil
+type sessionCover struct {
+	Image   string
+	Initial string
+	Variant int
 }
 
-// placeholderCoverImages are plain authored SVGs (solid color + a simple
-// drawn book shape), not a reused icon-font glyph or emoji — see
-// web/static/placeholders/. Four is enough to make "random" visible
-// without a real default-image system, which is the whole point: a
-// stand-in, not a feature.
-var placeholderCoverImages = []string{
+var placeholderCoverImages = [...]string{
 	"/static/placeholders/lorebook-1.svg",
 	"/static/placeholders/lorebook-2.svg",
 	"/static/placeholders/lorebook-3.svg",
 	"/static/placeholders/lorebook-4.svg",
 }
 
-func randomPlaceholderCoverImage() string {
-	return placeholderCoverImages[rand.IntN(len(placeholderCoverImages))]
+func resolveSessionCover(sessionID int64, characters []db.CharacterCard) sessionCover {
+	if len(characters) > 0 && characters[0].ImagePath != "" {
+		return sessionCover{Image: imageSrc(characters[0].ImagePath)}
+	}
+	variant := int(sessionID % int64(len(placeholderCoverImages)))
+	if len(characters) == 1 {
+		for _, initial := range strings.TrimSpace(characters[0].Name) {
+			return sessionCover{Initial: string(initial), Variant: variant}
+		}
+	}
+	return sessionCover{Image: placeholderCoverImages[variant]}
 }
 
 // vaultBlocks loads session id and reports whether it's vaulted and

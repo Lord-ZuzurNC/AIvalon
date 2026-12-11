@@ -38,19 +38,19 @@ func TestFormatMessageContent(t *testing.T) {
 			"hello world",
 		},
 		{
-			"action stripped of asterisks and greyed",
+			"action stripped of asterisks",
 			"*waves*",
 			`<span class="action">waves</span>`,
 		},
 		{
-			"a message that's ENTIRELY one quoted block (the default model habit) loses its quotes and its bold",
+			"fully quoted dialogue retains its quotes",
 			`"hello there"`,
-			`hello there`,
+			`<strong class="dialogue">&#34;hello there&#34;</strong>`,
 		},
 		{
-			"same default habit, matches Lord's long-paragraph screenshot: whole line quoted, no bold",
+			"fully quoted sentence",
 			`"A wise strategy! I shall stand as the shield."`,
-			`A wise strategy! I shall stand as the shield.`,
+			`<strong class="dialogue">&#34;A wise strategy! I shall stand as the shield.&#34;</strong>`,
 		},
 		{
 			"a genuinely nested quote inside otherwise unquoted narration stays bold",
@@ -58,9 +58,14 @@ func TestFormatMessageContent(t *testing.T) {
 			`He said <strong class="dialogue">&#34;hello&#34;</strong> and walked away.`,
 		},
 		{
-			"mixed action + fully-quoted dialogue: action greyed, dialogue unquoted/unbolded",
+			"mixed action and quoted dialogue",
 			`*leans back* "I am Merlin." *smiles*`,
-			`<span class="action">leans back</span> I am Merlin. <span class="action">smiles</span>`,
+			`<span class="action">leans back</span> <strong class="dialogue">&#34;I am Merlin.&#34;</strong> <span class="action">smiles</span>`,
+		},
+		{
+			"curly quotes and guillemets",
+			`“Hello.” « Bonjour. »`,
+			`<strong class="dialogue">“Hello.”</strong> <strong class="dialogue">« Bonjour. »</strong>`,
 		},
 		{
 			"escapes HTML and never lets a raw tag through",
