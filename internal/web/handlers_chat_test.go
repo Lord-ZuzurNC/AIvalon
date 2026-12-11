@@ -1,6 +1,9 @@
 package web
 
 import (
+	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -325,5 +328,114 @@ func TestChatCreate_DefaultImagePreset(t *testing.T) {
 	got, err := db.GetSession(sqlDB, sessions[0].ID)
 	if err != nil || got.ImagePresetID != preset {
 		t.Fatalf("session.ImagePresetID = %d, err = %v, want %d", got.ImagePresetID, err, preset)
+	}
+}
+
+type replyTestTransport func(*http.Request) (*http.Response, error)
+
+func (f replyTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func newReplyTestChat(t *testing.T, transport replyTestTransport) (ChatHandlers, int64) {
+	t.Helper()
+	client := http.DefaultClient
+	http.DefaultClient = &http.Client{Transport: transport}
+	t.Cleanup(func() { http.DefaultClient = client })
+	sqlDB, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqlDB.Close() })
+	profileID, err := db.CreateBackendProfile(sqlDB, db.BackendProfile{Name: "test", Kind: "llm", BaseURL: "http://backend.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionID, err := db.CreateSession(sqlDB, db.Session{Title: "Test", BackendProfileID: profileID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateMessage(sqlDB, db.ChatMessage{SessionID: sessionID, Role: "user", Content: "Go on."}); err != nil {
+		t.Fatal(err)
+	}
+	return ChatHandlers{DB: sqlDB}, sessionID
+}
+
+func TestChatStreamErrorIsTerminal(t *testing.T) {
+	h, sessionID := newReplyTestChat(t, func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusBadGateway,
+			Status:     "502 Bad Gateway",
+			Body:       io.NopCloser(strings.NewReader("bad <script>model</script>")),
+		}, nil
+	})
+	r := httptest.NewRequest("GET", "/chat/1/stream", nil)
+	r.SetPathValue("id", strconv.FormatInt(sessionID, 10))
+	w := httptest.NewRecorder()
+	h.Stream(w, r)
+	body := w.Body.String()
+	for _, want := range []string{"event: reply-error\n", `id="live"`, `hx-swap-oob="true"`, "<details", "&lt;script&gt;", `?reply=1`, `href="/settings"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in %s", want, body)
+		}
+	}
+	if !strings.HasSuffix(body, "event: done\ndata: \n\n") || strings.Contains(body, "World:") {
+		t.Errorf("unexpected event framing: %s", body)
+	}
+	messages, err := db.ListMessages(h.DB, sessionID)
+	if err != nil || len(messages) != 1 || messages[0].Role != "user" {
+		t.Fatalf("failed reply changed history: %v, %v", messages, err)
+	}
+}
+
+func TestChatStopSavesOnlyNonemptyPartialReply(t *testing.T) {
+	for _, token := range []string{"", "A partial reply."} {
+		t.Run("token="+token, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h, sessionID := newReplyTestChat(t, func(r *http.Request) (*http.Response, error) {
+				if token == "" {
+					cancel()
+					return nil, r.Context().Err()
+				}
+				body := fmt.Sprintf("data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", token)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			session, err := db.GetSession(h.DB, sessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			history, err := db.ListMessages(h.DB, sessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest("GET", "/chat/1/stream", nil).WithContext(ctx)
+			var streamErr error
+			_, ok := h.streamWorldReply(r, httptest.NewRecorder(), session, profile, db.DefaultPersona, nil, history,
+				func(string) { cancel() }, func(err error) { streamErr = err })
+			messages, err := db.ListMessages(h.DB, sessionID)
+			if err != nil || streamErr != nil {
+				t.Fatalf("reading history: %v, stream error: %v", err, streamErr)
+			}
+			if token == "" {
+				if ok || len(messages) != 1 {
+					t.Fatalf("empty stop changed history: %v", messages)
+				}
+			} else if !ok || len(messages) != 2 || messages[1].Role != "narrator" || messages[1].Content != token {
+				t.Fatalf("partial reply wasn't saved: %v", messages)
+			}
+			show := httptest.NewRecorder()
+			r = httptest.NewRequest("GET", "/chat/1", nil)
+			r.SetPathValue("id", strconv.FormatInt(sessionID, 10))
+			h.Show(show, r)
+			page := show.Body.String()
+			if show.Code != http.StatusOK || strings.Contains(page, "sse-connect=") || strings.Contains(page, "?reply=1") != (token == "") {
+				t.Fatalf("reload should offer Retry only after an empty stop, without connecting: status %d", show.Code)
+			}
+		})
 	}
 }

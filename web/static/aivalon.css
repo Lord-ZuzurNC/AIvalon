@@ -1594,17 +1594,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	box-sizing: border-box;
 }
 
-/* .chat-messages-wrap holds #messages (the loaded history) and #live
-   (the in-progress/just-finished streamed reply — see Stream's own
-   OOB swap in handlers_chat.go, which replaces #live's own content
-   rather than relocating it into #messages) as ONE flex column that
-   grows to fill the page. #messages used to carry flex:1 itself,
-   which stretched it alone to the page's full height and left #live
-   sitting far below the last real message instead of right after it
-   — Lord's bug report ("sa réponse devrait être juste en dessous").
-   Moving flex:1 up to the shared wrapper keeps both children stacked
-   tight at the top, with any extra space landing below both instead
-   of between them. */
+/* Keep the conversation at the top and the composer at the bottom. */
 .chat-messages-wrap {
 	flex: 1 1 auto;
 	display: flex;
@@ -2011,4 +2001,51 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 .has-bg-image .message:has(.options-dropdown:not([hidden])) {
 	position: relative;
 	z-index: 11;
+}
+
+.chat-action-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.chat-action-row button {
+	width: auto;
+	margin: 0;
+}
+
+.reply-error-detail,
+.reply-error-detail summary,
+#copy-status {
+	color: var(--pico-muted-color);
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+
+#reply-tokens {
+	white-space: pre-wrap;
+}
+
+.send-button[hidden] {
+	display: none;
+}
+
+.copy-field {
+	position: fixed;
+	inset: 0 auto auto 0;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.delete-confirm-footer .button-danger {
+	color: var(--pico-primary-inverse);
+}
+
+#live[aria-busy="true"] {
+	white-space: normal;
+	pointer-events: auto;
+}
+
+#live[aria-busy="true"]::before {
+	content: none;
 }

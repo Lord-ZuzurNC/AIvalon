@@ -841,7 +841,7 @@ templ searchFilterScript() {
 // as its own page so the plain no-JS delete forms need no changes.
 // "Delete anyway" re-posts with confirm=1; Cancel just goes back.
 // Vaulted chats are listed but never by title (the Vault stays secret).
-templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.SessionRef) {
+templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.SessionRef, warningKey ...string) {
 	@Layout(fmt.Sprintf(i18n.T(ctx, "common.delete_label"), name), active) {
 		<dialog
 			open
@@ -853,23 +853,27 @@ templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.S
 					<a href={ templ.URL(cancelHref) } aria-label={ i18n.T(ctx, "common.close") } rel="prev"></a>
 					<strong>{ fmt.Sprintf(i18n.T(ctx, "common.delete_confirm_title"), name) }</strong>
 				</header>
-				<p>
-					{ fmt.Sprintf(i18n.T(ctx, "common.delete_used_by"), name, len(sessions)) }
-					<strong class="danger-text">{ i18n.T(ctx, "common.delete_warning") }</strong>
-				</p>
-				<ul>
-					for _, s := range sessions {
-						if s.IsVaulted {
-							<li><em>{ i18n.T(ctx, "common.delete_hidden_chat") }</em></li>
-						} else if s.Title == "" {
-							<li><em>{ i18n.T(ctx, "common.delete_untitled_chat") }</em></li>
-						} else {
-							<li>{ s.Title }</li>
+				if len(warningKey) > 0 {
+					<p>{ i18n.T(ctx, warningKey[0]) }</p>
+				} else {
+					<p>
+						{ fmt.Sprintf(i18n.T(ctx, "common.delete_used_by"), name, len(sessions)) }
+						<strong class="danger-text">{ i18n.T(ctx, "common.delete_warning") }</strong>
+					</p>
+					<ul>
+						for _, s := range sessions {
+							if s.IsVaulted {
+								<li><em>{ i18n.T(ctx, "common.delete_hidden_chat") }</em></li>
+							} else if s.Title == "" {
+								<li><em>{ i18n.T(ctx, "common.delete_untitled_chat") }</em></li>
+							} else {
+								<li>{ s.Title }</li>
+							}
 						}
-					}
-				</ul>
+					</ul>
+				}
 				<footer class="delete-confirm-footer">
-					<button type="button" class="secondary" data-cancel-href={ cancelHref } onclick="location.href=this.dataset.cancelHref">{ i18n.T(ctx, "common.cancel") }</button>
+					<button type="button" class="secondary" autofocus data-cancel-href={ cancelHref } onclick="location.href=this.dataset.cancelHref">{ i18n.T(ctx, "common.cancel") }</button>
 					<form method="post" action={ templ.URL(action) } class="inline-form">
 						<input type="hidden" name="confirm" value="1"/>
 						<button type="submit" class="button-danger">{ i18n.T(ctx, "common.delete_anyway") }</button>

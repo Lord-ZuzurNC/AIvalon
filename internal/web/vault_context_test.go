@@ -364,7 +364,15 @@ func TestVaultedItemsReturnToVaultTab(t *testing.T) {
 	if saved, _ := db.GetCharacterCard(f.db, freshCard); saved.Name == "Should not save" {
 		t.Error("vaulted character was saved without the vault unlocked")
 	}
-	r := httptest.NewRequest("POST", "/x", nil)
+	unconfirmed := httptest.NewRequest("POST", "/x", nil)
+	unconfirmed.SetPathValue("id", fmt.Sprint(f.session))
+	unconfirmed.AddCookie(cookie)
+	confirmation := httptest.NewRecorder()
+	chat.Delete(confirmation, unconfirmed)
+	if confirmation.Code != http.StatusOK || !strings.Contains(confirmation.Body.String(), `name="confirm" value="1"`) {
+		t.Fatalf("vaulted chat delete should ask for confirmation, got status %d", confirmation.Code)
+	}
+	r := httptest.NewRequest("POST", "/x?confirm=1", nil)
 	r.SetPathValue("id", fmt.Sprint(f.session))
 	r.AddCookie(cookie)
 	w := httptest.NewRecorder()

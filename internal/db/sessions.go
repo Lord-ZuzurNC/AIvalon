@@ -175,6 +175,42 @@ func CreateMessage(db *sql.DB, m ChatMessage) (int64, error) {
 	return res.LastInsertId()
 }
 
+// CreateNarratorReply saves a reply only while its prompt is still the latest
+// message. A concurrent send, edit, or reply may have superseded the stream.
+func CreateNarratorReply(db *sql.DB, reply, prompt ChatMessage) (int64, error) {
+	res, err := db.Exec(`
+		INSERT INTO messages (session_id, role, content)
+		SELECT session_id, 'narrator', ? FROM messages
+		WHERE id = ? AND session_id = ? AND role = 'user' AND content = ?
+		  AND id = (SELECT MAX(id) FROM messages WHERE session_id = ?)`,
+		reply.Content, prompt.ID, reply.SessionID, prompt.Content, reply.SessionID,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("saving narrator reply: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return 0, err
+	} else if n == 0 {
+		return 0, fmt.Errorf("the conversation changed during generation")
+	}
+	return res.LastInsertId()
+}
+
+func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE messages SET content = ? WHERE id = ? AND session_id = ?`, content, messageID, sessionID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM messages WHERE session_id = ? AND id > ?`, sessionID, messageID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {
 	var m ChatMessage
 	err := db.QueryRow(

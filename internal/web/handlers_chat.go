@@ -3,13 +3,16 @@ package web
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"html"
 	"log"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
@@ -207,7 +210,7 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	render(w, r, ChatPage(session, display, needsReply, coverImage, bgOptions, info, imageForm))
+	render(w, r, ChatPage(session, display, needsReply, needsReply && r.URL.Query().Get("reply") == "1", coverImage, bgOptions, info, imageForm))
 }
 
 // SessionInfo is the right-hand panel's "what's attached to this
@@ -418,6 +421,10 @@ func (h ChatHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	if r.FormValue("confirm") != "1" {
+		render(w, r, DeleteConfirmPage("chats", session.Title, fmt.Sprintf("/chat/%d/delete", id), vaultHome("chats", session.IsVaulted), nil, "chat.delete_session_warning"))
+		return
+	}
 	candidates, err := db.ImagePathsForSession(h.DB, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -482,7 +489,7 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", id), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/chat/%d?reply=1", id), http.StatusSeeOther)
 }
 
 // messageIDs pulls {id} and {messageID} out of the route, checks the
@@ -521,8 +528,7 @@ func (h ChatHandlers) messageIDs(r *http.Request) (sessionID, messageID int64, e
 // session. It writes no new reply itself: the redirect lands back on
 // Show, which — since the message right before the deleted one is a
 // user turn, by construction of this app's turn order — sets
-// needsReply=true and the page's existing SSE auto-connect does the
-// actual generation. Same mechanism Edit relies on below.
+// The redirect starts a fresh reply from the remaining user line.
 func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
@@ -533,7 +539,7 @@ func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", sessionID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/chat/%d?reply=1", sessionID), http.StatusSeeOther)
 }
 
 // BranchMessage forks the conversation up to and including messageID
@@ -553,32 +559,35 @@ func (h ChatHandlers) BranchMessage(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/chat/%d", newSessionID), http.StatusSeeOther)
 }
 
-// EditMessage rewrites a user message's content and drops everything
-// that followed it (the AI reply it provoked is no longer answering the
-// right thing once the content changes) — then the same
-// needsReply-on-redirect mechanism as RegenerateMessage produces a fresh
-// reply to the edited line.
+// EditMessage saves a user line. Regeneration also removes the later turns.
 func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	r.ParseForm()
+	message, err := db.GetMessage(h.DB, messageID)
+	if err != nil || message.Role != "user" {
+		http.Error(w, "invalid user message", http.StatusBadRequest)
+		return
+	}
 	content := strings.TrimSpace(r.FormValue("content"))
 	if content == "" {
 		http.Error(w, "content is required", http.StatusBadRequest)
 		return
 	}
-	if err := db.UpdateMessageContent(h.DB, messageID, content); err != nil {
+	location := fmt.Sprintf("/chat/%d", sessionID)
+	if r.FormValue("mode") == "save" {
+		err = db.UpdateMessageContent(h.DB, messageID, content)
+	} else {
+		err = db.EditMessageAndDeleteLater(h.DB, sessionID, messageID, content)
+		location += "?reply=1"
+	}
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := db.DeleteMessagesFrom(h.DB, sessionID, messageID+1); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", sessionID), http.StatusSeeOther)
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
 // DeleteMessage removes a message and, per Lord's call, everything
@@ -588,6 +597,11 @@ func (h ChatHandlers) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if r.FormValue("confirm") != "1" {
+		render(w, r, DeleteConfirmPage("chats", i18n.T(r.Context(), "chat.delete_message_name"),
+			fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, messageID), fmt.Sprintf("/chat/%d", sessionID), nil, "chat.delete_message_warning"))
 		return
 	}
 	if err := db.DeleteMessagesFrom(h.DB, sessionID, messageID); err != nil {
@@ -654,46 +668,64 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	persona := h.resolvePersona(session)
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	flusher, _ := w.(http.Flusher)
-
-	emit := func(text string) {
-		// Normalize any \r\n or bare \r to \n before the \n→<br>
-		// replace below — SSE's spec treats a lone \r as its own line
-		// terminator (same as \n), so an unnormalized \r surviving
-		// into "data: ...\n\n" would make the browser's EventSource
-		// parser split this one event into two, truncating what's
-		// displayed. LLM output legitimately contains \r\n on some
-		// backends/platforms.
-		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-		escaped := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
-		fmt.Fprintf(w, "data: %s\n\n", escaped)
-		if flusher != nil {
-			flusher.Flush()
-		}
+	if flusher != nil {
+		flusher.Flush()
 	}
-	emitError := func(err error) {
-		fmt.Fprintf(w, "event: error\ndata: %s\n\n", html.EscapeString(err.Error()))
+	defer func() {
+		fmt.Fprint(w, "event: done\ndata: \n\n")
 		if flusher != nil {
 			flusher.Flush()
 		}
+	}()
+
+	emitError := func(err error) {
+		if r.Context().Err() != nil {
+			return
+		}
+		key, detail := "chat.reply_failed", err.Error()
+		var networkError net.Error
+		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, context.DeadlineExceeded) ||
+			(errors.As(err, &networkError) && networkError.Timeout()) {
+			key, detail = "chat.model_unreachable", ""
+		}
+		var payload strings.Builder
+		if renderErr := replyFailure(session.ID, key, detail, true).Render(r.Context(), &payload); renderErr != nil {
+			log.Printf("rendering chat stream failure: %v", renderErr)
+			return
+		}
+		fmt.Fprint(w, "event: reply-error\n")
+		emitRaw(w, flusher, payload.String())
+	}
+
+	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
+	if err != nil {
+		emitError(err)
+		return
+	}
+	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
+	if err != nil {
+		emitError(err)
+		return
+	}
+	persona := h.resolvePersona(session)
+	// Encode spaces too so htmx preserves tokens made entirely of whitespace.
+	tokenHTML := strings.NewReplacer("\r\n", "<br>", "\r", "<br>", "\n", "<br>", " ", "&#32;")
+	emit := func(text string) {
+		escaped := tokenHTML.Replace(html.EscapeString(text))
+		fmt.Fprint(w, "event: token\n")
+		emitRaw(w, flusher, escaped)
 	}
 
 	reply, ok := h.streamWorldReply(r, w, session, profile, persona, characters, messages, emit, emitError)
-	if !ok {
+	if !ok || r.Context().Err() != nil {
 		return
 	}
 
@@ -748,8 +780,6 @@ func emitRaw(w http.ResponseWriter, flusher http.Flusher, payload string) {
 // voiced as the world rather than any character, free to narrate whoever
 // the moment calls for.
 func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, session db.Session, profile db.BackendProfile, persona db.Persona, characters []db.CharacterCard, history []db.ChatMessage, emit func(string), emitError func(error)) (db.ChatMessage, bool) {
-	emit("World: ")
-
 	settings, err := db.GetAppSettings(h.DB)
 	if err != nil {
 		emitError(err)
@@ -810,19 +840,26 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 			flusher, _ := w.(http.Flusher)
 			emitRaw(w, flusher, notice.String())
 		}
-	} else if err != nil {
+	} else if err != nil && r.Context().Err() == nil {
 		emitError(err)
-		return db.ChatMessage{}, false
-	}
-	if full.Len() == 0 {
 		return db.ChatMessage{}, false
 	}
 
 	content := strings.TrimSpace(stripLeadingLabel(full.String(), []string{"World", "Narrator"}))
+	if content == "" {
+		if r.Context().Err() == nil {
+			emitError(errors.New("backend returned an empty reply"))
+		}
+		return db.ChatMessage{}, false
+	}
 	msg := db.ChatMessage{SessionID: session.ID, Role: "narrator", Content: content}
-	msgID, err := db.CreateMessage(h.DB, msg)
+	msgID, err := db.CreateNarratorReply(h.DB, msg, history[len(history)-1])
 	if err != nil {
-		emitError(err)
+		if r.Context().Err() != nil {
+			log.Printf("session %d: saving interrupted reply: %v", session.ID, err)
+		} else {
+			emitError(err)
+		}
 		return db.ChatMessage{}, false
 	}
 	msg.ID = msgID
