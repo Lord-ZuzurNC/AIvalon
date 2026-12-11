@@ -17,8 +17,19 @@ import (
 // component and not inlined: a reply you just watched stream in needs
 // the same Regenerate/Branch/Delete/Copy options as one loaded from
 // history, without a page reload.
-templ MessageBlock(sessionID int64, m DisplayMessage, last bool) {
- {{ editable := m.Role == "user" || isAIMessage(m.Role) }}
+templ MessageBlock(sessionID int64, m DisplayMessage, position int, last bool) {
+	{{ editable := m.Role == "user" || isAIMessage(m.Role) }}
+	{{ speaker := m.Speaker }}
+	switch m.Role {
+		case "narrator":
+			{{ speaker = i18n.T(ctx, "chat.narrator") }}
+		case "system":
+			{{ speaker = i18n.T(ctx, "chat.message_speaker_system") }}
+	}
+	{{ optionsLabel := i18n.T(ctx, "chat.message_options_position", "position", fmt.Sprint(position)) }}
+	if speaker != "" {
+		{{ optionsLabel = i18n.T(ctx, "chat.message_options", "position", fmt.Sprint(position), "speaker", speaker) }}
+	}
 	<div class={ "message", "message-" + m.Role } data-content={ m.Content }>
 		<div class="message-header">
 			if m.ImagePath != "" {
@@ -30,16 +41,19 @@ templ MessageBlock(sessionID int64, m DisplayMessage, last bool) {
 				</figure>
 			} else {
 				<p>
-					if m.Role == "narrator" {
-                        <strong>{ i18n.T(ctx, "chat.narrator") }:</strong>{ " " }
-                    } else if m.Speaker != "" {
-						<strong>{ m.Speaker }:</strong>{ " " }
+					if speaker != "" {
+						<strong>{ speaker }:</strong>
 					}
-					@templ.Raw(m.ContentHTML)
+					<span class="message-text">
+						if speaker != "" {
+							{ " " }
+						}
+						@templ.Raw(m.ContentHTML)
+					</span>
 				</p>
 			}
 			<div class="options-menu">
-				<button type="button" class="options-trigger" aria-label={ i18n.T(ctx, "chat.message_options") } aria-haspopup="true" aria-expanded="false" aria-controls={ fmt.Sprintf("options-message-%d", m.ID) } data-menu-id={ fmt.Sprintf("options-message-%d", m.ID) } onclick="toggleOptionsMenu(this.dataset.menuId)">⋮</button>
+				<button type="button" class="options-trigger" aria-label={ optionsLabel } aria-haspopup="true" aria-expanded="false" aria-controls={ fmt.Sprintf("options-message-%d", m.ID) } data-menu-id={ fmt.Sprintf("options-message-%d", m.ID) } onclick="toggleOptionsMenu(this.dataset.menuId)">⋮</button>
 				<div id={ fmt.Sprintf("options-message-%d", m.ID) } class="options-dropdown" role="menu" hidden>
 					if editable {
 						<button type="button" role="menuitem" onclick="toggleEditForm(this)">{ i18n.T(ctx, "common.action_edit") }</button>
@@ -326,11 +340,7 @@ templ imageIcon() {
 	</svg>
 }
 
-templ retryReply(sessionID int64) {
-	<a href={ templ.URL(fmt.Sprintf("/chat/%d?reply=1", sessionID)) }>{ i18n.T(ctx, "chat.retry") }</a>
-}
-
-templ replyNotice(session db.Session, key, detail string, checkModel bool) {
+templ replyNotice(session db.Session, key, detail string) {
 	<div class="reply-notice" role="status">
 		<p>
 			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -340,10 +350,8 @@ templ replyNotice(session db.Session, key, detail string, checkModel bool) {
 			{ i18n.T(ctx, key) }
 		</p>
 		<div class="chat-action-row">
-			@retryReply(session.ID)
-			if checkModel {
-				<a href={ templ.URL(fmt.Sprintf("/settings/backend-profiles/%d/edit", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
-			}
+			<a class="reply-retry-link" href={ templ.URL(fmt.Sprintf("/chat/%d?reply=1", session.ID)) }>{ i18n.T(ctx, "chat.retry") }</a>
+			<a href={ templ.URL(fmt.Sprintf("/settings/backend-profiles/%d/edit", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
 		</div>
 	</div>
 	if detail != "" {
@@ -356,7 +364,7 @@ templ replyNotice(session db.Session, key, detail string, checkModel bool) {
 
 templ replyFailure(session db.Session, key, detail string, oob bool) {
 	<div id="live" if oob { hx-swap-oob="true" }>
-		@replyNotice(session, key, detail, true)
+		@replyNotice(session, key, detail)
 	</div>
 }
 
@@ -393,15 +401,14 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				if avatarImage != "" {
 					<img class="chat-cover" src={ avatarImage } alt=""/>
 				} else if cover.Initial != "" {
-					<span class="chat-cover chat-cover-initial" aria-hidden="true">{ cover.Initial }</span>
+					<span class="chat-cover avatar avatar-fallback" aria-hidden="true">{ cover.Initial }</span>
 				}
 				<h1 title={ session.Title }>{ session.Title }</h1>
-				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.panel_tab_story") } title={ i18n.T(ctx, "chat.panel_tab_story") } aria-controls="session-panel" aria-expanded="false">
+				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.panel_story") } title={ i18n.T(ctx, "chat.panel_story") } aria-controls="session-panel" aria-expanded="false">
 					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<circle cx="12" cy="12" r="9"></circle>
-						<path d="M12 11v5m0-8h.01"></path>
+						<path d="M12 6a9 9 0 0 0-9-2v15a9 9 0 0 1 9 2 9 9 0 0 1 9-2V4a9 9 0 0 0-9 2v15"></path>
 					</svg>
-					<span class="session-panel-toggle-label" aria-hidden="true">{ i18n.T(ctx, "chat.panel_tab_story") }</span>
+					<span class="session-panel-toggle-label" aria-hidden="true">{ i18n.T(ctx, "chat.panel_story") }</span>
 				</button>
 				<button type="button" class="chat-nav-toggle" aria-label={ i18n.T(ctx, "nav.menu") } aria-controls="site-sidebar" aria-expanded="false">
 					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -448,7 +455,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 						<p><em>{ i18n.T(ctx, "chat.no_messages_yet") }</em></p>
 					}
 					for index, m := range messages {
-						@MessageBlock(session.ID, m, index == len(messages)-1)
+						@MessageBlock(session.ID, m, index+1, index == len(messages)-1)
 					}
 					if startReply {
 						<div
@@ -459,18 +466,27 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 							sse-close="done"
 							hx-swap="none"
 						>
-							{{ speaker := i18n.T(ctx, "chat.narrator") }}
+							{{ speaker := "" }}
 							if len(info.Characters) == 1 {
 								{{ speaker = info.Characters[0].Name }}
 							}
 							<div id="live">
 								<div id="reply-placeholder" class="reply-pending" role="status">
-									{ fmt.Sprintf(i18n.T(ctx, "chat.reply_pending"), speaker) }
+									if speaker == "" {
+										{ i18n.T(ctx, "chat.reply_pending_neutral") }
+									} else {
+										{ fmt.Sprintf(i18n.T(ctx, "chat.reply_pending"), speaker) }
+									}
 									<small id="reply-delay" hidden>{ i18n.T(ctx, "chat.reply_delay") }</small>
 								</div>
-								<div id="reply-preview" class="message message-narrator" aria-live="polite" aria-busy="true" hidden>
+								<div id="reply-preview" class={ "message", templ.KV("message-character", speaker != "") } aria-live="polite" aria-busy="true" hidden>
 									<div class="message-header">
-										<p><strong>{ speaker }:</strong>{ " " }<span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span></p>
+										<p>
+											if speaker != "" {
+												<strong>{ speaker }:</strong>{ " " }
+											}
+											<span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span>
+										</p>
 									</div>
 								</div>
 							</div>
@@ -481,7 +497,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					}
 					if needsReply {
 						<div id="reply-retry" hidden?={ startReply }>
-							@replyNotice(session, "chat.no_reply_yet", "", false)
+							@replyNotice(session, "chat.no_reply_yet", "")
 						</div>
 					}
 				</div>
@@ -515,7 +531,8 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					}
 				</form>
 				<div class="composer-hint" hidden>
-					<small>{ i18n.T(ctx, "chat.composer_hint") }</small>
+					<small class="composer-hint-full">{ i18n.T(ctx, "chat.composer_hint") }</small>
+					<small class="composer-hint-compact">{ i18n.T(ctx, "chat.composer_hint_compact") }</small>
 					<button type="button" aria-label={ i18n.T(ctx, "chat.dismiss_composer_hint") }>×</button>
 				</div>
 			</div>
@@ -530,6 +547,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 			// without the view following them.
 			(function () {
 				function scrollChatToBottom() {
+					if (document.querySelector("#messages .message.editing")) return;
 					window.scrollTo(0, document.body.scrollHeight);
 				}
 				document.addEventListener("DOMContentLoaded", scrollChatToBottom);
@@ -545,6 +563,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				var draftKey = "aivalon-draft-" + form.dataset.sessionId;
 				var submittedKey = draftKey + "-submitted";
 				var url = new URL(location.href);
+				var sent = url.searchParams.get("sent") === "1";
 				var hint = document.querySelector(".composer-hint");
 				var hintKey = "aivalon-composer-hint-dismissed";
 
@@ -552,7 +571,11 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				try {
 					hint.hidden = localStorage.getItem(hintKey) === "1";
 				} catch (_) {}
-				hint.querySelector("button").addEventListener("click", function () {
+				var dismissHint = hint.querySelector("button");
+				dismissHint.addEventListener("pointerdown", function (event) {
+					if (document.activeElement === field) event.preventDefault();
+				});
+				dismissHint.addEventListener("click", function () {
 					hint.hidden = true;
 					field.focus();
 					try {
@@ -562,7 +585,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 
 				try {
 					var draft = localStorage.getItem(draftKey);
-					if (url.searchParams.get("sent") === "1" && draft === sessionStorage.getItem(submittedKey)) {
+					if (sent && draft === sessionStorage.getItem(submittedKey)) {
 						localStorage.removeItem(draftKey);
 						draft = null;
 					}
@@ -590,11 +613,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 
 				var width = form.clientWidth;
 				new ResizeObserver(function () {
-					if (width === form.clientWidth) return;
+					if (!form.clientWidth || width === form.clientWidth) return;
 					width = form.clientWidth;
 					resizeComposer();
 				}).observe(form);
 				resizeComposer();
+				if (sent) field.focus({ preventScroll: true });
 				field.addEventListener("input", function () {
 					resizeComposer();
 					saveDraft();
@@ -726,7 +750,8 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				form.style.display = "block";
 				message.classList.add("editing");
 				closeOptionsMenus();
-				form.querySelector("textarea").focus();
+				form.querySelector("textarea").focus({ preventScroll: true });
+				form.scrollIntoView({ block: "nearest" });
 			}
 
 			function cancelEditForm(element) {
@@ -783,12 +808,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info SessionInfo, messages []DisplayMessage, presets []db.ImagePreset, hasImageProfiles bool) {
 	<dialog id="session-panel" class="session-panel" data-native-dialog aria-labelledby="session-panel-title">
 		<div class="session-panel-header">
-			<h2 id="session-panel-title" tabindex="-1" autofocus>{ i18n.T(ctx, "chat.panel_tab_story") }</h2>
+			<h2 id="session-panel-title" tabindex="-1" autofocus>{ i18n.T(ctx, "chat.panel_story") }</h2>
 			<button type="button" aria-label={ i18n.T(ctx, "common.close") }>×</button>
 		</div>
 		<div class="tabs">
 			<div role="tablist" class="tab-list" aria-labelledby="session-panel-title">
-				<button type="button" role="tab" class="tab-btn" id="session-tab-story" aria-controls="session-tabpanel-story" aria-selected="true" tabindex="0">{ i18n.T(ctx, "chat.panel_tab_story") }</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-story" aria-controls="session-tabpanel-story" aria-selected="true" tabindex="0">{ i18n.T(ctx, "chat.panel_tab_summary") }</button>
 				<button type="button" role="tab" class="tab-btn" id="session-tab-characters" aria-controls="session-tabpanel-characters" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_characters") }</button>
 				<button type="button" role="tab" class="tab-btn" id="session-tab-appearance" aria-controls="session-tabpanel-appearance" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_appearance") }</button>
 				if hasImageProfiles {

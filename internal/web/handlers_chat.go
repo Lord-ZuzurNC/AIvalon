@@ -762,7 +762,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	var final strings.Builder
 	final.WriteString(`<div id="live" hx-swap-oob="true">`)
 	for _, d := range display {
-		if err := MessageBlock(session.ID, d, true).Render(r.Context(), &final); err != nil {
+		if err := MessageBlock(session.ID, d, len(messages)+1, true).Render(r.Context(), &final); err != nil {
 			emitError(err)
 			return
 		}

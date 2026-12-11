@@ -160,7 +160,7 @@ templ pageLayout(title, active string, chat bool) {
 							var bounds = menu.getBoundingClientRect();
 							var bottom = document.documentElement.clientHeight;
 							var composer = menu.closest(".chat-page-bg")?.querySelector(".chat-composer");
-							if (composer) bottom = Math.min(bottom, composer.getBoundingClientRect().top);
+							if (composer && composer.offsetHeight) bottom = Math.min(bottom, composer.getBoundingClientRect().top);
 							var gap = bounds.top - anchor.bottom;
 							var below = bottom - anchor.bottom - gap;
 							var above = anchor.top - gap;

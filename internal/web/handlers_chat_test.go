@@ -617,6 +617,9 @@ func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 	if strings.Count(body, `name="mode" value="save"`) != 3 || strings.Count(body, `name="mode" value="regenerate"`) != 1 {
 		t.Error("all three messages should be editable, with edit and regenerate available only for the user message")
 	}
+	if !strings.Contains(body, `aria-label="Message options — Merlin, message 2"`) {
+		t.Error("character message menu should announce the speaker and position")
+	}
 	if !strings.Contains(body, "Merlin, Arthur") {
 		t.Error("the story summary should list the characters")
 	}
@@ -638,20 +641,84 @@ func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 
 func TestChatShowUnansweredMessage(t *testing.T) {
 	h, id := newReplyTestChat(t, nil)
-	for _, tc := range []struct {
-		query string
-		want  string
-	}{
-		{"", "No reply yet."},
-		{"?reply=1", "Narrator is writing…"},
+	session, err := db.GetSession(h.DB, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/chat/%d", id), nil)
+	r.SetPathValue("id", fmt.Sprint(id))
+	w := httptest.NewRecorder()
+	h.Show(w, r)
+	for _, want := range []string{
+		"No reply yet.",
+		fmt.Sprintf(`href="/chat/%d?reply=1"`, id),
+		fmt.Sprintf(`href="/settings/backend-profiles/%d/edit"`, session.BackendProfileID),
 	} {
-		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/chat/%d%s", id, tc.query), nil)
-		r.SetPathValue("id", fmt.Sprint(id))
-		w := httptest.NewRecorder()
-		h.Show(w, r)
-		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), tc.want) {
-			t.Errorf("query %q: status %d, missing %q", tc.query, w.Code, tc.want)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("status %d, missing %q", w.Code, want)
 		}
+	}
+}
+
+func TestChatPendingWriter(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		characters []string
+		lang       string
+		want       string
+	}{
+		{"freeform", nil, "en", "Writing…"},
+		{"single", []string{"Veyra"}, "en", "Veyra is writing…"},
+		{"group", []string{"Veyra", "Merlin"}, "fr", "Écriture…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, id := newReplyTestChat(t, nil)
+			for index, name := range tc.characters {
+				card, err := db.CreateCharacterCard(h.DB, db.CharacterCard{Name: name})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := db.AttachCharacterToSession(h.DB, id, card, index); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/chat/%d?reply=1", id), nil)
+			r = r.WithContext(i18n.WithLang(r.Context(), tc.lang))
+			r.SetPathValue("id", fmt.Sprint(id))
+			w := httptest.NewRecorder()
+			h.Show(w, r)
+			body := w.Body.String()
+			if w.Code != http.StatusOK || !strings.Contains(body, `id="reply-placeholder" class="reply-pending" role="status">`+tc.want) {
+				t.Errorf("status %d, missing pending status %q", w.Code, tc.want)
+			}
+			hasSpeakerRule := strings.Contains(body, `id="reply-preview" class="message message-character"`)
+			if hasSpeakerRule != (len(tc.characters) == 1) {
+				t.Errorf("preview speaker rule = %t with %d characters", hasSpeakerRule, len(tc.characters))
+			}
+		})
+	}
+}
+
+func TestChatStreamMessageOptionsMatchReload(t *testing.T) {
+	h, id := newReplyTestChat(t, func(*http.Request) (*http.Response, error) {
+		body := "data: {\"choices\":[{\"delta\":{\"content\":\"A reply.\"}}]}\n\ndata: [DONE]\n\n"
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	request := func() *http.Request {
+		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/chat/%d", id), nil)
+		r.SetPathValue("id", fmt.Sprint(id))
+		return r.WithContext(i18n.WithLang(r.Context(), "fr"))
+	}
+	stream := httptest.NewRecorder()
+	h.Stream(stream, request())
+	page := httptest.NewRecorder()
+	h.Show(page, request())
+	want := `aria-label="Options du message — Narrateur, message 2"`
+	if !strings.Contains(stream.Body.String(), want) || !strings.Contains(page.Body.String(), want) {
+		t.Errorf("stream and reload must both include %s", want)
+	}
+	if !strings.Contains(page.Body.String(), fmt.Sprintf(`aria-label="Options du message — %s, message 1"`, db.DefaultPersona.Name)) {
+		t.Error("the first message must have its own label")
 	}
 }
 
