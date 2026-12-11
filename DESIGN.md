@@ -1,0 +1,269 @@
+---
+name: AIvalon
+description: A local AI-roleplay app dressed as a mythic isle at dusk.
+colors:
+  night-canvas: "#121020"
+  parchment: "#e8e2d4"
+  mist-muted: "#938c9c"
+  shore-line: "#2a2740"
+  lantern-gold: "#cc9f45"
+  lantern-gold-fill: "#c0923a"
+  lantern-gold-bright: "#e4bd6c"
+  ember-ink: "#1c1526"
+  twilight-lilac: "#9b94b3"
+  twilight-fill: "#433e63"
+  twilight-fill-hover: "#534c78"
+  vault-violet: "#3b1f5e"
+  heading-gold-1: "#e4c583"
+  heading-gold-2: "#d4af6a"
+  heading-gold-3: "#c7a263"
+  card-night: "#181527"
+  card-night-raised: "#1d1a30"
+  field-night: "#19172a"
+  field-border: "#332e4d"
+  placeholder-mist: "#6b6480"
+  dusk-blue: "#5f8ac2"
+  lantern-yellow: "#e0c341"
+  danger-rose: "#e06c75"
+typography:
+  display:
+    fontFamily: "Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif"
+    fontSize: "2rem"
+    fontWeight: 700
+    lineHeight: 1.125
+    letterSpacing: "0.01em"
+  headline:
+    fontFamily: "Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif"
+    fontSize: "1.75rem"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "0.01em"
+  title:
+    fontFamily: "Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif"
+    fontSize: "1.5rem"
+    fontWeight: 700
+    lineHeight: 1.175
+    letterSpacing: "0.01em"
+  brand:
+    fontFamily: "Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif"
+    fontSize: "1.2rem"
+    letterSpacing: "0.03em"
+  body:
+    fontFamily: "system-ui, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, Helvetica, Arial, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "system-ui, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, Helvetica, Arial, sans-serif"
+    fontSize: "0.8rem"
+    fontWeight: 700
+    fontFeature: "tnum"
+rounded:
+  pill: "0.4rem"
+  base: "0.5rem"
+  bubble: "1rem"
+  round: "50%"
+spacing:
+  hairline: "0.125rem"
+  xs: "0.4rem"
+  sm: "0.75rem"
+  md: "1rem"
+  lg: "1.5rem"
+components:
+  button-primary:
+    backgroundColor: "{colors.lantern-gold-fill}"
+    textColor: "{colors.ember-ink}"
+    rounded: "{rounded.base}"
+  button-secondary:
+    backgroundColor: "{colors.twilight-fill}"
+    textColor: "#ffffff"
+    rounded: "{rounded.base}"
+  button-secondary-hover:
+    backgroundColor: "{colors.twilight-fill-hover}"
+  button-danger:
+    backgroundColor: "{colors.danger-rose}"
+    textColor: "#ffffff"
+    rounded: "{rounded.base}"
+  button-create:
+    backgroundColor: "{colors.lantern-gold-fill}"
+    textColor: "{colors.ember-ink}"
+    rounded: "{rounded.round}"
+    size: "2.5rem"
+  nav-item:
+    textColor: "{colors.parchment}"
+    rounded: "{rounded.base}"
+    padding: "0.5rem 0.75rem"
+  nav-item-active:
+    backgroundColor: "{colors.lantern-gold-fill}"
+    textColor: "{colors.ember-ink}"
+  input:
+    backgroundColor: "{colors.field-night}"
+    textColor: "{colors.parchment}"
+    rounded: "{rounded.base}"
+  vignette-card:
+    backgroundColor: "{colors.card-night}"
+    rounded: "{rounded.base}"
+  count-pill-visible:
+    backgroundColor: "{colors.lantern-gold}"
+    textColor: "{colors.vault-violet}"
+    rounded: "{rounded.pill}"
+    padding: "0.1rem 0.5rem"
+  count-pill-vaulted:
+    backgroundColor: "{colors.vault-violet}"
+    textColor: "{colors.lantern-gold}"
+    rounded: "{rounded.pill}"
+    padding: "0.1rem 0.5rem"
+  chat-bubble-narrator:
+    backgroundColor: "{colors.card-night}"
+    textColor: "{colors.parchment}"
+    rounded: "{rounded.bubble}"
+    padding: "0.55rem 0.85rem"
+  chat-bubble-user:
+    backgroundColor: "{colors.card-night-raised}"
+    textColor: "{colors.parchment}"
+    rounded: "{rounded.bubble}"
+    padding: "0.55rem 0.85rem"
+---
+
+# Design System: AIvalon
+
+## Overview
+
+**Creative North Star: "The Isle at Dusk"**
+
+AIvalon borrows its name from Avalon, and its look from the hour that island is said to appear: the sky gone indigo-black, a violet haze low on the water, and one lantern of aged gold showing the way. The user arrives here to step into a story, often late at night and for hours, so the world stays dim, warm and quiet, and the only bright thing on screen is whatever they should touch next.
+
+The system is built on Pico.css's classless base, re-tinted through Pico's own custom properties in `web/static/aivalon.css`, so every bare element (buttons, inputs, dialogs, tables) inherits the isle without its own rule. Headings speak in an old-style serif; everything the user operates speaks in the system sans. No web fonts, no CDN, no image assets for atmosphere: the app ships as one binary and must look identical offline.
+
+Going forward the isle gets calmer, not louder. Depth comes from tonal layers of night (canvas, card, raised card); the existing hover glow and the fixed haze-and-stardust background are kept as they are but are not a vocabulary to extend.
+
+**Key Characteristics:**
+- One accent, rationed: Lantern Gold marks actions, links, and the active state, nothing else.
+- Parchment text on near-black indigo, never pure white on pure black.
+- Serif for headings and the brand, system sans for the working interface.
+- Prose-first chat: messages read as flowing narration, with a reading column capped at 860px.
+- Flat tonal layering; atmosphere is ambient, never a surface treatment on components.
+
+## Colors
+
+A night palette of indigo blacks and parchment, lit by a single aged-gold lantern, with one saturated violet reserved for the Vault.
+
+### Primary
+- **Lantern Gold** (#cc9f45): links, focus rings (solid, 2px), active borders, the brand wordmark, the visible-count pill. The one accent.
+- **Lantern Gold Fill** (#c0923a): filled primary buttons and the active nav item background; hover brightens to **Lantern Gold Bright** (#e4bd6c, text) / #d4af5c (fill).
+- **Ember Ink** (#1c1526): text on any gold fill.
+
+### Secondary
+- **Twilight Lilac** (#9b94b3): secondary text accents.
+- **Twilight Fill** (#433e63, hover #534c78): secondary buttons, nav hover, the user's side of the chat (left/right rule), avatar fallbacks.
+
+### Tertiary
+- **Vault Violet** (#3b1f5e): only for things hidden in the Vault (vaulted-count pill, vault marker). Gold on violet and violet on gold both clear 4.5:1.
+
+### Neutral
+- **Night Canvas** (#121020): page background.
+- **Card Night** (#181527) and **Card Night Raised** (#1d1a30): cards, narrator bubbles, and the raised layer (user bubbles, code, card sections).
+- **Field Night** (#19172a) with **Field Border** (#332e4d): form fields; **Placeholder Mist** (#6b6480) for placeholders.
+- **Parchment** (#e8e2d4): body text. **Mist Muted** (#938c9c): secondary text. **Shore Line** (#2a2740): hairline borders and dividers.
+- **Heading Golds** (#e4c583 h1, #d4af6a h2, #c7a263 h3): headings step down from pale to deep gold; h4–h5 use Parchment, h6 Mist Muted.
+
+### Content colors (chat only)
+- **Dusk Blue** (#5f8ac2, italic): `*asterisk*` actions and narration inside a message. A mid blue on purpose, not a pale tint.
+- **Lantern Yellow** (#e0c341, bold): quoted dialogue.
+- **Danger Rose** (#e06c75): destructive buttons and delete glyphs only.
+
+### Named Rules
+**The One Lantern Rule.** Gold marks what the user can act on or where they are. If a gold element is neither clickable nor the current location, it is wrong (Heading Golds are the single typographic exception).
+
+**The Vault Is Violet Rule.** Vault Violet means "hidden in the Vault" and nothing else; never use it as decoration or as a second accent.
+
+## Typography
+
+**Display Font:** Georgia, with Iowan Old Style, Palatino Linotype, Book Antiqua, serif fallbacks. Old-style and bookish; used for h1–h3 and the brand, with slight tracking (0.01em, 0.03em on the brand).
+**Body Font:** the system sans stack inherited from Pico. Neutral and native on every OS, so the working UI never competes with the story.
+
+### Hierarchy
+- **Display** (700, 2rem, 1.125): page titles (h1), in the palest Heading Gold.
+- **Headline** (700, 1.75rem, 1.15): section titles (h2).
+- **Title** (700, 1.5rem, 1.175): sub-sections and dialog titles (h3).
+- **Body** (400, 1rem, 1.5): all reading and form text. Pico scales the root size up on wider viewports; chat prose stays inside the 860px column.
+- **Label** (700, 0.8rem, tabular numerals): count pills, badges, small metadata. Counts and versions always use `tabular-nums`.
+
+### Named Rules
+**The Two Voices Rule.** Serif tells the story (headings, brand); sans runs the machine (controls, forms, metadata). Never set a button, input, or label in the serif.
+
+## Layout
+
+A two-column shell: a sticky left rail and a single reading column.
+
+- **Sidebar rail:** 220px wide on desktop, full viewport height (`100dvh`), sticky, bordered right with Shore Line. A toggle collapses it to an icon-only rail. Below 640px it is always the icon rail at 48px; it never becomes a top bar.
+- **Main column:** `max-width: 860px`, padding 1.5rem on every viewport (AIvalon owns this padding rather than inheriting Pico's breakpoint-dependent zeroing).
+- **Grids:** card lists use `repeat(auto-fit, minmax(10rem, 1fr))` with a 1rem gap, so a single card fills the row instead of sitting at the minimum.
+- **Chat bubbles** (optional layout): max width `min(75%, 34rem)`; narrator left, user right.
+- **Spacing rhythm:** 0.125rem (nav gaps), 0.4rem (corner inset of overlays), 0.75rem (message spacing, nav padding), 1rem (grid gaps), 1.5rem (page and rail padding).
+- **Breakpoint:** one AIvalon breakpoint at 640px (phone); Pico's own tiers handle the rest.
+
+## Elevation & Depth
+
+Flat by default: depth is tonal (Night Canvas, then Card Night, then Card Night Raised), with Shore Line hairlines separating layers. Shadows appear only where something truly floats.
+
+**Shadow Vocabulary:**
+- `0 0 1.1rem rgba(204, 159, 69, 0.3)`: gold glow on primary button hover (incumbent; do not extend to other components).
+- `0 0 0.9rem rgba(204, 159, 69, 0.55)`: filled PIN shape on the Vault pad.
+- `0 0.25rem 0.75rem rgba(0, 0, 0, 0.4)`: dropdown menus (options, language switcher).
+- `0 0.5rem 1.5rem rgba(0, 0, 0, 0.4)`: the slide-in session panel.
+
+**Atmosphere:** a fixed page background of three soft radial glows (gold top, violet lower-left, gold lower-right) plus a faint 1px stardust layer. It is the isle's sky; it lives on `body` only.
+
+Over a chat background image, messages sit on a dark translucent layer (`rgba(18, 16, 32, 0.68)`), never a light one.
+
+### Named Rules
+**The Calm Water Rule.** New components get depth from the tonal night layers, not from glows, gradients, or shadows. The existing glow, haze, and stardust stay; nothing new joins them.
+
+## Shapes
+
+Gently rounded throughout: 0.5rem (Pico's `--pico-border-radius`) on buttons, inputs, cards, nav items, and dialogs; 0.4rem on small count pills; 1rem on chat bubbles, with the speaker's corner tightened to 0.25rem; full circles for icon-only actions (create, delete-on-card). Character and world cards are portrait (2:3) with the image cropped to cover and the name laid on a dark bottom fade. Chat messages over a background image go edge to edge (radius 0, bleeding into the page padding).
+
+Borders are hairlines: 1px Shore Line for dividers, a 2px left (or right) rule to mark who is speaking.
+
+## Components
+
+### Buttons
+Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill and adds the gold glow. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with white text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill, white text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
+
+### Navigation (sidebar)
+Vertical list of full-width links, 0.5rem × 0.75rem padding, 0.5rem radius, Parchment text, no underlines anywhere. Hover: Twilight Fill background. Current page (`aria-current="page"`): Lantern Gold Fill with Ember Ink. Collapsed and mobile states show each item's line-art SVG in `currentColor`. A two-letter language badge and the About link sit at the bottom of the rail.
+
+### Inputs
+Field Night background, Field Border, Parchment text, Placeholder Mist placeholder; active border turns Lantern Gold. Selects, textareas and checkboxes follow Pico with the same tokens.
+
+### Vignette cards (Characters, Worlds, Chats)
+2:3 portrait, Card Night background, 0.5rem radius, image `object-fit: cover`, or a Twilight Fill tile with a large initial when there is no image. The name sits at the bottom in bold white on a black-to-transparent fade. Corner overlays at 0.4rem inset: a delete circle (top right, Danger Rose glyph on 55% black) and count pills (top left).
+
+### Count pills (signature)
+Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border: **visible** count is gold fill with violet text; **vaulted** count is violet fill with gold text. The swap is the meaning.
+
+### Chat messages (signature)
+Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and Twilight Fill for the user. Inside, Dusk Blue italic marks actions and Lantern Yellow bold marks dialogue. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator on Card Night, user on Card Night Raised) with the speaker rule kept on the outer edge.
+
+### Vault PIN pad
+A modal numeric keypad with a row of PIN shapes that fill gold (with the gold glow) as digits are entered. Backspace, validate, and cancel are separate keys.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** set every color through a Pico custom property or the tokens above; theme changes happen in the `:root[data-theme="dark"]` block.
+- **Do** keep Lantern Gold (#cc9f45) for actionable and current-location elements only.
+- **Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.
+- **Do** keep chat prose inside the 860px column and use tabular numerals for counts.
+- **Do** check a new screen at phone width (under 640px, 48px icon rail) and with French strings, which run longer.
+- **Do** put text over images on a dark layer (black fade or `rgba(18, 16, 32, 0.68)`), never a light one.
+
+### Don't:
+- **Don't** add a second accent color, or use Vault Violet (#3b1f5e) for anything outside the Vault.
+- **Don't** add new glows, gradients, or shadows to components; depth comes from Card Night and Card Night Raised.
+- **Don't** load web fonts or any asset from a CDN.
+- **Don't** underline links; color already marks them.
+- **Don't** set controls or labels in the serif, or headings in the sans.
+- **Don't** use pure white (#fff) for body text; white is for text on images and on Twilight or Danger fills only.
+- **Don't** turn the sidebar into a horizontal top bar on mobile.
