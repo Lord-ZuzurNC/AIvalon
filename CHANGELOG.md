@@ -2,6 +2,22 @@
 
 Newest release first.
 
+## v0.3-beta-3
+
+A third chat design pass (20 critique findings), plus a fix for a v0.3-beta-2 bug.
+
+- **Fixed: invisible character names** in the New chat picker (they were dark on dark).
+- **Editing on phones.** The message box hides while you edit, the edit form scrolls into view, and the speaker name stays visible.
+- **Deleting a message** opens a dialog inside the chat that quotes the message, instead of a separate page.
+- **Failed replies.** After a reload, "No reply yet." keeps the "Check the AI model" link. Retry is a proper button.
+- **Keyboard and screen readers.** Focus returns to the message box after sending, and each message's ⋮ menu is announced with the speaker and position.
+- **Story panel.** A book icon instead of ⓘ, a "Summary" first tab, calmer headings, and on phones a full-width sheet that keeps its height between tabs.
+- **Phones.** A short formatting hint while typing, a side menu with labels and a dimmed background, larger chat-list text, and 44px tap targets everywhere.
+- **Group chats** show "Writing…" while waiting, instead of always "Narrator".
+- **New chat form.** Characters come first, with one-line help under Persona and World.
+- **Reading.** Message lines are capped at about 68 characters on wide screens. The header initial sits in a circle.
+- **Design system.** The stylesheet now uses only the sizes, colours and corner radii documented in `DESIGN.md`.
+
 ## v0.3-beta-2
 
 A second chat design pass, from a new UX critique (35 findings, all addressed).
