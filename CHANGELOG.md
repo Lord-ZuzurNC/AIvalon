@@ -2,6 +2,22 @@
 
 Newest release first.
 
+## v0.3-beta-2
+
+A second chat design pass, from a new UX critique (35 findings, all addressed).
+
+- **Safer Regenerate.** Regenerate is offered only on the latest AI reply, so it can no longer wipe the rest of a story from an older message. Earlier messages keep "New chat from here".
+- **Edit AI replies.** Narrator and character replies can be edited (Save / Cancel), to fix a word without regenerating.
+- **Chat list.** Each chat shows the character's face, its last line and how long ago you played, newest first.
+- **Story panel.** Three tabs instead of six: Story (AI model, persona, world, characters by name), Characters and Appearance, plus Gallery when an image backend exists. The ⓘ button is labelled "Story" on wide screens.
+- **Phones.** The text column uses the full width of the screen; the side menu opens from a button in the chat header. Bubbles use up to 85% of the width.
+- **Calmer reading.** Dialogue is softer and less bold, narration blue passes contrast everywhere, your own messages have a visible lilac line, the title is smaller, and the menu is no longer all gold.
+- **Clearer errors.** A failed reply is a quiet notice in plain words ("The storyteller didn't answer…") with Retry and a link to check the AI model. After a reload you see "No reply yet." with Retry.
+- **Message box.** "What do you do?" placeholder, a dismissible hint for `*action*`, `"dialogue"` and Shift+Enter, ↑ to edit your last line, Alt+R to regenerate. While waiting it says "Veyra is writing…", and after 10 s notes that local models can take a moment.
+- **Words.** "Chat" (FR "discussion") everywhere, no more "lorebook" or "session" in the chat screens, "Delete this message?" / "Delete" for messages, consistent "facultatif" in French.
+- **Accessibility.** A "Skip to message box" link, 44px menu targets, and the language switcher now says it also sets the story language.
+- **Installers renamed** to `scripts/linux_install.sh` and `scripts/windows_install.ps1`.
+
 ## v0.3-beta-1
 
 A design pass on the chat screen, driven by a full UX critique (32 findings, all addressed).

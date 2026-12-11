@@ -5,7 +5,7 @@
 A local, single-user web app for AI roleplay.
 It replaces rate-limited hosted apps: you talk to an LLM that runs on your own machine, through persona cards and lorebooks you control, and nothing leaves your computer.
 
-> **Status: v0.3-beta-1, image generation off by default.**
+> **Status: v0.3-beta-2, image generation off by default.**
 > Chat, character cards, personas, lorebooks, backend profiles, and the Vault (PIN-gated, fully encrypted at rest) work end-to-end against a real LLM backend.
 > Image generation (against an AUTOMATIC1111/Forge backend) is code-complete but **disabled by default in this release** — it hasn't had a real validation pass yet. `docs/DESIGN.md` is the source of truth for what's settled versus still open.
 
