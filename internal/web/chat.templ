@@ -17,7 +17,7 @@ import (
 // component and not inlined: a reply you just watched stream in needs
 // the same Regenerate/Branch/Delete/Copy options as one loaded from
 // history, without a page reload.
-templ MessageBlock(sessionID int64, m DisplayMessage, position int, last bool) {
+templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUser bool) {
 	{{ deleteAction := fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, m.ID) }}
 	{{ editable := m.Role == "user" || isAIMessage(m.Role) }}
 	{{ speaker := m.Speaker }}
@@ -83,12 +83,13 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last bool) {
 		</div>
 		if editable {
 			<form class="message-edit-form" style="display:none" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/edit", sessionID, m.ID)) }>
-				<textarea name="content" rows="3">{ m.Content }</textarea>
+				<textarea name="content" rows="1" aria-label={ i18n.T(ctx, "chat.edit_message_label", "speaker", speaker) }>{ m.Content }</textarea>
+				<small class="edit-discard-warning" role="status" data-discard-warning={ i18n.T(ctx, "chat.edit_discard_warning") }></small>
 				<div class="chat-action-row">
 					<button type="submit" name="mode" value="save">{ i18n.T(ctx, "common.action_save") }</button>
-					if m.Role == "user" {
- <button type="submit" name="mode" value="regenerate" class="secondary">{ i18n.T(ctx, "chat.save_regenerate") }</button>
- }
+					if lastUser {
+						<button type="submit" name="mode" value="regenerate" class="secondary">{ i18n.T(ctx, "chat.save_regenerate") }</button>
+					}
 					<button type="button" class="secondary" onclick="cancelEditForm(this)">{ i18n.T(ctx, "common.cancel") }</button>
 				</div>
 			</form>
@@ -356,10 +357,12 @@ templ replyNotice(session db.Session, key, detail string) {
 				<path d="M12 11v5m0-8h.01"></path>
 			</svg>
 			{ i18n.T(ctx, key) }
+			{ " " }
+			{ i18n.T(ctx, "chat.reply_restart_help") }
 		</p>
 		<div class="chat-action-row">
 			<a class="reply-retry-link" href={ templ.URL(fmt.Sprintf("/chat/%d?reply=1", session.ID)) }>{ i18n.T(ctx, "chat.retry") }</a>
-			<a href={ templ.URL(fmt.Sprintf("/settings/backend-profiles/%d/edit", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
+			<a href={ templ.URL(fmt.Sprintf("/settings#backend-profile-%d", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
 		</div>
 	</div>
 	if detail != "" {
@@ -506,8 +509,17 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					if len(messages) == 0 {
 						<p><em>{ i18n.T(ctx, "chat.no_messages_yet") }</em></p>
 					}
+					{{
+						lastUser := -1
+						for index := len(messages) - 1; index >= 0; index-- {
+							if messages[index].Role == "user" {
+								lastUser = index
+								break
+							}
+						}
+					}}
 					for index, m := range messages {
-						@MessageBlock(session.ID, m, index+1, index == len(messages)-1)
+						@MessageBlock(session.ID, m, index+1, index == len(messages)-1, index == lastUser)
 					}
 					if startReply {
 						<div
@@ -625,8 +637,8 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					hint.hidden = localStorage.getItem(hintKey) === "1";
 				} catch (_) {}
 				var dismissHint = hint.querySelector("button");
-				dismissHint.addEventListener("pointerdown", function (event) {
-					if (document.activeElement === field) event.preventDefault();
+				document.querySelector(".chat-composer").addEventListener("pointerdown", function (event) {
+					if (event.target.closest("button") && document.activeElement === field) event.preventDefault();
 				});
 				dismissHint.addEventListener("click", function () {
 					hint.hidden = true;
@@ -651,12 +663,6 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					history.replaceState(history.state, "", url);
 				}
 
-				function resizeComposer() {
-					var scrollTop = field.scrollTop;
-					field.style.height = "auto";
-					field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + "px";
-					field.scrollTop = scrollTop;
-				}
 				function saveDraft() {
 					try {
 						if (field.value) localStorage.setItem(draftKey, field.value);
@@ -668,12 +674,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				new ResizeObserver(function () {
 					if (!form.clientWidth || width === form.clientWidth) return;
 					width = form.clientWidth;
-					resizeComposer();
+					resizeChatTextarea(field);
 				}).observe(form);
-				resizeComposer();
+				resizeChatTextarea(field);
 				if (sent) field.focus({ preventScroll: true });
 				field.addEventListener("input", function () {
-					resizeComposer();
+					resizeChatTextarea(field);
 					saveDraft();
 				});
 				field.addEventListener("keydown", function (event) {
@@ -716,7 +722,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 					try {
 						field.value = localStorage.getItem(draftKey) || "";
 					} catch (_) {}
-					resizeComposer();
+					resizeChatTextarea(field);
 				});
 			})();
 
@@ -788,6 +794,13 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				});
 			})();
 
+			function resizeChatTextarea(field) {
+				var scrollTop = field.scrollTop;
+				field.style.height = "auto";
+				field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + "px";
+				field.scrollTop = scrollTop;
+			}
+
 			function toggleEditForm(button) {
 				var message = button.closest(".message");
 				var form = message.querySelector(".message-edit-form");
@@ -803,7 +816,9 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				form.style.display = "block";
 				message.classList.add("editing");
 				closeOptionsMenus();
-				form.querySelector("textarea").focus({ preventScroll: true });
+				var field = form.querySelector("textarea");
+				resizeChatTextarea(field);
+				field.focus({ preventScroll: true });
 				form.scrollIntoView({ block: "nearest" });
 			}
 
@@ -811,17 +826,32 @@ templ ChatPage(session db.Session, messages []DisplayMessage, needsReply, startR
 				var message = element.closest(".message");
 				var form = message.querySelector(".message-edit-form");
 				form.reset();
+				form.querySelector(".edit-discard-warning").textContent = "";
 				form.style.display = "none";
 				message.classList.remove("editing");
 				closeOptionsMenus();
 				message.querySelector(".options-trigger").focus();
 			}
 
-			document.getElementById("messages").addEventListener("keydown", function (event) {
-				if (event.key === "Escape" && event.target.closest(".message-edit-form")) {
-					event.preventDefault();
-					cancelEditForm(event.target);
+			var chatMessages = document.getElementById("messages");
+			chatMessages.addEventListener("input", function (event) {
+				var field = event.target;
+				if (!field.matches(".message-edit-form textarea")) return;
+				resizeChatTextarea(field);
+				field.form.querySelector(".edit-discard-warning").textContent = "";
+			});
+			chatMessages.addEventListener("keydown", function (event) {
+				var form = event.target.closest(".message-edit-form");
+				if (event.key !== "Escape" || !form || event.isComposing || event.defaultPrevented) return;
+				event.preventDefault();
+				if (event.repeat) return;
+				var field = form.querySelector("textarea");
+				var warning = form.querySelector(".edit-discard-warning");
+				if (field.value !== field.defaultValue && !warning.textContent) {
+					warning.textContent = warning.dataset.discardWarning;
+					return;
 				}
+				cancelEditForm(form);
 			});
 
 			var copyStatusTimer;

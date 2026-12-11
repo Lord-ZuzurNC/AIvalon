@@ -603,7 +603,12 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 	case mode == "save":
 		err = db.UpdateMessageContent(h.DB, messageID, content)
 	case message.Role == "user" && (mode == "" || mode == "regenerate"):
-		err = db.EditMessageAndDeleteLater(h.DB, sessionID, messageID, content)
+		var edited bool
+		edited, err = db.EditMessageAndDeleteLater(h.DB, sessionID, messageID, content)
+		if err == nil && !edited {
+			http.Error(w, i18n.T(r.Context(), "chat.edit_regenerate_latest_user_only"), http.StatusBadRequest)
+			return
+		}
 		location += "?reply=1"
 	default:
 		http.Error(w, i18n.T(r.Context(), "chat.edit_invalid_mode"), http.StatusBadRequest)
@@ -762,7 +767,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	var final strings.Builder
 	final.WriteString(`<div id="live" hx-swap-oob="true">`)
 	for _, d := range display {
-		if err := MessageBlock(session.ID, d, len(messages)+1, true).Render(r.Context(), &final); err != nil {
+		if err := MessageBlock(session.ID, d, len(messages)+1, true, false).Render(r.Context(), &final); err != nil {
 			emitError(err)
 			return
 		}

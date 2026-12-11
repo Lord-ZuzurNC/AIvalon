@@ -516,7 +516,7 @@
       "name": "Chat Message",
       "kind": "custom",
       "refersTo": "chat-bubble-narrator",
-      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. Message menus announce the speaker and message position. Inline editing keeps the speaker and menu visible and hides the composer. List and bubble prose use a maximum of min(68ch, 34em). Bubbles use a 0.25rem corner on the speaker side. The deletion dialog quotes up to 120 characters, warns that later messages are deleted too, and initially focuses Cancel.",
+      "description": "Narrator and character messages share a gold speaker rule. Upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. Message menus announce the speaker and message position. Inline editing keeps the speaker and menu visible and hides the composer. The textarea is labeled with the speaker and grows up to 60dvh. Save & regenerate appears on the latest user message only. Escape closes an unedited form immediately. After edits, the first Escape shows a muted discard prompt, and the next Escape or Cancel discards the edits. List and bubble prose use a maximum of min(68ch, 34em). Bubbles use a 0.25rem corner on the speaker side. The deletion dialog quotes up to 120 characters, warns that later messages are deleted too, and initially focuses Cancel.",
       "html": "<div class=\"ds-msg\"><div class=\"ds-msg-narrator\"><span class=\"ds-action\">She lifts the lantern.</span> <b class=\"ds-dialogue\">\"The tide is turning.\"</b></div><div class=\"ds-msg-user\">I follow her down to the shore.</div></div>",
       "css": ".ds-msg{font-family:system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#121020;color:#e8e2d4;padding:1rem;max-width:34rem;line-height:1.5}.ds-msg>div{padding:.1rem 0 .5rem .9rem;margin-bottom:.75rem;border-bottom:1px solid #2a2740;border-left:2px solid transparent}.ds-msg-narrator{border-left-color:rgba(204,159,69,.45)!important}.ds-msg-user{border-left-color:#9b94b3!important}.ds-msg>div:hover{background:#181527}.ds-msg>div:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-msg>div:active{background:#1d1a30}.ds-action{color:#6b95cc;font-style:normal}.ds-dialogue{color:#b39d60;font-weight:600}"
     },
@@ -524,17 +524,17 @@
       "name": "Reply Notice",
       "kind": "custom",
       "refersTo": "chat-reply-notice",
-      "description": "A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry uses the Twilight Fill secondary button treatment. The Lantern Gold model settings link sits at least 0.75rem away. Both controls have 44px minimum touch targets on phones.",
-      "html": "<div class=\"ds-reply-notice\" role=\"status\"><p><span aria-hidden=\"true\">ⓘ</span> No reply yet.</p><div class=\"ds-reply-actions\"><a class=\"ds-retry\" href=\"#\">Retry</a><a href=\"#\">Check the AI model</a></div></div>",
+      "description": "A reply failure or an unanswered message uses a Card Night system notice with Mist Muted text and a small information icon. The status region sits outside the story messages and has no speaker rule. Retry uses the Twilight Fill secondary button treatment. The Lantern Gold model settings link sits at least 0.75rem away and lands on the chat’s AI model in Settings. The model name opens its Test connection form. The notice includes startup and restart guidance. Both controls have 44px minimum touch targets on phones.",
+      "html": "<div class=\"ds-reply-notice\" role=\"status\"><p><span aria-hidden=\"true\">ⓘ</span> No reply yet. If AIvalon was just started, wait a moment; otherwise restart AIvalon.</p><div class=\"ds-reply-actions\"><a class=\"ds-retry\" href=\"#\">Retry</a><a href=\"/settings#backend-profile-1\">Check the AI model</a></div></div>",
       "css": ".ds-reply-notice{background:#181527;color:#938c9c;padding:.4rem .75rem}.ds-reply-notice p{margin:0}.ds-reply-notice a{display:inline-flex;align-items:center;color:#cc9f45;text-decoration:none}.ds-reply-notice a:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}.ds-reply-actions{display:flex;flex-wrap:wrap;gap:.75rem}.ds-reply-notice .ds-retry{padding:.5rem .75rem;border-radius:.5rem;background:#433e63;color:#e8e2d4}.ds-reply-notice .ds-retry:hover{background:#534c78}@media(max-width:640px){.ds-reply-notice a{min-height:44px}}"
     },
     {
       "name": "Composer Hint",
       "kind": "custom",
       "refersTo": "chat-composer-hint",
-      "description": "The composer shows a dismissible Mist Muted hint beneath the input at 640px and wider. It covers action and dialogue formatting, Shift+Enter for a line break, ↑ to edit the last user message, and Alt+R to regenerate the last available AI reply. On phones a compact one-line formatting hint appears while the textarea or dismiss button has focus. The browser remembers dismissal across both layouts.",
-      "html": "<div class=\"ds-composer-hint\"><small>*action* · \"dialogue\" · Shift+Enter for a new line · ↑ edit last · Alt+R regenerate</small><button type=\"button\" aria-label=\"Dismiss writing tips\">×</button></div>",
-      "css": ".ds-composer-hint{display:none;background:#121020;color:#938c9c}@media(min-width:640px){.ds-composer-hint:not([hidden]){display:flex;align-items:center;gap:.4rem}}.ds-composer-hint button{border:0;background:transparent;color:inherit;padding:0 .4rem}.ds-composer-hint button:hover{background:#433e63;color:#e8e2d4}.ds-composer-hint button:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}"
+      "description": "The composer shows a dismissible Mist Muted hint beneath the input at 640px and wider. It covers action and dialogue formatting, Shift+Enter for a line break, ↑ to edit the last user message, and Alt+R to regenerate the last available AI reply. On phones a compact formatting hint stays visible until dismissed, so focusing the input does not move Send. The hint is spaced 0.4rem from the input, and the dismiss control has a 44 × 44px minimum hit area on phones. The browser remembers dismissal across both layouts.",
+      "html": "<div class=\"ds-composer-hint\"><small class=\"ds-hint-full\">*action* · \"dialogue\" · Shift+Enter for a new line · ↑ edit last · Alt+R regenerate</small><small class=\"ds-hint-compact\">*action* · \"dialogue\"</small><button type=\"button\" aria-label=\"Dismiss writing tips\">×</button></div>",
+      "css": ".ds-composer-hint{background:#121020;color:#938c9c;margin-top:.4rem}.ds-composer-hint:not([hidden]){display:flex;align-items:center;gap:.4rem}.ds-hint-compact{display:none}@media(width < 640px){.ds-hint-full{display:none}.ds-hint-compact{display:inline}.ds-composer-hint button{min-width:44px;min-height:44px}}.ds-composer-hint button{border:0;background:transparent;color:inherit;padding:0 .4rem}.ds-composer-hint button:hover{background:#433e63;color:#e8e2d4}.ds-composer-hint button:focus-visible{outline:2px solid #cc9f45;outline-offset:2px}"
     },
     {
       "name": "Message Delete Dialog",
@@ -546,7 +546,7 @@
       "name": "New Chat Dialog",
       "kind": "custom",
       "refersTo": "new-chat-dialog",
-      "description": "Characters come before Title. Muted help sits beneath Persona and World, and the default persona name appears in parentheses."
+      "description": "Characters come before Title. Muted help sits beneath Persona and World, and the default persona name appears in parentheses. On phones the close button and More options row have hit areas of at least 44 × 44px."
     }
   ],
   "narrative": {

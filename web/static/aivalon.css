@@ -491,6 +491,14 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .message-edit-form textarea {
 	width: 100%;
+	max-height: 60dvh;
+	overflow-y: auto;
+	resize: none;
+}
+
+.edit-discard-warning {
+	display: block;
+	color: var(--pico-muted-color);
 }
 
 .avatar {
@@ -2549,6 +2557,7 @@ body > main:has(.chat-page-bg) {
 
 .composer-hint {
 	display: none;
+	margin-top: 0.4rem;
 	color: var(--pico-muted-color);
 }
 
@@ -2563,13 +2572,23 @@ body > main:has(.chat-page-bg) {
 }
 
 @media (width < 640px) {
-	.composer-hint-full,
-	.chat-composer:not(:has(textarea:focus, .composer-hint button:focus)) .composer-hint {
+	.composer-hint-full {
 		display: none;
 	}
 
 	.composer-hint-compact {
 		display: inline;
+	}
+
+	.composer-hint button,
+	#session-modal > article > header button[rel="prev"],
+	#session-modal form > details > summary {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	#session-modal form > details > summary {
+		align-content: center;
 	}
 }
 

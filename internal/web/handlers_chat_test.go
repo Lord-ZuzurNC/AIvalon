@@ -381,7 +381,7 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"event: reply-error\n", `id="live"`, `hx-swap-oob="true"`, "<details", "&lt;script&gt;", `?reply=1`, `class="reply-notice" role="status"`, fmt.Sprintf(`href="/settings/backend-profiles/%d/edit"`, session.BackendProfileID)} {
+	for _, want := range []string{"event: reply-error\n", `id="live"`, `hx-swap-oob="true"`, "<details", "&lt;script&gt;", `?reply=1`, `class="reply-notice" role="status"`, fmt.Sprintf(`href="/settings#backend-profile-%d"`, session.BackendProfileID)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in %s", want, body)
 		}
@@ -502,6 +502,52 @@ func TestRegenerateOnlyDeletesLatestAIMessage(t *testing.T) {
 	}
 }
 
+func TestEditRegenerateOnlyAllowsLatestUserMessage(t *testing.T) {
+	f := newFixture(t)
+	h := ChatHandlers{DB: f.db}
+	messages, err := db.ListMessages(f.db, f.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := messages[0]
+	add := func(role string) int64 {
+		t.Helper()
+		id, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: role, Content: "new turn"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	latest := add("user")
+	reply := add("narrator")
+	edit := func(id int64, mode string) *httptest.ResponseRecorder {
+		return chatMessagePost(h.EditMessage, f.session, id, url.Values{"content": {"revised"}, "mode": {mode}})
+	}
+	for _, mode := range []string{"regenerate", ""} {
+		if w := edit(first.ID, mode); w.Code != http.StatusBadRequest {
+			t.Fatalf("editing earlier user message with mode %q: status %d, want 400", mode, w.Code)
+		}
+	}
+	got, err := db.ListMessages(f.db, f.session)
+	if err != nil || len(got) != len(messages)+2 || got[0].Content != first.Content {
+		t.Fatalf("rejected edits changed history: %+v, error %v", got, err)
+	}
+	if w := edit(first.ID, "save"); w.Code != http.StatusSeeOther {
+		t.Fatalf("plain save of earlier user message: status %d", w.Code)
+	}
+	got, err = db.ListMessages(f.db, f.session)
+	if err != nil || len(got) != len(messages)+2 || got[0].Content != "revised" || got[len(got)-1].ID != reply {
+		t.Fatalf("plain save changed later history or failed to save: %+v, error %v", got, err)
+	}
+	if w := edit(latest, "regenerate"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d?reply=1", f.session) {
+		t.Fatalf("editing latest user message: status %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+	got, err = db.ListMessages(f.db, f.session)
+	if err != nil || len(got) != len(messages)+1 || got[len(got)-1].ID != latest || got[len(got)-1].Content != "revised" {
+		t.Fatalf("latest edit should save the user turn and remove its reply: %+v, error %v", got, err)
+	}
+}
+
 func TestEditAIMessagePreservesLaterTurns(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
@@ -599,6 +645,10 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
+	latestUser, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: "next user turn"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	latest, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "narrator", Content: "latest"})
 	if err != nil {
 		t.Fatal(err)
@@ -618,8 +668,16 @@ func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 	if strings.Count(body, "/regenerate\"") != 1 || !strings.Contains(body, fmt.Sprintf("/messages/%d/regenerate", latest)) {
 		t.Error("only the latest AI message should have a regenerate action")
 	}
-	if strings.Count(body, `name="mode" value="save"`) != 3 || strings.Count(body, `name="mode" value="regenerate"`) != 1 {
-		t.Error("all three messages should be editable, with edit and regenerate available only for the user message")
+	if strings.Count(body, `name="mode" value="save"`) != 4 || strings.Count(body, `name="mode" value="regenerate"`) != 1 {
+		t.Error("all four messages should be editable, with save and regenerate available only for the latest user message")
+	}
+	_, latestForm, found := strings.Cut(body, fmt.Sprintf(`/messages/%d/edit"`, latestUser))
+	latestForm, _, _ = strings.Cut(latestForm, "</form>")
+	if !found || !strings.Contains(latestForm, `name="mode" value="regenerate"`) {
+		t.Error("latest user message should offer save and regenerate")
+	}
+	if !strings.Contains(body, `aria-label="Edit message — Merlin"`) {
+		t.Error("character message textarea should announce the speaker")
 	}
 	if !strings.Contains(body, `aria-label="Message options — Merlin, message 2"`) {
 		t.Error("character message menu should announce the speaker and position")
@@ -655,12 +713,30 @@ func TestChatShowUnansweredMessage(t *testing.T) {
 	h.Show(w, r)
 	for _, want := range []string{
 		"No reply yet.",
+		"If AIvalon was just started, wait a moment; otherwise restart AIvalon.",
 		fmt.Sprintf(`href="/chat/%d?reply=1"`, id),
-		fmt.Sprintf(`href="/settings/backend-profiles/%d/edit"`, session.BackendProfileID),
+		fmt.Sprintf(`href="/settings#backend-profile-%d"`, session.BackendProfileID),
 	} {
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("status %d, missing %q", w.Code, want)
 		}
+	}
+
+	settings := SettingsHandlers{DB: h.DB}
+	w = httptest.NewRecorder()
+	settings.List(w, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	_, row, found := strings.Cut(w.Body.String(), fmt.Sprintf(`<tr id="backend-profile-%d">`, session.BackendProfileID))
+	row, _, _ = strings.Cut(row, "</tr>")
+	if w.Code != http.StatusOK || !found || !strings.Contains(row, fmt.Sprintf(`href="/settings/backend-profiles/%d/edit"`, session.BackendProfileID)) {
+		t.Fatalf("settings status %d, missing the profile row or its edit link", w.Code)
+	}
+
+	r = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/settings/backend-profiles/%d/edit", session.BackendProfileID), nil)
+	r.SetPathValue("id", fmt.Sprint(session.BackendProfileID))
+	w = httptest.NewRecorder()
+	settings.EditForm(w, r)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `hx-post="/settings/backend-profiles/test"`) {
+		t.Errorf("profile settings status %d, missing Test connection action", w.Code)
 	}
 }
 
