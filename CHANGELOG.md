@@ -2,6 +2,20 @@
 
 Newest release first.
 
+## v0.3-beta-6
+
+A sixth chat design pass (16 critique findings), focused on not losing the story.
+
+- **Alternative replies.** Regenerate (or Alt+R) no longer deletes the previous reply. The latest reply shows ‹ 1/2 › to switch between versions; editing changes the version shown, deleting removes them all.
+- **Stopped replies are kept properly.** Pressing Stop turns the partial reply into a normal message straight away, with its name, ⋮ menu and a "Stopped" note.
+- **Speaker names in group and game-master replies.** Lines like `Veyra: "…"` show the name in bold, for your characters and for ones the model invents.
+- **While a reply is writing,** pressing Enter says "Wait for the reply, or press Stop." The Stop button is now a labelled lilac button, distinct from Send, and the neutral waiting text reads "The story continues…".
+- **Phone fixes.** The ⋮ menu of the last message opens below the header and fits on screen; names inside a reply match the speaker label; the duplicate back button is gone.
+- **Errors from chat actions** (edit, delete, regenerate, new chat from here) return to the chat with a notice instead of a bare text page.
+- **Small touches.** The composer hint shows *action* and "dialogue" in their real colours, French puts a space before the colon after names, the Story button has an outline, one focus ring on the message box, Story's empty states point to where to fix them, and character names in the picker no longer get hyphenated.
+
+Upgrading adds a small database migration (version 19); it runs on its own at startup.
+
 ## v0.3-beta-5
 
 A fifth chat design pass (16 critique findings), plus streaming fixes found by testing a reply end to end.
