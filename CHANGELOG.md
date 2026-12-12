@@ -2,6 +2,16 @@
 
 Newest release first.
 
+## v0.3-beta-7
+
+A seventh chat design pass (13 critique findings), about rerolling and stopping replies.
+
+- **Another reply, where you finish reading.** The latest reply always ends with ‹ 1/1 › ↻. ↻ (or › on the last version) asks for a new reply; ‹ › switch between the versions you have. Regenerate is still in the ⋮ menu, and Alt+R now works on macOS and French keyboards too.
+- **Calmer stops.** Stopping before the first word says "Reply stopped before it began." with Retry, instead of a warning about the AI model, and that stays true after a reload. A stopped latest reply shows "Stopped · Regenerate".
+- **Switching versions keeps your place.** Keyboard focus stays on the arrow you used, and screen readers hear "Reply 2 of 3". A short note explains that the version shown is the one kept when you reply.
+- **Group and game-master replies** stream with their "Narrator:" label already in place, so nothing jumps when they're saved. French puts a space before the colon on names inside replies, and label sizes match on phones.
+- **Small touches.** Stop has a visible label on phones, the New chat dialog title uses the story serif, the English hint says "↑ edit your last message", and the reply switcher lines up with the text.
+
 ## v0.3-beta-6
 
 A sixth chat design pass (16 critique findings), focused on not losing the story.
