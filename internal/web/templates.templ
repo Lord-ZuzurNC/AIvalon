@@ -169,7 +169,9 @@ templ pageLayout(title, active string, chat bool) {
 							if (composer && composer.offsetHeight) bottom = Math.min(bottom, composer.getBoundingClientRect().top);
 							var gap = bounds.top - anchor.bottom;
 							var below = bottom - anchor.bottom - gap;
-							var above = anchor.top - gap;
+							var header = menu.closest(".chat-page-bg")?.querySelector(".chat-header");
+							var top = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+							var above = anchor.top - top - gap;
 							var opensUp = bounds.height > below && above > below;
 							menu.classList.toggle("opens-up", opensUp);
 							menu.style.maxHeight = Math.max(0, opensUp ? above : below) + "px";

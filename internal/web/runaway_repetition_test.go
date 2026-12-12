@@ -114,7 +114,7 @@ func TestStreamWorldReplyAbortsOnRunawayRepetition(t *testing.T) {
 	r := httptest.NewRequest("GET", "/x", nil)
 	w := httptest.NewRecorder()
 	var emitted strings.Builder
-	msg, ok := h.streamWorldReply(r, w, session, profile, db.DefaultPersona, nil, messages,
+	msg, ok := h.streamWorldReply(r, w, session, profile, db.DefaultPersona, nil, messages, nil,
 		func(s string) { emitted.WriteString(s) },
 		func(err error) { t.Fatalf("emitError called: %v", err) },
 	)

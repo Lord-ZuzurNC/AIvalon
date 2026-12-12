@@ -28,12 +28,14 @@ type Session struct {
 // then holds the prompt it came from) — relative to web/static, same as
 // every other image_path column.
 type ChatMessage struct {
-	ID              int64
-	SessionID       int64
-	Role            string
-	CharacterCardID int64
-	Content         string
-	ImagePath       string
+	ID               int64
+	SessionID        int64
+	Role             string
+	CharacterCardID  int64
+	Content          string
+	ImagePath        string
+	AlternativeIndex int
+	Stopped          bool
 }
 
 // SessionPreview contains the list metadata for a non-vaulted session.
@@ -160,7 +162,7 @@ func DeleteSession(db *sql.DB, id int64) error {
 
 func ListMessages(db *sql.DB, sessionID int64) ([]ChatMessage, error) {
 	rows, err := db.Query(
-		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, '') FROM messages WHERE session_id = ? ORDER BY created_at, id`,
+		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped FROM messages WHERE session_id = ? ORDER BY created_at, id`,
 		sessionID,
 	)
 	if err != nil {
@@ -171,7 +173,7 @@ func ListMessages(db *sql.DB, sessionID int64) ([]ChatMessage, error) {
 	var messages []ChatMessage
 	for rows.Next() {
 		var m ChatMessage
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath); err != nil {
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped); err != nil {
 			return nil, fmt.Errorf("scanning message: %w", err)
 		}
 		messages = append(messages, m)
@@ -201,11 +203,11 @@ func CreateMessage(db *sql.DB, m ChatMessage) (int64, error) {
 // message. A concurrent send, edit, or reply may have superseded the stream.
 func CreateNarratorReply(db *sql.DB, reply, prompt ChatMessage) (int64, error) {
 	res, err := db.Exec(`
-		INSERT INTO messages (session_id, role, content)
-		SELECT session_id, 'narrator', ? FROM messages
+		INSERT INTO messages (session_id, role, content, stopped)
+		SELECT session_id, 'narrator', ?, ? FROM messages
 		WHERE id = ? AND session_id = ? AND role = 'user' AND content = ?
 		  AND id = (SELECT MAX(id) FROM messages WHERE session_id = ?)`,
-		reply.Content, prompt.ID, reply.SessionID, prompt.Content, reply.SessionID,
+		reply.Content, reply.Stopped, prompt.ID, reply.SessionID, prompt.Content, reply.SessionID,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("saving narrator reply: %w", err)
@@ -252,8 +254,8 @@ func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content s
 func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {
 	var m ChatMessage
 	err := db.QueryRow(
-		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, '') FROM messages WHERE id = ?`, id,
-	).Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath)
+		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped FROM messages WHERE id = ?`, id,
+	).Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped)
 	if err != nil {
 		return ChatMessage{}, fmt.Errorf("getting message %d: %w", id, err)
 	}
@@ -302,21 +304,6 @@ func DeleteMessagesFrom(db *sql.DB, sessionID, fromMessageID int64) error {
 		return fmt.Errorf("deleting messages from %d in session %d: %w", fromMessageID, sessionID, err)
 	}
 	return nil
-}
-
-// DeleteLatestAIMessage deletes only a narrator or character turn that is
-// still last. Checking and deleting in one statement protects newer turns.
-func DeleteLatestAIMessage(db *sql.DB, sessionID, messageID int64) (bool, error) {
-	result, err := db.Exec(`
-		DELETE FROM messages
-		WHERE session_id = ? AND id = ? AND role IN ('narrator', 'character')
-			AND id = (SELECT id FROM messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
-		sessionID, messageID, sessionID)
-	if err != nil {
-		return false, fmt.Errorf("deleting latest AI message: %w", err)
-	}
-	deleted, err := result.RowsAffected()
-	return deleted == 1, err
 }
 
 // BranchSession is Branch's write: a new session, same backend

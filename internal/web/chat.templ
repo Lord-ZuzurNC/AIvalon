@@ -45,7 +45,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 			} else {
 				<p>
 					if speaker != "" {
-						<strong class="message-speaker">{ speaker }:</strong>
+						<strong class="message-speaker">{ i18n.T(ctx, "chat.speaker_label", "name", speaker) }</strong>
 					}
 					<span class="message-text">
 						if speaker != "" {
@@ -84,6 +84,16 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 				</form>
 			</noscript>
 		</div>
+		if m.Stopped {
+			<small class="reply-stopped">{ i18n.T(ctx, "chat.reply_stopped") }</small>
+		}
+		if last && m.AlternativeCount > 1 {
+			<form class="reply-alternatives" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/alternative", sessionID, m.ID)) }>
+				<button type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex - 1) } disabled?={ m.AlternativeIndex == 0 } aria-label={ i18n.T(ctx, "chat.previous_reply") }>‹</button>
+				<span>{ fmt.Sprintf("%d/%d", m.AlternativeIndex + 1, m.AlternativeCount) }</span>
+				<button type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex + 1) } disabled?={ m.AlternativeIndex + 1 == m.AlternativeCount } aria-label={ i18n.T(ctx, "chat.next_reply") }>›</button>
+			</form>
+		}
 		if editable {
 			<form class="message-edit-form" style="display:none" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/edit", sessionID, m.ID)) }>
 				<textarea name="content" rows="1" aria-label={ i18n.T(ctx, "chat.edit_message_label", "speaker", speaker) }>{ m.Content }</textarea>
@@ -365,7 +375,11 @@ templ replyNotice(session db.Session, failure chatReplyFailure) {
 			{ i18n.T(ctx, failure.key, "profile", failure.profile) }
 		</p>
 		<div class="chat-action-row">
-			<a class="reply-retry-link" href={ templ.URL(fmt.Sprintf("/chat/%d?reply=1", session.ID)) }>{ i18n.T(ctx, "chat.retry") }</a>
+			{{ retryQuery := "reply=1" }}
+			if failure.regenerateID != 0 {
+				{{ retryQuery = fmt.Sprintf("regenerate=%d", failure.regenerateID) }}
+			}
+			<a class="reply-retry-link" href={ templ.URL(fmt.Sprintf("/chat/%d?%s", session.ID, retryQuery)) }>{ i18n.T(ctx, "chat.retry") }</a>
 			<a href={ templ.URL(fmt.Sprintf("/settings#backend-profile-%d", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
 		</div>
 	</div>
@@ -424,9 +438,22 @@ templ chatDeleteDialog(id, scope, titleKey, warningKey string) {
 	</script>
 }
 
-templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyFailure, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
+templ composerHint(key string) {
+	for _, part := range strings.Split(i18n.T(ctx, key, "action", "\x00action\x00", "dialogue", "\x00dialogue\x00"), "\x00") {
+		switch part {
+			case "action":
+				<span class="action">{ i18n.T(ctx, "chat.composer_sample_action") }</span>
+			case "dialogue":
+				<strong class="dialogue">{ i18n.T(ctx, "chat.composer_sample_dialogue") }</strong>
+			default:
+				{ part }
+		}
+	}
+}
+
+templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyFailure, streamURL string, regenerateID int64, notice string, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
 	@pageLayout(session.Title, "chats", true) {
- {{ hasImageProfiles := len(imageForm.Profiles) > 0 }}
+ {{ hasImageProfiles := len(imageForm.Profiles) > 0; startReply := streamURL != "" }}
 		<div
 			if session.BackgroundImagePath != "" {
 				style={ fmt.Sprintf("background-image:url(/static/%s);background-size:cover;background-position:center;background-attachment:fixed;", session.BackgroundImagePath) }
@@ -456,11 +483,6 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						<path d="M4 6h16M4 12h16M4 18h16"></path>
 					</svg>
 				</button>
-				if session.IsVaulted {
-					<a class="chat-back-phone" href="/vault?tab=chats" aria-label={ i18n.T(ctx, "chat.back_to_vault_chats") }>←</a>
-				} else {
-					<a class="chat-back-phone" href="/chat" aria-label={ i18n.T(ctx, "chat.back_to_chats") }>←</a>
-				}
 				{{ avatarImage := "" }}
 				for _, character := range info.Characters {
 					if avatarImage == "" && character.ImagePath != "" {
@@ -531,13 +553,19 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						}
 					}}
 					for index, m := range messages {
-						@MessageBlock(session.ID, m, index+1, index == len(messages)-1, index == lastUser)
+						if m.ID == regenerateID {
+							<div id="previous-reply" hidden>
+								@MessageBlock(session.ID, m, index+1, true, false)
+							</div>
+						} else {
+							@MessageBlock(session.ID, m, index+1, index == len(messages)-1, index == lastUser)
+						}
 					}
 					if startReply {
 						<div
 							id="reply-stream"
 							hx-ext="sse"
-							sse-connect={ fmt.Sprintf("/chat/%d/stream", session.ID) }
+							sse-connect={ streamURL }
 							sse-swap="message,reply-error"
 							sse-close="done"
 							hx-swap="none"
@@ -559,7 +587,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 									<div class="message-header">
 										<p>
 											if speaker != "" {
-												<strong class="message-speaker">{ speaker }:</strong>{ " " }
+												<strong class="message-speaker">{ i18n.T(ctx, "chat.speaker_label", "name", speaker) }</strong>{ " " }
 											}
 											<span id="reply-tokens" sse-swap="token" hx-swap="innerHTML"></span>
 										</p>
@@ -568,7 +596,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 							</div>
 						</div>
 						<template id="reply-network-failure">
-							@replyFailure(session, chatReplyFailure{key: "chat.reply_failed", detail: i18n.T(ctx, "chat.reply_stream_disconnected")}, false)
+							@replyFailure(session, chatReplyFailure{key: "chat.reply_failed", detail: i18n.T(ctx, "chat.reply_stream_disconnected"), regenerateID: regenerateID}, false)
 						</template>
 						if failure.key != "" {
 							<template id="reply-retry">
@@ -577,6 +605,9 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						}
 					} else if failure.key != "" {
 						@replyFailure(session, failure, false)
+					}
+					if notice != "" {
+						<div class="reply-notice" role="status"><p>{ i18n.T(ctx, notice) }</p></div>
 					}
 				</div>
 			</div>
@@ -587,7 +618,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 			if hasImageProfiles && !DemoMode {
 				@imageGenModal(session.ID, imageForm, imageForm.activePreset(session.ImagePresetID))
 			}
-			<div id="copy-status" role="status" aria-live="polite" data-copied={ i18n.T(ctx, "chat.copied") }></div>
+			<div id="copy-status" role="status" aria-live="polite" data-copied={ i18n.T(ctx, "chat.copied") } data-wait={ i18n.T(ctx, "chat.wait_or_stop") }></div>
 			<div class="chat-composer">
 				if hasImageProfiles && !DemoMode {
 					<div class="chat-input-toolbar">
@@ -602,16 +633,17 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						@sendIcon()
 					</button>
 					if startReply {
-						<button id="chat-stop" type="button" class="send-button" disabled aria-label={ i18n.T(ctx, "chat.stop") } title={ i18n.T(ctx, "chat.stop") }>
+						<button id="chat-stop" type="button" class="send-button secondary" data-stop-url={ fmt.Sprintf("/chat/%d/stop", session.ID) } data-stop-error={ i18n.T(ctx, "chat.stop_failed") } disabled aria-label={ i18n.T(ctx, "chat.stop") } title={ i18n.T(ctx, "chat.stop") }>
 							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								<rect x="6" y="6" width="12" height="12" rx="1"></rect>
 							</svg>
+							<span class="chat-stop-label" aria-hidden="true">{ i18n.T(ctx, "chat.stop") }</span>
 						</button>
 					}
 				</form>
 				<div class="composer-hint" hidden>
-					<small class="composer-hint-full">{ i18n.T(ctx, "chat.composer_hint") }</small>
-					<small class="composer-hint-compact">{ i18n.T(ctx, "chat.composer_hint_compact") }</small>
+					<small class="composer-hint-full">@composerHint("chat.composer_hint")</small>
+					<small class="composer-hint-compact">@composerHint("chat.composer_hint_compact")</small>
 					<button type="button" aria-label={ i18n.T(ctx, "chat.dismiss_composer_hint") }>×</button>
 				</div>
 			</div>
@@ -677,8 +709,9 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					sessionStorage.removeItem(submittedKey);
 					field.value = draft || "";
 				} catch (_) {}
-				if (url.searchParams.has("reply") || url.searchParams.has("sent")) {
+				if (url.searchParams.has("reply") || url.searchParams.has("regenerate") || url.searchParams.has("sent")) {
 					url.searchParams.delete("reply");
+					url.searchParams.delete("regenerate");
 					url.searchParams.delete("sent");
 					history.replaceState(history.state, "", url);
 				}
@@ -702,6 +735,11 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					resizeChatTextarea(field);
 					saveDraft();
 				});
+				var status = document.getElementById("copy-status");
+				function announceWait() {
+					status.textContent = status.dataset.wait;
+				}
+
 				field.addEventListener("keydown", function (event) {
 					if (event.isComposing || event.keyCode === 229) return;
 					if (event.key === "ArrowUp" && field.value === "" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -713,9 +751,14 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						}
 						return;
 					}
-					if (event.key !== "Enter" || event.shiftKey || touch.matches) return;
-					event.preventDefault();
-					if (!send.hidden && field.value.trim()) form.requestSubmit(send);
+					if (event.key !== "Enter" || event.shiftKey) return;
+					if (send.hidden) {
+						event.preventDefault();
+						announceWait();
+					} else if (!touch.matches) {
+						event.preventDefault();
+						if (field.value.trim()) form.requestSubmit(send);
+					}
 				});
 				document.addEventListener("keydown", function (event) {
 					if (event.defaultPrevented || event.isComposing || event.repeat || send.hidden ||
@@ -730,6 +773,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				form.addEventListener("submit", function (event) {
 					if (send.hidden || !field.value.trim()) {
 						event.preventDefault();
+						if (send.hidden) announceWait();
 						return;
 					}
 					saveDraft();
@@ -752,7 +796,9 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 
 				var send = document.getElementById("chat-send");
 				var stop = document.getElementById("chat-stop");
-				var source;
+				var stopping = false;
+				var token = new URL(stream.getAttribute("sse-connect"), location.href).searchParams.get("token");
+				var previous = document.getElementById("previous-reply");
 				var placeholder = document.getElementById("reply-placeholder");
 				var preview = document.getElementById("reply-preview");
 				var delay = document.getElementById("reply-delay");
@@ -766,14 +812,20 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				function finishReply() {
 					clearPending();
 					stream.removeAttribute("sse-connect");
+					var live = document.getElementById("live");
+					if (previous) {
+						if (live?.hasAttribute("data-saved-reply")) previous.remove();
+						else previous.hidden = false;
+					}
+					var status = document.getElementById("copy-status");
+					if (status.textContent === status.dataset.wait) status.textContent = "";
 					var restoreFocus = document.activeElement === stop;
 					stop.hidden = true;
 					send.hidden = false;
 					if (restoreFocus) send.focus();
 				}
 
-				stream.addEventListener("htmx:sseOpen", function (event) {
-					source = event.detail.source;
+				stream.addEventListener("htmx:sseOpen", function () {
 					stop.disabled = false;
 				});
 				stream.addEventListener("htmx:sseBeforeMessage", function (event) {
@@ -790,6 +842,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					if (imageButton) imageButton.disabled = false;
 				});
 				stream.addEventListener("htmx:sseClose", function () {
+					var live = document.getElementById("live");
+					if (live?.contains(preview)) {
+						var retry = document.getElementById(stopping ? "reply-retry" : "reply-network-failure");
+						if (retry) live.replaceWith(retry.content.cloneNode(true));
+						else live.remove();
+					}
 					finishReply();
 					if (stream.querySelector(".reply-notice")) scrollChatToBottom();
 				});
@@ -802,27 +860,24 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					if (live && live.contains(preview)) {
 						live.replaceWith(fallback.content.cloneNode(true));
 						var detail = stream.querySelector(".reply-error-detail");
-						detail.append(" " + event.detail.source.url);
+						detail.append(" " + new URL(event.detail.source.url).pathname);
 						scrollChatToBottom();
 					}
 				});
-				stop.addEventListener("click", function () {
-					source.close();
-					var live = document.getElementById("live");
-					if (live && live.contains(preview)) {
-						var tokens = document.getElementById("reply-tokens");
-						if (tokens.textContent.trim()) {
-							preview.removeAttribute("aria-busy");
-						} else {
-							var retry = document.getElementById("reply-retry");
-							if (retry) {
-								live.replaceWith(retry.content.cloneNode(true));
-							} else {
-								live.remove();
-							}
-						}
+				stop.addEventListener("click", async function () {
+					if (stopping) return;
+					stopping = true;
+					try {
+						var response = await fetch(stop.dataset.stopUrl, {
+							method: "POST",
+							body: new URLSearchParams({ token: token })
+						});
+						if (response.ok) return;
+					} catch (_) {}
+					stopping = false;
+					if (!stop.hidden) {
+						document.getElementById("copy-status").textContent = stop.dataset.stopError;
 					}
-					finishReply();
 				});
 			})();
 
@@ -968,7 +1023,8 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<dt>{ i18n.T(ctx, "world.title") }</dt>
 					<dd>
 						if info.LorebookName == "" {
-							<em>{ i18n.T(ctx, "chat.panel_world_empty") }</em>
+							<em>{ i18n.T(ctx, "chat.panel_world_empty") }</em>{ " " }
+							<a href="/world">{ i18n.T(ctx, "chat.panel_browse_worlds") }</a>
 						} else {
 							<a href={ templ.URL(fmt.Sprintf("/world/%d", session.LorebookID)) }>{ info.LorebookName }</a>
 							if len(info.ActiveLorebookEntries) == 0 {
@@ -1015,6 +1071,13 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 				<h3 class="appearance-heading">{ i18n.T(ctx, "chat.panel_tab_background") }</h3>
 				if len(bgOptions) == 0 {
 					<p><em>{ i18n.T(ctx, "chat.panel_background_empty") }</em></p>
+					if len(info.Characters) > 0 {
+						<ul class="panel-list">
+							for _, character := range info.Characters {
+								<li><a href={ templ.URL(fmt.Sprintf("/characters/%d/edit", character.ID)) }>{ i18n.T(ctx, "chat.panel_manage_character_images", "name", character.Name) }</a></li>
+							}
+						</ul>
+					}
 				} else {
 					<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/background", session.ID)) }>
 						<select name="background_image_path">
@@ -1097,9 +1160,17 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					try { localStorage.setItem("aivalon-coloured-narration", narration.checked ? "on" : "off"); } catch (_) {}
 				});
 
+				function alignDockedPanel() {
+					if (!panel.open || !docked.matches) return;
+					var top = chat.querySelector(".chat-header").getBoundingClientRect().top;
+					panel.style.setProperty("--session-panel-top", Math.max(0, top) + "px");
+				}
+
 				function openPanel() {
-					if (docked.matches) panel.show();
-					else panel.showModal();
+					if (docked.matches) {
+						panel.show();
+						alignDockedPanel();
+					} else panel.showModal();
 					toggle.setAttribute("aria-expanded", "true");
 					heading.focus();
 				}
@@ -1109,6 +1180,8 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					toggle.focus();
 				}
 
+				window.addEventListener("scroll", alignDockedPanel, { passive: true });
+				window.addEventListener("resize", alignDockedPanel);
 				toggle.addEventListener("click", function () {
 					if (panel.open) closePanel();
 					else openPanel();

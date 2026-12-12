@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -25,13 +26,15 @@ type ChatHandlers struct {
 	Gate *VaultGate
 
 	replyFailures *chatReplyFailures
+	activeReplies *sync.Map // session ID to activeReply
 }
 
 type chatReplyFailure struct {
-	messageID int64
-	key       string
-	profile   string
-	detail    string
+	messageID    int64
+	regenerateID int64
+	key          string
+	profile      string
+	detail       string
 }
 
 type chatReplyFailures struct {
@@ -40,7 +43,7 @@ type chatReplyFailures struct {
 }
 
 func NewChatHandlers(sqlDB *sql.DB, gate *VaultGate) ChatHandlers {
-	return ChatHandlers{DB: sqlDB, Gate: gate, replyFailures: &chatReplyFailures{
+	return ChatHandlers{DB: sqlDB, Gate: gate, activeReplies: &sync.Map{}, replyFailures: &chatReplyFailures{
 		bySession: make(map[int64]chatReplyFailure),
 	}}
 }
@@ -76,12 +79,15 @@ func (h ChatHandlers) setReplyFailure(sessionID int64, failure chatReplyFailure)
 // and the message already run through formatMessageContent into safe,
 // styled HTML.
 type DisplayMessage struct {
-	ID          int64
-	Role        string
-	Speaker     string
-	Content     string
-	ContentHTML string
-	ImagePath   string // "image" role only — relative to web/static
+	ID               int64
+	Role             string
+	Speaker          string
+	Content          string
+	ContentHTML      string
+	ImagePath        string // "image" role only — relative to web/static
+	AlternativeIndex int
+	AlternativeCount int
+	Stopped          bool
 }
 
 func (h ChatHandlers) List(w http.ResponseWriter, r *http.Request) {
@@ -283,7 +289,17 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	render(w, r, ChatPage(session, display, failure, failure.key != "" && r.URL.Query().Get("reply") == "1", resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
+	regenerateID := regenerationTarget(r, messages)
+	startReply := regenerateID != 0 || (failure.key != "" && r.URL.Query().Get("reply") == "1")
+	var streamURL string
+	if startReply {
+		streamURL = fmt.Sprintf("/chat/%d/stream?token=%s", session.ID, rand.Text())
+		if regenerateID != 0 {
+			streamURL += fmt.Sprintf("&regenerate=%d", regenerateID)
+		}
+	}
+	notice := chatActionNotice(r.URL.Query().Get("notice"))
+	render(w, r, ChatPage(session, display, failure, streamURL, regenerateID, notice, resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
 }
 
 // SessionInfo is the right-hand panel's "what's attached to this
@@ -592,23 +608,101 @@ func (h ChatHandlers) messageIDs(r *http.Request) (sessionID, messageID int64, e
 	return sessionID, messageID, nil
 }
 
-// RegenerateMessage removes the latest AI turn and redirects to restart the reply.
+func chatActionNotice(key string) string {
+	switch key {
+	case "chat.action_invalid_message", "chat.action_failed", "chat.regenerate_latest_only",
+		"chat.edit_invalid_message", "chat.edit_content_required", "chat.edit_regenerate_latest_user_only",
+		"chat.edit_invalid_mode", "chat.alternative_unavailable":
+		return key
+	}
+	return ""
+}
+
+func chatActionError(w http.ResponseWriter, r *http.Request, key string, status int) {
+	if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil && r.Header.Get("HX-Request") != "true" {
+		http.Redirect(w, r, fmt.Sprintf("/chat/%d?notice=%s", id, key), http.StatusSeeOther)
+		return
+	}
+	http.Error(w, i18n.T(r.Context(), key), status)
+}
+
+func regenerationTarget(r *http.Request, messages []db.ChatMessage) int64 {
+	id, err := strconv.ParseInt(r.URL.Query().Get("regenerate"), 10, 64)
+	if err == nil && len(messages) > 0 {
+		last := messages[len(messages)-1]
+		if last.ID == id && isAIMessage(last.Role) {
+			return id
+		}
+	}
+	return 0
+}
+
 func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
-	deleted, err := db.DeleteLatestAIMessage(h.DB, sessionID, messageID)
+	messages, err := db.ListMessages(h.DB, sessionID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
-	if !deleted {
-		http.Error(w, i18n.T(r.Context(), "chat.regenerate_latest_only"), http.StatusBadRequest)
+	if len(messages) == 0 || messages[len(messages)-1].ID != messageID || !isAIMessage(messages[len(messages)-1].Role) {
+		chatActionError(w, r, "chat.regenerate_latest_only", http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d?reply=1", sessionID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/chat/%d?regenerate=%d", sessionID, messageID), http.StatusSeeOther)
+}
+
+func (h ChatHandlers) SelectAlternative(w http.ResponseWriter, r *http.Request) {
+	sessionID, messageID, err := h.messageIDs(r)
+	if err != nil {
+		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
+		return
+	}
+	index, err := strconv.Atoi(r.FormValue("index"))
+	if err != nil || index < 0 {
+		chatActionError(w, r, "chat.alternative_unavailable", http.StatusBadRequest)
+		return
+	}
+	current, err := db.GetMessage(h.DB, messageID)
+	if err != nil {
+		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		return
+	}
+	err = db.SelectReplyAlternative(h.DB, current, index)
+	if errors.Is(err, db.ErrReplyChanged) {
+		chatActionError(w, r, "chat.alternative_unavailable", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/chat/%d", sessionID), http.StatusSeeOther)
+}
+
+type activeReply struct {
+	token  string
+	cancel context.CancelFunc
+}
+
+func (h ChatHandlers) StopReply(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	if h.activeReplies != nil {
+		if value, ok := h.activeReplies.Load(id); ok {
+			reply := value.(activeReply)
+			if reply.token != "" && reply.token == r.FormValue("token") {
+				reply.cancel()
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // BranchMessage forks the conversation up to and including messageID
@@ -617,12 +711,12 @@ func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) 
 func (h ChatHandlers) BranchMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	newSessionID, err := db.BranchSession(h.DB, sessionID, messageID, i18n.T(r.Context(), "chat.branch_suffix"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/chat/%d", newSessionID), http.StatusSeeOther)
@@ -632,17 +726,17 @@ func (h ChatHandlers) BranchMessage(w http.ResponseWriter, r *http.Request) {
 func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	message, err := db.GetMessage(h.DB, messageID)
 	if err != nil || (message.Role != "user" && !isAIMessage(message.Role)) {
-		http.Error(w, i18n.T(r.Context(), "chat.edit_invalid_message"), http.StatusBadRequest)
+		chatActionError(w, r, "chat.edit_invalid_message", http.StatusBadRequest)
 		return
 	}
 	content := strings.TrimSpace(r.FormValue("content"))
 	if content == "" {
-		http.Error(w, i18n.T(r.Context(), "chat.edit_content_required"), http.StatusBadRequest)
+		chatActionError(w, r, "chat.edit_content_required", http.StatusBadRequest)
 		return
 	}
 	location := fmt.Sprintf("/chat/%d", sessionID)
@@ -654,16 +748,16 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 		var edited bool
 		edited, err = db.EditMessageAndDeleteLater(h.DB, sessionID, messageID, content)
 		if err == nil && !edited {
-			http.Error(w, i18n.T(r.Context(), "chat.edit_regenerate_latest_user_only"), http.StatusBadRequest)
+			chatActionError(w, r, "chat.edit_regenerate_latest_user_only", http.StatusBadRequest)
 			return
 		}
 		location += "?reply=1"
 	default:
-		http.Error(w, i18n.T(r.Context(), "chat.edit_invalid_mode"), http.StatusBadRequest)
+		chatActionError(w, r, "chat.edit_invalid_mode", http.StatusBadRequest)
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, location, http.StatusSeeOther)
@@ -674,7 +768,7 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 func (h ChatHandlers) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	if r.FormValue("confirm") != "1" {
@@ -683,7 +777,7 @@ func (h ChatHandlers) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := db.DeleteMessagesFrom(h.DB, sessionID, messageID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/chat/%d", sessionID), http.StatusSeeOther)
@@ -714,11 +808,9 @@ func (h ChatHandlers) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 // show — so the display ends up consistent with history instead of
 // staying as flat streamed text.
 //
-// Cancellation: r.Context() is cancelled by net/http the moment the client
-// closes the connection (htmx's sse extension uses EventSource — see
-// docs/DESIGN.md, "Stopping a generation in progress"), and that same
-// context is passed to llmclient.StreamChat, so closing the tab actually
-// stops the backend from generating, not just from being heard.
+// The model uses a child of the SSE request context. Both disconnecting
+// and posting Stop cancel generation. Stop keeps the SSE connection open
+// so it can receive the saved message or restore Retry if no text arrived.
 func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	// http.CrossOriginProtection (wired in cmd/aivalon's newHandler)
 	// explicitly treats GET as a "safe" method and never blocks it —
@@ -746,23 +838,41 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
+	regenerateID := regenerationTarget(r, messages)
+	var replacement *db.ChatMessage
+	if regenerateID != 0 {
+		last := messages[len(messages)-1]
+		replacement = &last
+		messages = messages[:len(messages)-1]
+	} else if r.URL.Query().Has("regenerate") || len(messages) == 0 || messages[len(messages)-1].Role != "user" {
 		w.WriteHeader(http.StatusNoContent)
 		return
+	}
+
+	generation, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	if h.activeReplies != nil {
+		if _, running := h.activeReplies.LoadOrStore(session.ID, activeReply{r.URL.Query().Get("token"), cancel}); running {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	flusher, _ := w.(http.Flusher)
-	if flusher != nil {
-		flusher.Flush()
-	}
 	defer func() {
+		if h.activeReplies != nil {
+			h.activeReplies.Delete(session.ID)
+		}
 		fmt.Fprint(w, "event: done\ndata: \n\n")
 		if flusher != nil {
 			flusher.Flush()
 		}
 	}()
+	if flusher != nil {
+		flusher.Flush()
+	}
 
 	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
 	emitError := func(err error) {
@@ -770,10 +880,10 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		failure := chatReplyFailure{
-			messageID: messages[len(messages)-1].ID,
-			key:       "chat.reply_failed",
-			profile:   profile.Name,
-			detail:    err.Error(),
+			regenerateID: regenerateID,
+			key:          "chat.reply_failed",
+			profile:      profile.Name,
+			detail:       err.Error(),
 		}
 		if profile.BaseURL != "" {
 			failure.detail = strings.TrimRight(profile.BaseURL, "/") + "/chat/completions\n" + failure.detail
@@ -783,7 +893,10 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 			(errors.As(err, &networkError) && networkError.Timeout())) {
 			failure.key = "chat.model_unreachable"
 		}
-		h.setReplyFailure(session.ID, failure)
+		if replacement == nil {
+			failure.messageID = messages[len(messages)-1].ID
+			h.setReplyFailure(session.ID, failure)
+		}
 		var payload strings.Builder
 		if renderErr := replyFailure(session, failure, true).Render(r.Context(), &payload); renderErr != nil {
 			log.Printf("rendering chat stream failure: %v", renderErr)
@@ -813,7 +926,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		emitRaw(w, flusher, formatMessageContent(stripLeadingLabel(streamed.String(), []string{"World", "Narrator"})))
 	}
 
-	reply, ok := h.streamWorldReply(r, w, session, profile, persona, characters, messages, emit, emitError)
+	reply, ok := h.streamWorldReply(r.WithContext(generation), w, session, profile, persona, characters, messages, replacement, emit, emitError)
 	if !ok || r.Context().Err() != nil {
 		return
 	}
@@ -824,7 +937,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var final strings.Builder
-	final.WriteString(`<div id="live" hx-swap-oob="true">`)
+	final.WriteString(`<div id="live" hx-swap-oob="true" data-saved-reply>`)
 	for _, d := range display {
 		if err := MessageBlock(session.ID, d, len(messages)+1, true, false).Render(r.Context(), &final); err != nil {
 			emitError(err)
@@ -864,7 +977,7 @@ func emitRaw(w http.ResponseWriter, flusher http.Flusher, payload string) {
 // streamWorldReply is the one and only reply path: a single completion,
 // voiced as the world rather than any character, free to narrate whoever
 // the moment calls for.
-func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, session db.Session, profile db.BackendProfile, persona db.Persona, characters []db.CharacterCard, history []db.ChatMessage, emit func(string), emitError func(error)) (db.ChatMessage, bool) {
+func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, session db.Session, profile db.BackendProfile, persona db.Persona, characters []db.CharacterCard, history []db.ChatMessage, replacement *db.ChatMessage, emit func(string), emitError func(error)) (db.ChatMessage, bool) {
 	settings, err := db.GetAppSettings(h.DB)
 	if err != nil {
 		emitError(err)
@@ -937,18 +1050,20 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		}
 		return db.ChatMessage{}, false
 	}
-	msg := db.ChatMessage{SessionID: session.ID, Role: "narrator", Content: content}
-	msgID, err := db.CreateNarratorReply(h.DB, msg, history[len(history)-1])
+	msg := db.ChatMessage{SessionID: session.ID, Role: "narrator", Content: content, Stopped: r.Context().Err() != nil}
+	if replacement != nil {
+		msg, err = db.AppendReplyAlternative(h.DB, *replacement, msg)
+	} else {
+		msg.ID, err = db.CreateNarratorReply(h.DB, msg, history[len(history)-1])
+	}
 	if err != nil {
 		if r.Context().Err() != nil {
 			log.Printf("session %d: saving interrupted reply: %v", session.ID, err)
-		} else {
-			emitError(err)
 		}
+		emitError(err)
 		return db.ChatMessage{}, false
 	}
 	h.setReplyFailure(session.ID, chatReplyFailure{})
-	msg.ID = msgID
 	return msg, true
 }
 
@@ -1263,7 +1378,7 @@ func (h ChatHandlers) displayMessages(session db.Session, messages []db.ChatMess
 	persona := h.resolvePersona(session)
 
 	out := make([]DisplayMessage, 0, len(messages))
-	for _, m := range messages {
+	for index, m := range messages {
 		speaker := "AI"
 		switch m.Role {
 		case "user":
@@ -1283,7 +1398,15 @@ func (h ChatHandlers) displayMessages(session db.Session, messages []db.ChatMess
 		case "image":
 			speaker = ""
 		}
-		out = append(out, DisplayMessage{ID: m.ID, Role: m.Role, Speaker: speaker, Content: m.Content, ContentHTML: formatMessageContent(m.Content), ImagePath: m.ImagePath})
+		var alternativeCount int
+		if index == len(messages)-1 && isAIMessage(m.Role) {
+			alternativeCount, err = db.CountReplyAlternatives(h.DB, m.ID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, DisplayMessage{ID: m.ID, Role: m.Role, Speaker: speaker, Content: m.Content, ContentHTML: formatMessageContent(m.Content), ImagePath: m.ImagePath,
+			AlternativeIndex: m.AlternativeIndex, AlternativeCount: alternativeCount, Stopped: m.Stopped})
 	}
 	return out, nil
 }

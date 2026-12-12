@@ -502,7 +502,7 @@ func TestChatStopSavesOnlyNonemptyPartialReply(t *testing.T) {
 			}
 			r := httptest.NewRequest("GET", "/chat/1/stream", nil).WithContext(ctx)
 			var streamErr error
-			_, ok := h.streamWorldReply(r, httptest.NewRecorder(), session, profile, db.DefaultPersona, nil, history,
+			_, ok := h.streamWorldReply(r, httptest.NewRecorder(), session, profile, db.DefaultPersona, nil, history, nil,
 				func(string) { cancel() }, func(err error) { streamErr = err })
 			messages, err := db.ListMessages(h.DB, sessionID)
 			if err != nil || streamErr != nil {
@@ -550,7 +550,7 @@ func TestPostComposerMessage(t *testing.T) {
 	}
 }
 
-func TestRegenerateOnlyDeletesLatestAIMessage(t *testing.T) {
+func TestRegenerateKeepsLatestAIMessage(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
 	messages, err := db.ListMessages(f.db, f.session)
@@ -573,11 +573,11 @@ func TestRegenerateOnlyDeletesLatestAIMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := chatMessagePost(h.RegenerateMessage, f.session, latest, nil)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d?reply=1", f.session) {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d?regenerate=%d", f.session, latest) {
 		t.Fatalf("regenerating latest AI reply: status %d, location %q", w.Code, w.Header().Get("Location"))
 	}
 	messages, err = db.ListMessages(f.db, f.session)
-	if err != nil || len(messages) != 3 || messages[1].ID != firstReply || messages[2].ID != newer {
+	if err != nil || len(messages) != 4 || messages[1].ID != firstReply || messages[2].ID != newer || messages[3].ID != latest || messages[3].Content != "reply" {
 		t.Fatalf("remaining messages: %+v, error %v", messages, err)
 	}
 }
@@ -669,6 +669,7 @@ func chatMessagePost(handler http.HandlerFunc, sessionID, messageID int64, form 
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetPathValue("id", fmt.Sprint(sessionID))
 	r.SetPathValue("messageID", fmt.Sprint(messageID))
+	r.Header.Set("HX-Request", "true")
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	return w
@@ -829,9 +830,9 @@ func TestChatPendingWriter(t *testing.T) {
 		lang       string
 		want       string
 	}{
-		{"freeform", nil, "en", "Writing…"},
+		{"freeform", nil, "en", "The story continues…"},
 		{"single", []string{"Veyra"}, "en", "Veyra is writing…"},
-		{"group", []string{"Veyra", "Merlin"}, "fr", "Écriture…"},
+		{"group", []string{"Veyra", "Merlin"}, "fr", "L’histoire continue…"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, id := newReplyTestChat(t, nil)

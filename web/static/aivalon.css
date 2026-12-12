@@ -420,7 +420,7 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .message {
 	margin-bottom: 0.75rem;
-	padding: 0.1rem 0 0.5rem 0.9rem;
+	padding: 0.1rem 0 0.5rem var(--chat-message-inset, 0.9rem);
 	border-bottom: 1px solid var(--pico-muted-border-color);
 	border-left: 2px solid transparent;
 }
@@ -644,6 +644,16 @@ html.sidebar-collapsed #sidebar-toggle {
 	overflow: hidden;
 }
 
+@media (min-width: 641px) {
+	.chat-header {
+		padding-inline-start: calc(var(--chat-message-inset) + 2px);
+	}
+
+	.chat-bubbles .chat-header {
+		padding-inline-start: var(--chat-message-inset);
+	}
+}
+
 .chat-skip-link {
 	position: fixed;
 	z-index: 31;
@@ -660,7 +670,6 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .chat-nav-toggle,
-.chat-back-phone,
 .session-summary-title {
 	display: none;
 }
@@ -714,6 +723,11 @@ html.sidebar-collapsed #sidebar-toggle {
 	resize: none;
 }
 
+#chat-content:focus {
+	border-color: var(--pico-form-element-border-color);
+	box-shadow: none;
+}
+
 .send-button {
 	display: flex;
 	align-items: center;
@@ -725,6 +739,26 @@ html.sidebar-collapsed #sidebar-toggle {
 	margin: 0;
 	padding: 0;
 	border-radius: 50%;
+}
+
+#chat-stop {
+	border-radius: var(--pico-border-radius);
+	color: var(--aivalon-parchment);
+}
+
+@media (min-width: 641px) {
+	#chat-stop {
+		flex-basis: auto;
+		width: auto;
+		gap: 0.35rem;
+		padding-inline: 0.75rem;
+	}
+}
+
+@media (max-width: 640px) {
+	.chat-stop-label {
+		display: none;
+	}
 }
 
 /* --- Page header with round create button ---
@@ -1317,6 +1351,12 @@ html.sidebar-collapsed #sidebar-toggle {
 	overflow-y: auto;
 }
 
+/* A height-capped menu scrolls; its items must not squash their wrapped text. */
+.options-dropdown > *,
+.options-dropdown > form > * {
+	flex-shrink: 0;
+}
+
 .branch-menu-help {
 	display: block;
 	padding: 0 0.6rem 0.35rem;
@@ -1632,9 +1672,9 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	}
 
 	.session-panel {
-		inset: 4.5rem 1rem auto auto;
+		inset: var(--session-panel-top, 1.5rem) 1rem auto auto;
 		width: calc(var(--session-panel-gutter) - 1rem);
-		max-height: calc(100dvh - 5.5rem);
+		max-height: calc(100dvh - var(--session-panel-top, 1.5rem) - 1rem);
 		border-radius: var(--pico-border-radius);
 	}
 }
@@ -1731,7 +1771,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	min-height: 44px;
 	margin: 0 0 0 auto;
 	padding: 0;
-	border: 0;
+	border: 1px solid var(--pico-primary);
 	background: transparent;
 	color: var(--pico-primary);
 	box-shadow: none;
@@ -1774,6 +1814,7 @@ body > main:has(.chat-page-bg) {
 }
 
 .chat-page-bg {
+	--chat-message-inset: 0.9rem;
 	border-radius: var(--pico-border-radius, 0.5rem);
 	display: flex;
 	flex: 1 0 auto;
@@ -2106,6 +2147,11 @@ body > main:has(.chat-page-bg) {
 		font-weight: 600;
 	}
 
+	.message-voice {
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
 	.chat-header h1 {
 		display: block;
 		font-size: 1.2rem;
@@ -2119,12 +2165,7 @@ body > main:has(.chat-page-bg) {
 		overflow-wrap: anywhere;
 	}
 
-	.chat-back-phone {
-		text-decoration: none;
-	}
-
-	.chat-nav-toggle,
-	.chat-back-phone {
+	.chat-nav-toggle {
 		display: grid;
 		place-items: center;
 		flex: 0 0 44px;
@@ -2149,9 +2190,21 @@ body > main:has(.chat-page-bg) {
 	}
 
 
+	/* Keeps the whole menu, Delete included, in view above the last message;
+	   screen readers still get the help through aria-describedby. */
+	.branch-menu-help {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
 	.chat-list .options-dropdown button,
 	.chat-page-bg .options-trigger,
 	.chat-page-bg .options-dropdown button,
+	.reply-alternatives button,
 	.lang-switcher-dropdown button,
 	.session-panel .panel-list a,
 	.session-panel .session-summary a,
@@ -2409,7 +2462,7 @@ body > main:has(.chat-page-bg) {
 	line-height: 1.2;
 	white-space: normal;
 	overflow-wrap: anywhere;
-	hyphens: auto;
+	hyphens: manual;
 }
 
 .character-pick .vignette-label > span {
@@ -2483,9 +2536,14 @@ body > main:has(.chat-page-bg) {
 	}
 }
 
+.chat-bubbles,
+.chat-page-bg.has-bg-image {
+	--chat-message-inset: 0.85rem;
+}
+
 .chat-bubbles .message {
 	max-width: var(--chat-bubble-width);
-	padding: 0.55rem 0.85rem;
+	padding: 0.55rem var(--chat-message-inset);
 	border: none;
 	border-radius: 1rem;
 	background: var(--pico-card-background-color);
@@ -2514,7 +2572,7 @@ body > main:has(.chat-page-bg) {
    all-white and an all-black image; a light one fails on white.
    The streaming preview uses the same message layer. */
 .has-bg-image .message {
-	padding: 0.55rem 0.85rem;
+	padding: 0.55rem var(--chat-message-inset);
 	border-bottom: none;
 	border-radius: var(--pico-border-radius, 0.5rem);
 	background: color-mix(in srgb, var(--pico-background-color) 95%, transparent);
@@ -2588,6 +2646,46 @@ body > main:has(.chat-page-bg) {
 
 #reply-preview[aria-busy="true"]::before {
 	content: none;
+}
+
+#previous-reply:not([hidden]) {
+	display: contents;
+}
+
+.reply-stopped,
+.reply-alternatives {
+	color: var(--pico-muted-color);
+	font-family: var(--pico-font-family-sans-serif);
+	font-size: 0.8rem;
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.reply-alternatives button {
+	width: auto;
+	min-width: 2rem;
+	min-height: 2rem;
+	margin: 0;
+	padding: 0.15rem;
+	border: 0;
+	background: transparent;
+	color: var(--aivalon-parchment);
+	font-size: 1.2rem;
+	line-height: 1;
+}
+
+.reply-alternatives button:not(:disabled):hover {
+	background: var(--pico-secondary-background);
+}
+
+@media (max-width: 640px) {
+	.reply-alternatives button {
+		min-width: 44px;
+		min-height: 44px;
+	}
 }
 
 .reply-notice,
