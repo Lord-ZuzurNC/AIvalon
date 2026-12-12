@@ -43,7 +43,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 			} else {
 				<p>
 					if speaker != "" {
-						<strong>{ speaker }:</strong>
+						<strong class="message-speaker">{ speaker }:</strong>
 					}
 					<span class="message-text">
 						if speaker != "" {
@@ -557,7 +557,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 									<div class="message-header">
 										<p>
 											if speaker != "" {
-												<strong>{ speaker }:</strong>{ " " }
+												<strong class="message-speaker">{ speaker }:</strong>{ " " }
 											}
 											<span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span>
 										</p>
@@ -568,11 +568,13 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						<template id="reply-network-failure">
 							@replyFailure(session, chatReplyFailure{key: "chat.reply_failed", detail: i18n.T(ctx, "chat.reply_stream_disconnected")}, false)
 						</template>
-					}
-					if failure.key != "" {
-						<div id="reply-retry" hidden?={ startReply }>
-							@replyNotice(session, failure)
-						</div>
+						if failure.key != "" {
+							<template id="reply-retry">
+								@replyFailure(session, failure, false)
+							</template>
+						}
+					} else if failure.key != "" {
+						@replyFailure(session, failure, false)
 					}
 				</div>
 			</div>
@@ -623,7 +625,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 			(function () {
 				window.scrollChatToBottom = function () {
 					if (document.querySelector("#messages .message.editing")) return;
-					var actions = document.querySelector("#live .reply-notice .chat-action-row, #reply-retry:not([hidden]) .chat-action-row");
+					var actions = document.querySelector("#live .reply-notice .chat-action-row");
 					if (actions) {
 						actions.style.scrollMarginBottom = document.querySelector(".chat-composer").offsetHeight + "px";
 						actions.scrollIntoView({ block: "end", behavior: "instant" });
@@ -810,8 +812,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						if (tokens.textContent.trim()) {
 							preview.removeAttribute("aria-busy");
 						} else {
-							live.remove();
-							document.getElementById("reply-retry").hidden = false;
+							var retry = document.getElementById("reply-retry");
+							if (retry) {
+								live.replaceWith(retry.content.cloneNode(true));
+							} else {
+								live.remove();
+							}
 						}
 					}
 					finishReply();
@@ -872,8 +878,16 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				field.form.querySelector(".edit-discard-warning").textContent = "";
 			});
 			chatMessages.addEventListener("keydown", function (event) {
+				if (event.isComposing || event.defaultPrevented) return;
+				if ((event.key === "Home" || event.key === "End") && event.target.matches(".message .options-trigger")) {
+					event.preventDefault();
+					var triggers = chatMessages.querySelectorAll(".message .options-trigger");
+					closeOptionsMenus();
+					triggers[event.key === "Home" ? 0 : triggers.length - 1].focus();
+					return;
+				}
 				var form = event.target.closest(".message-edit-form");
-				if (event.key !== "Escape" || !form || event.isComposing || event.defaultPrevented) return;
+				if (event.key !== "Escape" || !form) return;
 				event.preventDefault();
 				if (event.repeat) return;
 				cancelEditForm(form);

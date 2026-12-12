@@ -415,6 +415,29 @@ func TestChatUnreachableModelNamesProfileAndKeepsDetails(t *testing.T) {
 	}
 }
 
+func TestChatRetryNoticeIsInertWhileStreaming(t *testing.T) {
+	h, id := newReplyTestChat(t, nil)
+	body := get(h.Show, "/chat?reply=1", map[string]string{"id": fmt.Sprint(id)}, nil).Body.String()
+	for _, templateID := range []string{"reply-network-failure", "reply-retry"} {
+		parts := strings.SplitN(body, `<template id="`+templateID+`">`, 2)
+		if len(parts) != 2 {
+			t.Fatalf("missing inert %s template", templateID)
+		}
+		notice, remaining, closed := strings.Cut(parts[1], "</template>")
+		if !closed || strings.Count(notice, `class="reply-notice"`) != 1 {
+			t.Fatalf("expected one notice inside %s template", templateID)
+		}
+		body = parts[0] + remaining
+	}
+	if strings.Contains(body, `class="reply-notice"`) {
+		t.Fatal("streaming page contains a notice outside the fallback templates")
+	}
+	body = get(h.Show, "/chat", map[string]string{"id": fmt.Sprint(id)}, nil).Body.String()
+	if strings.Count(body, `class="reply-notice"`) != 1 || !strings.Contains(body, `<div id="live"><div class="reply-notice"`) {
+		t.Fatal("unanswered chat should render exactly one notice in the live slot")
+	}
+}
+
 func TestChatReplyFailureSurvivesReloadUntilReplySucceeds(t *testing.T) {
 	fail := true
 	h, id := newReplyTestChat(t, func(*http.Request) (*http.Response, error) {

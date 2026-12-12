@@ -76,10 +76,11 @@
 	--pin-scrim: rgba(0, 0, 0, 0.6);
 	--image-label-shadow: rgba(0, 0, 0, 0.8);
 	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
-	--pico-button-hover-box-shadow: 0 0 1.1rem rgba(204, 159, 69, 0.3);
+	--pico-button-hover-box-shadow: none;
 }
 
-.visually-hidden {
+.visually-hidden,
+.chat-bubbles .message-user:not(.editing) .message-speaker {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -131,6 +132,18 @@ select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible,
 [tabindex]:focus-visible {
+	outline: 2px solid var(--pico-primary);
+	outline-offset: 2px;
+}
+
+body.chat-screen :is(button, a, input[type="submit"], input[type="button"]),
+body:has(.chat-list, .character-picker) :is(button, a, input[type="submit"], input[type="button"]),
+.lang-switcher :is(button, a) {
+	box-shadow: none;
+	transition: none;
+}
+
+body.chat-screen details summary:focus-visible {
 	outline: 2px solid var(--pico-primary);
 	outline-offset: 2px;
 }
@@ -353,12 +366,7 @@ body > header nav a:not([aria-current="page"]):is(:hover, :focus) {
 	background: transparent;
 	border: 1px solid var(--pico-muted-border-color);
 	border-radius: var(--pico-border-radius, 0.5rem);
-	/* Same shadowing issue as .options-dropdown button (see its comment
-	   above): Pico's bare `button` rule redefines --pico-color locally;
-	   reassert it so this flat/outlined button reads the real text
-	   color and doesn't render near-invisible against the sidebar. */
-	--pico-color: #e8e2d4;
-	color: var(--pico-color);
+	color: var(--aivalon-parchment);
 	cursor: pointer;
 	line-height: 1;
 }
@@ -608,6 +616,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	display: flex;
 	align-items: center;
 	gap: 1rem;
+	border-bottom: 1px solid var(--pico-muted-border-color);
 }
 
 .chat-cover {
@@ -1253,9 +1262,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	padding: 0.2rem 0.6rem;
 	border: none;
 	background: transparent;
-	/* Same --pico-color shadowing fix as #sidebar-toggle/.options-dropdown. */
-	--pico-color: #e8e2d4;
-	color: var(--pico-color);
+	color: var(--aivalon-parchment);
 	font-size: 1rem;
 	line-height: 1;
 	cursor: pointer;
@@ -1329,16 +1336,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	border: none;
 	border-radius: var(--pico-border-radius, 0.5rem);
 	background: transparent;
-	/* Pico's own `button` rule redefines the --pico-color custom
-	   property locally (to --pico-primary-inverse, meant for filled
-	   primary buttons) — reading var(--pico-color) here would silently
-	   inherit THAT shadowed value instead of the page's actual text
-	   color, rendering near-invisible on a dark dropdown. Reassert the
-	   variable itself, with higher specificity than Pico's bare
-	   `button` selector, so every rule below that also reads
-	   var(--pico-color) resolves correctly too. */
-	--pico-color: #e8e2d4;
-	color: var(--pico-color);
+	color: var(--aivalon-parchment);
 	text-align: left;
 	text-decoration: none;
 	font-size: 1rem;
@@ -1743,7 +1741,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	box-shadow: none;
 }
 
-.session-panel-toggle:hover {
+.session-panel-toggle:is(:hover, [aria-expanded="true"]) {
 	background: var(--pico-secondary-background);
 	color: var(--pico-primary-hover);
 }
@@ -1780,6 +1778,10 @@ body > main:has(.chat-page-bg) {
 	display: flex;
 	flex: 1 0 auto;
 	flex-direction: column;
+}
+
+.chat-page-bg > .back-link-bar {
+	display: none;
 }
 
 /* Only a session WITH a background image breaks out of <main>'s own
@@ -1830,7 +1832,7 @@ body > main:has(.chat-page-bg) {
 .options-dropdown button.danger:hover,
 .options-dropdown button.danger:focus {
 	background: var(--danger-rose);
-	color: var(--pico-color);
+	color: var(--pico-primary-inverse);
 }
 
 /* --- Settings tabs ---
@@ -1858,18 +1860,13 @@ body > main:has(.chat-page-bg) {
 }
 
 .tab-btn[aria-selected="true"] {
-	/* Same --pico-color shadowing fix as #sidebar-toggle/.options-dropdown
-	   — .tab-btn is a <button>, so Pico's bare `button` rule would
-	   otherwise shadow this to the dark primary-inverse color. */
-	--pico-color: #e8e2d4;
-	color: var(--pico-color);
+	color: var(--aivalon-parchment);
 	border-bottom-color: var(--pico-primary);
 }
 
 .tab-btn:hover,
 .tab-btn:focus-visible {
-	--pico-color: #e8e2d4;
-	color: var(--pico-color);
+	color: var(--aivalon-parchment);
 }
 
 /* Sized to the text, not the full row (that was the complaint fixed
@@ -1939,6 +1936,11 @@ body > main:has(.chat-page-bg) {
 
 .chat-list-link:is(:hover, :focus) {
 	color: var(--pico-primary);
+}
+
+.chat-list .options-trigger {
+	min-width: 44px;
+	min-height: 44px;
 }
 
 .chat-list-link .avatar {
@@ -2083,6 +2085,7 @@ body > main:has(.chat-page-bg) {
 	}
 
 	body.chat-screen > main {
+		padding-top: 0;
 		padding-inline: 0.75rem;
 	}
 
@@ -2095,7 +2098,12 @@ body > main:has(.chat-page-bg) {
 
 	.chat-header {
 		gap: 0.4rem;
-		border-bottom: 1px solid var(--pico-muted-border-color);
+	}
+
+	.chat-page-bg:not(.chat-bubbles) .message-speaker {
+		display: block;
+		font-size: 0.8rem;
+		font-weight: 600;
 	}
 
 	.chat-header h1 {
@@ -2109,10 +2117,6 @@ body > main:has(.chat-page-bg) {
 	.session-summary-title {
 		display: block;
 		overflow-wrap: anywhere;
-	}
-
-	body.chat-screen .back-link-bar {
-		display: none;
 	}
 
 	.chat-back-phone {
@@ -2145,7 +2149,6 @@ body > main:has(.chat-page-bg) {
 	}
 
 
-	.chat-list .options-trigger,
 	.chat-list .options-dropdown button,
 	.chat-page-bg .options-trigger,
 	.chat-page-bg .options-dropdown button,
@@ -2343,16 +2346,25 @@ body > main:has(.chat-page-bg) {
 	margin: 0 -0.6rem;
 }
 
-/* .vignette-card supplies the 2:3 portrait shape; this just strips
-   Pico's button chrome off it. */
 .character-pick {
 	flex: 0 0 7rem;
 	width: 7rem;
+	aspect-ratio: auto;
 	margin: 0;
 	padding: 0;
 	border: 2px solid transparent;
 	box-shadow: none;
 	text-align: left;
+}
+
+.character-pick .vignette-image {
+	position: static;
+	aspect-ratio: 2 / 3;
+	height: auto;
+}
+
+.character-pick img.vignette-image {
+	display: block;
 }
 
 .character-pick[aria-pressed="true"] {
@@ -2384,11 +2396,12 @@ body > main:has(.chat-page-bg) {
 }
 
 .character-pick .vignette-fallback {
-	padding-bottom: 2rem;
 	color: var(--aivalon-parchment);
 }
 
 .character-pick .vignette-label {
+	position: static;
+	display: block;
 	background: var(--pico-card-background-color);
 	color: var(--aivalon-parchment);
 	text-shadow: none;
@@ -2401,7 +2414,7 @@ body > main:has(.chat-page-bg) {
 
 .character-pick .vignette-label > span {
 	display: block;
-	max-height: 3lh;
+	height: 3lh;
 	overflow: hidden;
 }
 
@@ -2447,7 +2460,7 @@ body > main:has(.chat-page-bg) {
 
 @media (max-width: 640px) {
 	.chat-bubbles {
-		--chat-bubble-width: 85%;
+		--chat-bubble-width: 95%;
 	}
 
 	.chat-bubbles .message-header:has(.options-menu) {
@@ -2478,18 +2491,15 @@ body > main:has(.chat-page-bg) {
 	background: var(--pico-card-background-color);
 }
 
-/* Flatter corner on the speaker's own side; the accent stripe moves
-   to that side too. */
+/* Flatter corner on the speaker's own side. */
 .chat-bubbles :is(.message-narrator, .message-character) {
 	align-self: flex-start;
 	border-bottom-left-radius: var(--bubble-speaker-corner);
-	border-left: 2px solid rgba(204, 159, 69, 0.45);
 }
 
 .chat-bubbles .message-user {
 	align-self: flex-end;
 	border-bottom-right-radius: var(--bubble-speaker-corner);
-	border-right: 2px solid var(--pico-secondary);
 	background: var(--pico-card-sectioning-background-color);
 }
 
