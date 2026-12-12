@@ -23,7 +23,9 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 	{{ speaker := m.Speaker }}
 	switch m.Role {
 		case "narrator":
-			{{ speaker = i18n.T(ctx, "chat.narrator") }}
+			if speaker == "" {
+				{{ speaker = i18n.T(ctx, "chat.narrator") }}
+			}
 		case "system":
 			{{ speaker = i18n.T(ctx, "chat.message_speaker_system") }}
 	}

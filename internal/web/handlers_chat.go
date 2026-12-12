@@ -1273,6 +1273,10 @@ func (h ChatHandlers) displayMessages(session db.Session, messages []db.ChatMess
 			}
 		case "narrator":
 			speaker = ""
+			// One character: the reply is theirs, same name as while it streamed.
+			if len(characters) == 1 {
+				speaker = characters[0].Name
+			}
 		case "system":
 			speaker = "System"
 		case "image":

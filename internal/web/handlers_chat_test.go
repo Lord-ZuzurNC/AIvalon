@@ -964,3 +964,38 @@ func TestChatMessageDeleteOffersPlainTextExcerpt(t *testing.T) {
 		}
 	}
 }
+
+// A reply in a one-character chat is stored as "narrator" but must keep
+// the character's name, as it had while streaming; group chats say Narrator.
+func TestDisplayMessages_NarratorNamedInSingleCharacterChat(t *testing.T) {
+	sqlDB, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	sessionID, err := db.CreateSession(sqlDB, db.Session{Title: "t", BackendProfileID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := ChatHandlers{DB: sqlDB}
+	speaker := func() string {
+		out, err := h.displayMessages(db.Session{ID: sessionID}, []db.ChatMessage{{Role: "narrator", Content: "x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out[0].Speaker
+	}
+	for i, name := range []string{"Veyra", "Maelis"} {
+		id, err := db.CreateCharacterCard(sqlDB, db.CharacterCard{Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO session_characters VALUES (?, ?, ?)`, sessionID, id, i); err != nil {
+			t.Fatal(err)
+		}
+		want := map[int]string{0: "Veyra", 1: ""}[i]
+		if got := speaker(); got != want {
+			t.Fatalf("%d character(s): speaker = %q, want %q", i+1, got, want)
+		}
+	}
+}
