@@ -2,6 +2,20 @@
 
 Newest release first.
 
+## v0.3-beta-5
+
+A fifth chat design pass (16 critique findings), plus streaming fixes found by testing a reply end to end.
+
+- **Replies are styled while they stream.** *Actions* and "dialogue" get their colours as the words arrive, instead of showing raw asterisks until the reply is finished.
+- **Fixed: "Narrator" on one-character chats.** A reply streamed in under the character's name, then turned into "Narrator" once saved. It now keeps the character's name; group chats still say Narrator.
+- **Readable menus.** The highlighted item in ⋮ menus (messages, chat list, language) was dark on dark and looked disabled. It's now parchment on lilac.
+- **Coloured narration switch.** Story → Appearance has a new "Coloured narration" option, on by default. Turn it off to read *actions* as plain italic text instead of blue.
+- **Editing.** The cursor starts at the end of the text, and Cancel asks before throwing away changes (phones have no Escape key).
+- **Failed replies** name the AI model that didn't answer and always keep the technical details. On phones, Retry scrolls into view above the message box.
+- **Calmer chrome.** No more glows on buttons, a thin line under the chat header, no gap above it on phones, and the desktop "← Chats" link is gone (the sidebar already shows it).
+- **Bubbles.** No curved speaker line around the corners, and your own name is no longer repeated on your bubbles. On phones, bubbles are wider.
+- **Small touches.** Picker cards line up, speaker names get their own line on phones, the Story button shows when its panel is open, Home/End jump to the first/last message menu, and the chat-list ⋮ has a full-size tap area.
+
 ## v0.3-beta-4
 
 A fourth chat design pass (18 critique findings), including a fix for a v0.3-beta-3 bug on phones.

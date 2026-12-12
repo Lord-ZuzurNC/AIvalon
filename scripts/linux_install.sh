@@ -12,7 +12,7 @@ ASSET_RE='llama-b[0-9]+-bin-ubuntu-x64\.tar\.gz'
 # The AIvalon archive itself isn't a GitHub Release asset — it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever linux_install.sh version is running.
-AIVALON_TAG="v0.3-beta-4"
+AIVALON_TAG="v0.3-beta-5"
 AIVALON_URL="https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AIVALON_TAG/dist/aivalon-linux-x64.tar.gz"
 
 step() { printf '\n==> %s\n' "$*"; }
