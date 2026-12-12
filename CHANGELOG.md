@@ -2,6 +2,19 @@
 
 Newest release first.
 
+## v0.3-beta-4
+
+A fourth chat design pass (18 critique findings), including a fix for a v0.3-beta-3 bug on phones.
+
+- **Fixed: Send on phones.** Tapping Send could do nothing: the formatting hint under the message box disappeared as the box lost focus, and the button moved away from your finger. The box now keeps its height and Send always works.
+- **Safer "Save & regenerate".** It's offered only on your latest message, so editing an older line can no longer silently delete the rest of the story.
+- **Safer editing.** Escape asks before throwing away changes, the edit box grows with the text, and screen readers announce which message you're editing.
+- **Failed replies.** The reason ("The storyteller didn't answer…") is still shown after a reload, and "Check the AI model" takes you straight to that model's row in Settings, with Test connection.
+- **Deleting a chat** uses the same dialog inside the page as deleting a message.
+- **Phones.** The back arrow and menu button sit at the left of the chat header, the ⋮ in bubbles moves to the corner so text uses the full width, the side menu no longer starts off-screen, and every small control has a 44px tap area.
+- **New chat.** "Start chat" stays visible while you scroll the form, and long character names show in full (up to three lines).
+- **Small touches.** A visible explanation under "New chat from here", one heading style in the Appearance tab, "Utilisateur" as the default persona name in French, and no glow on focused menu buttons.
+
 ## v0.3-beta-3
 
 A third chat design pass (20 critique findings), plus a fix for a v0.3-beta-2 bug.
