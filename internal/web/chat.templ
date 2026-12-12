@@ -561,7 +561,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 											if speaker != "" {
 												<strong class="message-speaker">{ speaker }:</strong>{ " " }
 											}
-											<span id="reply-tokens" sse-swap="token" hx-swap="beforeend"></span>
+											<span id="reply-tokens" sse-swap="token" hx-swap="innerHTML"></span>
 										</p>
 									</div>
 								</div>

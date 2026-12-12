@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"html"
 	"log"
 	"net"
 	"net/http"
@@ -804,12 +803,14 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	persona := h.resolvePersona(session)
-	// Encode spaces too so htmx preserves tokens made entirely of whitespace.
-	tokenHTML := strings.NewReplacer("\r\n", "<br>", "\r", "<br>", "\n", "<br>", " ", "&#32;")
+	// Each token re-sends the whole reply so far, already styled, and the
+	// preview swaps it in: *actions* and "dialogue" get their colours while
+	// the reply is still streaming, not only once it is saved.
+	var streamed strings.Builder
 	emit := func(text string) {
-		escaped := tokenHTML.Replace(html.EscapeString(text))
+		streamed.WriteString(text)
 		fmt.Fprint(w, "event: token\n")
-		emitRaw(w, flusher, escaped)
+		emitRaw(w, flusher, formatMessageContent(stripLeadingLabel(streamed.String(), []string{"World", "Narrator"})))
 	}
 
 	reply, ok := h.streamWorldReply(r, w, session, profile, persona, characters, messages, emit, emitError)

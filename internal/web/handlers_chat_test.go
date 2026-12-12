@@ -999,3 +999,30 @@ func TestDisplayMessages_NarratorNamedInSingleCharacterChat(t *testing.T) {
 		}
 	}
 }
+
+// Streamed tokens arrive already styled: the preview shows *actions* and
+// "dialogue" in colour while the reply is still being written.
+func TestChatStreamTokensAreStyled(t *testing.T) {
+	sse := "data: {\"choices\":[{\"delta\":{\"content\":\"*She nods.* \"}}]}\n\n" +
+		"data: {\"choices\":[{\"delta\":{\"content\":\"\\\"Come <in>.\\\"\"}}]}\n\ndata: [DONE]\n\n"
+	h, sessionID := newReplyTestChat(t, func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(sse))}, nil
+	})
+	r := httptest.NewRequest("GET", "/chat/1/stream", nil)
+	r.SetPathValue("id", strconv.FormatInt(sessionID, 10))
+	w := httptest.NewRecorder()
+	h.Stream(w, r)
+	body := w.Body.String()
+	for _, want := range []string{
+		"event: token\ndata: <span class=\"action\">She nods.</span>",
+		`<strong class="dialogue">&#34;Come &lt;in&gt;.&#34;</strong>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in %s", want, body)
+		}
+	}
+	// The saved message's edit box keeps the raw text; only the tokens matter.
+	if tokens, _, _ := strings.Cut(body, `id="live"`); strings.Contains(tokens, "*She") {
+		t.Errorf("raw asterisks streamed: %s", tokens)
+	}
+}

@@ -2472,7 +2472,7 @@ func ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyFa
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 198, "<span id=\"reply-tokens\" sse-swap=\"token\" hx-swap=\"beforeend\"></span></p></div></div></div></div><template id=\"reply-network-failure\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 198, "<span id=\"reply-tokens\" sse-swap=\"token\" hx-swap=\"innerHTML\"></span></p></div></div></div></div><template id=\"reply-network-failure\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
