@@ -58,7 +58,7 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 					</thead>
 					<tbody>
 						for _, p := range profiles {
-							<tr>
+							<tr id={ fmt.Sprintf("backend-profile-%d", p.ID) }>
 								<td hx-get={ fmt.Sprintf("/settings/backend-profiles/%d/ping", p.ID) } hx-trigger="load, every 5s" hx-swap="innerHTML">
 									@PingDot(false)
 								</td>

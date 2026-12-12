@@ -218,19 +218,35 @@ func CreateNarratorReply(db *sql.DB, reply, prompt ChatMessage) (int64, error) {
 	return res.LastInsertId()
 }
 
-func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content string) error {
+// EditMessageAndDeleteLater edits the latest user turn and clears its replies atomically.
+func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content string) (bool, error) {
 	tx, err := db.Begin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE messages SET content = ? WHERE id = ? AND session_id = ?`, content, messageID, sessionID); err != nil {
-		return err
+
+	var createdAt string
+	err = tx.QueryRow(`UPDATE messages AS target SET content = ?
+		WHERE id = ? AND session_id = ? AND role = 'user' AND NOT EXISTS (
+			SELECT 1 FROM messages AS later
+			WHERE later.session_id = target.session_id AND later.role = 'user'
+			  AND (later.created_at, later.id) > (target.created_at, target.id)
+		)
+		RETURNING created_at`, content, messageID, sessionID).Scan(&createdAt)
+	if err == sql.ErrNoRows {
+		return false, nil
 	}
-	if _, err := tx.Exec(`DELETE FROM messages WHERE session_id = ? AND id > ?`, sessionID, messageID); err != nil {
-		return err
+	if err != nil {
+		return false, err
 	}
-	return tx.Commit()
+	if _, err := tx.Exec(`DELETE FROM messages WHERE session_id = ? AND (created_at, id) > (?, ?)`, sessionID, createdAt, messageID); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {

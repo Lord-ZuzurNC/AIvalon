@@ -282,6 +282,13 @@ body > header {
 	flex: 1 1 auto;
 }
 
+/* Pico gives nav lists a negative inline margin; in the narrow rail
+   that pushed the links 8px off-screen. */
+.nav-main ul:first-of-type,
+.nav-main ul:last-of-type {
+	margin-inline: 0;
+}
+
 body > main {
 	flex: 1 1 auto;
 	min-width: 0;
@@ -432,23 +439,23 @@ html.sidebar-collapsed #sidebar-toggle {
 	max-width: min(68ch, 34em);
 }
 
-#message-delete-dialog {
+.chat-delete-dialog {
 	--pico-modal-overlay-background-color: var(--night-scrim);
 	--pico-modal-overlay-backdrop-filter: none;
 }
 
-#message-delete-dialog > article,
-#message-delete-dialog button,
+.chat-delete-dialog > article,
+.chat-delete-dialog button,
 .reply-notice .reply-retry-link {
 	box-shadow: none;
 	transition: none;
 }
 
-#message-delete-dialog::backdrop {
+.chat-delete-dialog::backdrop {
 	background: transparent;
 }
 
-#message-delete-excerpt {
+.chat-delete-dialog blockquote {
 	overflow-wrap: anywhere;
 }
 
@@ -491,6 +498,14 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .message-edit-form textarea {
 	width: 100%;
+	max-height: 60dvh;
+	overflow-y: auto;
+	resize: none;
+}
+
+.edit-discard-warning {
+	display: block;
+	color: var(--pico-muted-color);
 }
 
 .avatar {
@@ -631,6 +646,7 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .chat-nav-toggle,
+.chat-back-phone,
 .session-summary-title {
 	display: none;
 }
@@ -1242,6 +1258,7 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .message .options-trigger {
 	min-height: 44px;
+	box-shadow: none;
 	transition: none;
 }
 
@@ -1286,6 +1303,12 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .options-dropdown:not(.lang-switcher-dropdown) {
 	overflow-y: auto;
+}
+
+.branch-menu-help {
+	display: block;
+	padding: 0 0.6rem 0.35rem;
+	color: var(--pico-muted-color);
 }
 
 .options-dropdown form {
@@ -2037,9 +2060,19 @@ body > main:has(.chat-page-bg) {
 		background: var(--night-scrim);
 	}
 
+	body > header nav ul {
+		width: 100%;
+		margin-inline: 0;
+	}
+
+	body > header nav li {
+		padding-inline: 0;
+	}
+
 	body > header nav a {
 		min-width: 44px;
 		min-height: 44px;
+		margin-inline: 0;
 		outline-offset: -2px;
 	}
 
@@ -2072,7 +2105,16 @@ body > main:has(.chat-page-bg) {
 		overflow-wrap: anywhere;
 	}
 
-	.chat-nav-toggle {
+	body.chat-screen .back-link-bar {
+		display: none;
+	}
+
+	.chat-back-phone {
+		text-decoration: none;
+	}
+
+	.chat-nav-toggle,
+	.chat-back-phone {
 		display: grid;
 		place-items: center;
 		flex: 0 0 44px;
@@ -2106,7 +2148,6 @@ body > main:has(.chat-page-bg) {
 	.session-panel .session-summary a,
 	.lang-switcher-trigger,
 	.session-panel-header button,
-	.chat-page-bg .back-link,
 	.session-panel .tab-btn {
 		min-width: 44px;
 		min-height: 44px;
@@ -2138,11 +2179,6 @@ body > main:has(.chat-page-bg) {
 
 	.lang-switcher-trigger:focus-visible {
 		outline-offset: -2px;
-	}
-
-	.chat-page-bg .back-link {
-		display: inline-flex;
-		align-items: center;
 	}
 
 	.sidebar-header {
@@ -2259,10 +2295,36 @@ body > main:has(.chat-page-bg) {
 	display: none;
 }
 
-/* characterPickerStrip (chat.templ): New-session modal's character
-   picker. One row that scrolls sideways, never wraps (also on mobile).
-   Padding leaves room for the selected glow, which overflow-x:auto
-   would otherwise clip. */
+#session-modal > article,
+#session-modal form {
+	display: flex;
+	flex-direction: column;
+}
+
+#session-modal > article {
+	max-height: calc(100dvh - var(--pico-spacing) * 2);
+}
+
+#session-modal form,
+.session-modal-body {
+	min-height: 0;
+}
+
+.session-modal-body {
+	overflow-y: auto;
+	margin-inline: -0.4rem;
+	padding-inline: 0.4rem;
+}
+
+#session-modal form > footer {
+	padding-top: var(--pico-spacing);
+}
+
+#session-modal form > footer button {
+	margin-bottom: 0;
+}
+
+/* The picker scrolls horizontally. Its padding keeps the focus ring visible. */
 #session-modal form :is(input[type="text"], select, fieldset, details) {
 	margin-bottom: 0.75rem;
 }
@@ -2325,16 +2387,25 @@ body > main:has(.chat-page-bg) {
 	color: var(--aivalon-parchment);
 	text-shadow: none;
 	font-size: 0.8rem;
-	line-height: 1.25;
+	line-height: 1.2;
+	white-space: normal;
 	overflow-wrap: anywhere;
 	hyphens: auto;
 }
 
 .character-pick .vignette-label > span {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
+	display: block;
+	max-height: 3lh;
 	overflow: hidden;
+}
+
+.session-panel .appearance-heading {
+	color: var(--aivalon-parchment);
+	font-family: var(--pico-font-family-sans-serif);
+	font-size: 1rem;
+	font-weight: 600;
+	letter-spacing: normal;
+	line-height: 1.5;
 }
 
 .chat-layout-options {
@@ -2371,6 +2442,25 @@ body > main:has(.chat-page-bg) {
 @media (max-width: 640px) {
 	.chat-bubbles {
 		--chat-bubble-width: 85%;
+	}
+
+	.chat-bubbles .message-header:has(.options-menu) {
+		position: relative;
+		display: block;
+		min-height: calc(44px - 1.1rem);
+	}
+
+	.chat-bubbles .message-header > .options-menu {
+		position: absolute;
+		inset: -0.55rem -0.85rem auto auto;
+	}
+
+	/* Wrap the first lines around the hit area, then use the full width. */
+	.chat-bubbles .message-header:has(.options-menu) > p::before {
+		content: "";
+		float: right;
+		width: calc(44px - 0.85rem);
+		height: calc(44px - 0.55rem);
 	}
 }
 
@@ -2549,6 +2639,7 @@ body > main:has(.chat-page-bg) {
 
 .composer-hint {
 	display: none;
+	margin-top: 0.4rem;
 	color: var(--pico-muted-color);
 }
 
@@ -2563,13 +2654,23 @@ body > main:has(.chat-page-bg) {
 }
 
 @media (width < 640px) {
-	.composer-hint-full,
-	.chat-composer:not(:has(textarea:focus, .composer-hint button:focus)) .composer-hint {
+	.composer-hint-full {
 		display: none;
 	}
 
 	.composer-hint-compact {
 		display: inline;
+	}
+
+	.composer-hint button,
+	#session-modal > article > header button[rel="prev"],
+	#session-modal .session-modal-body > details > summary {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	#session-modal .session-modal-body > details > summary {
+		align-content: center;
 	}
 }
 

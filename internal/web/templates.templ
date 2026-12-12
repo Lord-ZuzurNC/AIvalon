@@ -157,8 +157,13 @@ templ pageLayout(title, active string, chat bool) {
 						if (!menu.classList.contains("lang-switcher-dropdown")) {
 							menu.classList.remove("opens-up");
 							menu.style.maxHeight = "";
+							menu.style.translate = "";
 							var anchor = menu.parentElement.getBoundingClientRect();
 							var bounds = menu.getBoundingClientRect();
+							// A short phone bubble can be narrower than its dropdown.
+							if (bounds.left < 0 && menu.closest(".chat-bubbles") && window.matchMedia("(max-width: 640px)").matches) {
+								menu.style.translate = Math.ceil(-bounds.left) + "px";
+							}
 							var bottom = document.documentElement.clientHeight;
 							var composer = menu.closest(".chat-page-bg")?.querySelector(".chat-composer");
 							if (composer && composer.offsetHeight) bottom = Math.min(bottom, composer.getBoundingClientRect().top);
@@ -643,10 +648,11 @@ templ ImageField(imagePath, name string) {
 // never both. Danger marks it for the same red-on-hover treatment as
 // the old standalone Delete buttons.
 type MenuAction struct {
-	Label  string
-	Href   string
-	Action string
-	Danger bool
+	Label       string
+	Href        string
+	Action      string
+	Danger      bool
+	DeleteQuote *string
 }
 
 // OptionsMenu is the "⋮" dropdown that replaced every row's separate
@@ -664,7 +670,7 @@ templ OptionsMenu(menuID string, actions []MenuAction) {
 				if a.Href != "" {
 					<a href={ templ.URL(a.Href) } role="menuitem">{ a.Label }</a>
 				} else if a.Danger {
-					<form method="post" action={ templ.URL(a.Action) }>
+					<form method="post" action={ templ.URL(a.Action) } if a.DeleteQuote != nil { data-delete-excerpt={ *a.DeleteQuote } }>
 						<button type="submit" class="danger" role="menuitem">{ a.Label }</button>
 					</form>
 				} else {
@@ -674,6 +680,15 @@ templ OptionsMenu(menuID string, actions []MenuAction) {
 				}
 			}
 		</div>
+		for _, a := range actions {
+			if a.DeleteQuote != nil {
+				<noscript>
+					<form method="post" action={ templ.URL(a.Action) }>
+						<button type="submit" class="secondary">{ a.Label }</button>
+					</form>
+				</noscript>
+			}
+		}
 	</div>
 }
 

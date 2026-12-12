@@ -197,7 +197,7 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	mux.HandleFunc("POST /characters/{id}/images/{imageID}/primary", character.PromoteImage)
 	mux.HandleFunc("POST /characters/{id}/images/{imageID}/delete", character.DeleteImage)
 
-	chat := web.ChatHandlers{DB: sqlDB, Gate: vaultGate}
+	chat := web.NewChatHandlers(sqlDB, vaultGate)
 	mux.HandleFunc("GET /chat", chat.List)
 	mux.HandleFunc("POST /chat", chat.Create)
 	mux.HandleFunc("GET /chat/{id}", chat.Show)
