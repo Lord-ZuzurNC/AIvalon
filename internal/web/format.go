@@ -2,8 +2,15 @@ package web
 
 import (
 	"html"
+	"regexp"
 	"strings"
+	"unicode"
 )
+
+// voiceLabel matches a short "Name: " at the start of a line when an action
+// or a quote follows, the convention the system prompt asks the model to use
+// in group and game-master replies. Sentence punctuation keeps narration out.
+var voiceLabel = regexp.MustCompile(`(^|<br>)([^<>:.!?]{1,40}?): (<span class="action">|<strong class="dialogue">)`)
 
 // formatMessageContent strips action delimiters and styles quoted dialogue.
 // All message text is escaped before it is written as HTML.
@@ -18,7 +25,26 @@ func formatMessageContent(content string) string {
 			out.WriteString(formatDialogue(seg.text))
 		}
 	}
-	return out.String()
+	return voiceLabel.ReplaceAllStringFunc(out.String(), func(m string) string {
+		g := voiceLabel.FindStringSubmatch(m)
+		if !looksLikeName(g[2]) {
+			return m
+		}
+		return g[1] + `<strong class="message-voice">` + g[2] + `:</strong> ` + g[3]
+	})
+}
+
+// looksLikeName keeps "She said it twice:" out while letting "Veyra" and
+// "Old Tam the innkeeper" through: at least half the words are capitalised.
+func looksLikeName(label string) bool {
+	words := strings.Fields(label)
+	caps := 0
+	for _, w := range words {
+		if r := []rune(w)[0]; unicode.IsUpper(r) {
+			caps++
+		}
+	}
+	return len(words) > 0 && len(words) <= 5 && caps*2 >= len(words)
 }
 
 type contentSegment struct {

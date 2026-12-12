@@ -90,3 +90,18 @@ func TestFormatMessageContent(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatMessageContentBoldsVoiceLabels(t *testing.T) {
+	got := formatMessageContent("*The jetty creaks.*\nVeyra: \"Mind the step.\"\nMaelis Dunross-Thornquill: *bows.* \"Welcome.\"\nShe said it twice: \"no\".\nNote: plain text\nOld Tam the innkeeper: \"Closing.\"")
+	for _, want := range []string{
+		`<br><strong class="message-voice">Veyra:</strong> <strong class="dialogue">`,
+		`<br><strong class="message-voice">Maelis Dunross-Thornquill:</strong> <span class="action">`,
+		`<br>She said it twice: <strong class="dialogue">`,
+		`<br>Note: plain text`,
+		`<strong class="message-voice">Old Tam the innkeeper:</strong>`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
