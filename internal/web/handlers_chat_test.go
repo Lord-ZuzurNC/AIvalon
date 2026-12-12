@@ -418,17 +418,12 @@ func TestChatUnreachableModelNamesProfileAndKeepsDetails(t *testing.T) {
 func TestChatRetryNoticeIsInertWhileStreaming(t *testing.T) {
 	h, id := newReplyTestChat(t, nil)
 	body := get(h.Show, "/chat?reply=1", map[string]string{"id": fmt.Sprint(id)}, nil).Body.String()
-	for _, templateID := range []string{"reply-network-failure", "reply-retry"} {
-		parts := strings.SplitN(body, `<template id="`+templateID+`">`, 2)
-		if len(parts) != 2 {
-			t.Fatalf("missing inert %s template", templateID)
-		}
-		notice, remaining, closed := strings.Cut(parts[1], "</template>")
-		if !closed || strings.Count(notice, `class="reply-notice"`) != 1 {
-			t.Fatalf("expected one notice inside %s template", templateID)
-		}
-		body = parts[0] + remaining
+	before, fallback, found := strings.Cut(body, `<template id="reply-network-failure">`)
+	notice, after, closed := strings.Cut(fallback, "</template>")
+	if !found || !closed || strings.Count(notice, `class="reply-notice"`) != 1 {
+		t.Fatal("expected one notice inside the inert network fallback template")
 	}
+	body = before + after
 	if strings.Contains(body, `class="reply-notice"`) {
 		t.Fatal("streaming page contains a notice outside the fallback templates")
 	}
@@ -749,7 +744,10 @@ func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 		return w.Body.String()
 	}
 	body := show()
-	if strings.Count(body, "/regenerate\"") != 1 || !strings.Contains(body, fmt.Sprintf("/messages/%d/regenerate", latest)) {
+	regenerateURL := fmt.Sprintf("/chat/%d/messages/%d/regenerate", f.session, latest)
+	if strings.Count(body, "/regenerate\"") != 3 ||
+		strings.Count(body, `formaction="`+regenerateURL+`"`) != 2 ||
+		!strings.Contains(body, `data-regenerate-reply method="post" action="`+regenerateURL+`"`) {
 		t.Error("only the latest AI message should have a regenerate action")
 	}
 	if strings.Count(body, `name="mode" value="save"`) != 4 || strings.Count(body, `name="mode" value="regenerate"`) != 1 {
@@ -980,7 +978,7 @@ func TestDisplayMessages_NarratorNamedInSingleCharacterChat(t *testing.T) {
 	}
 	h := ChatHandlers{DB: sqlDB}
 	speaker := func() string {
-		out, err := h.displayMessages(db.Session{ID: sessionID}, []db.ChatMessage{{Role: "narrator", Content: "x"}})
+		out, err := h.displayMessages(t.Context(), db.Session{ID: sessionID}, []db.ChatMessage{{Role: "narrator", Content: "x"}})
 		if err != nil {
 			t.Fatal(err)
 		}

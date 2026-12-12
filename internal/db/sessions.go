@@ -220,6 +220,15 @@ func CreateNarratorReply(db *sql.DB, reply, prompt ChatMessage) (int64, error) {
 	return res.LastInsertId()
 }
 
+// SetPromptStopped records whether the current unanswered turn was stopped.
+func SetPromptStopped(db *sql.DB, prompt ChatMessage, stopped bool) error {
+	_, err := db.Exec(`UPDATE messages SET stopped = ?
+		WHERE id = ? AND session_id = ? AND role = 'user' AND content = ?
+		  AND id = (SELECT id FROM messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
+		stopped, prompt.ID, prompt.SessionID, prompt.Content, prompt.SessionID)
+	return err
+}
+
 // EditMessageAndDeleteLater edits the latest user turn and clears its replies atomically.
 func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content string) (bool, error) {
 	tx, err := db.Begin()
@@ -229,7 +238,7 @@ func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content s
 	defer tx.Rollback()
 
 	var createdAt string
-	err = tx.QueryRow(`UPDATE messages AS target SET content = ?
+	err = tx.QueryRow(`UPDATE messages AS target SET content = ?, stopped = 0
 		WHERE id = ? AND session_id = ? AND role = 'user' AND NOT EXISTS (
 			SELECT 1 FROM messages AS later
 			WHERE later.session_id = target.session_id AND later.role = 'user'
@@ -265,7 +274,7 @@ func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {
 // UpdateMessageContent is Edit's write — see DeleteMessagesFrom for the
 // "and everything that followed is now stale" half of Edit.
 func UpdateMessageContent(db *sql.DB, id int64, content string) error {
-	_, err := db.Exec(`UPDATE messages SET content = ? WHERE id = ?`, content, id)
+	_, err := db.Exec(`UPDATE messages SET content = ?, stopped = CASE WHEN role = 'user' THEN 0 ELSE stopped END WHERE id = ?`, content, id)
 	if err != nil {
 		return fmt.Errorf("updating message %d: %w", id, err)
 	}

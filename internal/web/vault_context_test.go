@@ -195,7 +195,7 @@ func TestVaultChatCreatePickerMixesAndMarks(t *testing.T) {
 	var b strings.Builder
 	VaultListPage(v, "salt").Render(t.Context(), &b)
 	page := b.String()
-	i := strings.Index(page, `<dialog id="session-modal">`)
+	i := strings.Index(page, `<dialog id="session-modal" aria-labelledby="session-modal-title">`)
 	if i < 0 {
 		t.Fatal("no session-modal on vault page")
 	}

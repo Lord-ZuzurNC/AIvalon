@@ -1,10 +1,13 @@
 package web
 
 import (
+	"context"
 	"html"
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
 // voiceLabel matches a short "Name: " at the start of a line when an action
@@ -14,7 +17,7 @@ var voiceLabel = regexp.MustCompile(`(^|<br>)([^<>:.!?]{1,40}?): (<span class="a
 
 // formatMessageContent strips action delimiters and styles quoted dialogue.
 // All message text is escaped before it is written as HTML.
-func formatMessageContent(content string) string {
+func formatMessageContent(ctx context.Context, content string) string {
 	var out strings.Builder
 	for _, seg := range splitActionSegments(content) {
 		if seg.isAction {
@@ -30,7 +33,7 @@ func formatMessageContent(content string) string {
 		if !looksLikeName(g[2]) {
 			return m
 		}
-		return g[1] + `<strong class="message-voice">` + g[2] + `:</strong> ` + g[3]
+		return g[1] + `<strong class="message-voice">` + i18n.T(ctx, "chat.speaker_label", "name", g[2]) + `</strong> ` + g[3]
 	})
 }
 

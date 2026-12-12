@@ -265,14 +265,19 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		renderVaultLocked(w, r, h.DB)
 		return
 	}
-	display, err := h.displayMessages(session, messages)
+	display, err := h.displayMessages(r.Context(), session, messages)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	var failure chatReplyFailure
 	if len(messages) > 0 && messages[len(messages)-1].Role == "user" {
-		failure = h.lastReplyFailure(session.ID, messages[len(messages)-1].ID)
+		last := messages[len(messages)-1]
+		if last.Stopped {
+			failure.key = "chat.reply_stopped_before_start"
+		} else {
+			failure = h.lastReplyFailure(session.ID, last.ID)
+		}
 	}
 	bgOptions, err := h.backgroundOptions(r.Context(), session)
 	if err != nil {
@@ -680,12 +685,18 @@ func (h ChatHandlers) SelectAlternative(w http.ResponseWriter, r *http.Request) 
 		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", sessionID), http.StatusSeeOther)
+	focus := "alt-next"
+	if index < current.AlternativeIndex {
+		focus = "alt-prev"
+	}
+	http.Redirect(w, r, fmt.Sprintf("/chat/%d?focus=%s#%s", sessionID, focus, focus), http.StatusSeeOther)
 }
+
+var errReplyStopped = errors.New("reply stopped by user")
 
 type activeReply struct {
 	token  string
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 }
 
 func (h ChatHandlers) StopReply(w http.ResponseWriter, r *http.Request) {
@@ -698,7 +709,7 @@ func (h ChatHandlers) StopReply(w http.ResponseWriter, r *http.Request) {
 		if value, ok := h.activeReplies.Load(id); ok {
 			reply := value.(activeReply)
 			if reply.token != "" && reply.token == r.FormValue("token") {
-				reply.cancel()
+				reply.cancel(errReplyStopped)
 			}
 		}
 	}
@@ -849,8 +860,8 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	generation, cancel := context.WithCancel(r.Context())
-	defer cancel()
+	generation, cancel := context.WithCancelCause(r.Context())
+	defer cancel(nil)
 	if h.activeReplies != nil {
 		if _, running := h.activeReplies.LoadOrStore(session.ID, activeReply{r.URL.Query().Get("token"), cancel}); running {
 			w.WriteHeader(http.StatusConflict)
@@ -874,10 +885,29 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
+	emitNotice := func(event string, failure chatReplyFailure) {
+		var payload strings.Builder
+		if err := replyFailure(session, failure, true).Render(r.Context(), &payload); err != nil {
+			log.Printf("rendering chat stream notice: %v", err)
+			return
+		}
+		fmt.Fprintf(w, "event: %s\n", event)
+		emitRaw(w, flusher, payload.String())
+	}
 	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
 	emitError := func(err error) {
 		if r.Context().Err() != nil {
 			return
+		}
+		if errors.Is(err, errReplyStopped) {
+			err = nil
+			if replacement == nil {
+				err = db.SetPromptStopped(h.DB, messages[len(messages)-1], true)
+			}
+			if err == nil {
+				emitNotice("reply-stopped", chatReplyFailure{key: "chat.reply_stopped_before_start", regenerateID: regenerateID})
+				return
+			}
 		}
 		failure := chatReplyFailure{
 			regenerateID: regenerateID,
@@ -897,13 +927,15 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 			failure.messageID = messages[len(messages)-1].ID
 			h.setReplyFailure(session.ID, failure)
 		}
-		var payload strings.Builder
-		if renderErr := replyFailure(session, failure, true).Render(r.Context(), &payload); renderErr != nil {
-			log.Printf("rendering chat stream failure: %v", renderErr)
+		emitNotice("reply-error", failure)
+	}
+
+	if replacement == nil && messages[len(messages)-1].Stopped {
+		if resetErr := db.SetPromptStopped(h.DB, messages[len(messages)-1], false); resetErr != nil {
+			emitError(resetErr)
 			return
 		}
-		fmt.Fprint(w, "event: reply-error\n")
-		emitRaw(w, flusher, payload.String())
+		h.setReplyFailure(session.ID, chatReplyFailure{})
 	}
 
 	if err != nil {
@@ -923,7 +955,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	emit := func(text string) {
 		streamed.WriteString(text)
 		fmt.Fprint(w, "event: token\n")
-		emitRaw(w, flusher, formatMessageContent(stripLeadingLabel(streamed.String(), []string{"World", "Narrator"})))
+		emitRaw(w, flusher, formatMessageContent(r.Context(), stripLeadingLabel(streamed.String(), []string{"World", "Narrator"})))
 	}
 
 	reply, ok := h.streamWorldReply(r.WithContext(generation), w, session, profile, persona, characters, messages, replacement, emit, emitError)
@@ -931,7 +963,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	display, err := h.displayMessages(session, []db.ChatMessage{reply})
+	display, err := h.displayMessages(r.Context(), session, []db.ChatMessage{reply})
 	if err != nil {
 		emitError(err)
 		return
@@ -1045,7 +1077,9 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 
 	content := strings.TrimSpace(stripLeadingLabel(full.String(), []string{"World", "Narrator"}))
 	if content == "" {
-		if r.Context().Err() == nil {
+		if errors.Is(context.Cause(r.Context()), errReplyStopped) {
+			emitError(errReplyStopped)
+		} else if r.Context().Err() == nil {
 			emitError(errors.New("backend returned an empty reply"))
 		}
 		return db.ChatMessage{}, false
@@ -1370,7 +1404,7 @@ func stripLeadingLabel(content string, labels []string) string {
 // speaker's actual name (persona for "user", the matching character for
 // an old "character"-role row kept for history, "World" for "narrator")
 // and the message content formatted into safe styled HTML.
-func (h ChatHandlers) displayMessages(session db.Session, messages []db.ChatMessage) ([]DisplayMessage, error) {
+func (h ChatHandlers) displayMessages(ctx context.Context, session db.Session, messages []db.ChatMessage) ([]DisplayMessage, error) {
 	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
 	if err != nil {
 		return nil, err
@@ -1405,7 +1439,7 @@ func (h ChatHandlers) displayMessages(session db.Session, messages []db.ChatMess
 				return nil, err
 			}
 		}
-		out = append(out, DisplayMessage{ID: m.ID, Role: m.Role, Speaker: speaker, Content: m.Content, ContentHTML: formatMessageContent(m.Content), ImagePath: m.ImagePath,
+		out = append(out, DisplayMessage{ID: m.ID, Role: m.Role, Speaker: speaker, Content: m.Content, ContentHTML: formatMessageContent(ctx, m.Content), ImagePath: m.ImagePath,
 			AlternativeIndex: m.AlternativeIndex, AlternativeCount: alternativeCount, Stopped: m.Stopped})
 	}
 	return out, nil

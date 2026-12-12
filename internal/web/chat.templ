@@ -19,6 +19,7 @@ import (
 // history, without a page reload.
 templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUser bool) {
 	{{ deleteAction := fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, m.ID) }}
+	{{ regenerateAction := templ.URL(fmt.Sprintf("/chat/%d/messages/%d/regenerate", sessionID, m.ID)) }}
 	{{ editable := m.Role == "user" || isAIMessage(m.Role) }}
 	{{ speaker := m.Speaker }}
 	switch m.Role {
@@ -62,7 +63,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 						<button type="button" role="menuitem" onclick="toggleEditForm(this)">{ i18n.T(ctx, "common.action_edit") }</button>
 					}
 					if last && isAIMessage(m.Role) {
-						<form data-regenerate-reply method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/regenerate", sessionID, m.ID)) }>
+						<form data-regenerate-reply method="post" action={ regenerateAction }>
 							<button type="submit" role="menuitem">{ i18n.T(ctx, "chat.action_regenerate") }</button>
 						</form>
 					}
@@ -84,14 +85,35 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 				</form>
 			</noscript>
 		</div>
-		if m.Stopped {
-			<small class="reply-stopped">{ i18n.T(ctx, "chat.reply_stopped") }</small>
+		if m.Stopped && isAIMessage(m.Role) {
+			<small class="reply-stopped">
+				{ i18n.T(ctx, "chat.reply_stopped") }
+				if last {
+					<span class="reply-stopped-action">
+						{ " · " }
+						<button class="reply-regenerate" type="submit" form="reply-alternatives" formaction={ regenerateAction }>{ i18n.T(ctx, "chat.action_regenerate") }</button>
+					</span>
+				}
+			</small>
 		}
-		if last && m.AlternativeCount > 1 {
-			<form class="reply-alternatives" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/alternative", sessionID, m.ID)) }>
-				<button type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex - 1) } disabled?={ m.AlternativeIndex == 0 } aria-label={ i18n.T(ctx, "chat.previous_reply") }>‹</button>
-				<span>{ fmt.Sprintf("%d/%d", m.AlternativeIndex + 1, m.AlternativeCount) }</span>
-				<button type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex + 1) } disabled?={ m.AlternativeIndex + 1 == m.AlternativeCount } aria-label={ i18n.T(ctx, "chat.next_reply") }>›</button>
+		if last && m.AlternativeCount > 0 {
+			{{ positionLabel := i18n.T(ctx, "chat.reply_position", "n", fmt.Sprint(m.AlternativeIndex + 1), "total", fmt.Sprint(m.AlternativeCount)) }}
+			{{ retentionHint := i18n.T(ctx, "chat.reply_retention_hint") }}
+			{{ anotherReply := i18n.T(ctx, "chat.another_reply") }}
+			<form id="reply-alternatives" class="reply-alternatives" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/alternative", sessionID, m.ID)) }>
+				if m.AlternativeIndex == 0 {
+					<button id="alt-prev" type="button" aria-disabled="true" tabindex="-1" aria-label={ i18n.T(ctx, "chat.previous_reply") }>‹</button>
+				} else {
+					<button id="alt-prev" type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex - 1) } aria-label={ i18n.T(ctx, "chat.previous_reply") }>‹</button>
+				}
+				<span role="img" aria-label={ positionLabel } data-reply-position={ positionLabel } aria-describedby="reply-retention-hint" title={ retentionHint }>{ fmt.Sprintf("%d/%d", m.AlternativeIndex + 1, m.AlternativeCount) }</span>
+				<span id="reply-retention-hint" class="visually-hidden">{ retentionHint }</span>
+				if m.AlternativeIndex + 1 < m.AlternativeCount {
+					<button id="alt-next" type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex + 1) } aria-label={ i18n.T(ctx, "chat.next_reply") }>›</button>
+				} else {
+					<button id="alt-next" type="submit" formaction={ regenerateAction } aria-label={ anotherReply } title={ anotherReply } tabindex="-1" aria-hidden="true">›</button>
+				}
+				<button type="submit" formaction={ regenerateAction } aria-label={ anotherReply } title={ anotherReply }>↻</button>
 			</form>
 		}
 		if editable {
@@ -169,17 +191,17 @@ templ ChatListPage(sessions []db.SessionPreview, pager Pager, profiles []db.Back
 // vault marker — the only place the two kinds are ever listed side
 // by side, so two same-named items stay distinguishable).
 templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles, vaulted bool) {
-	<dialog id="session-modal">
+	<dialog id="session-modal" aria-labelledby="session-modal-title">
 		<article>
 			<header>
 				<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-				<strong>
+				<h2 id="session-modal-title">
 					if vaulted {
 						{ i18n.T(ctx, "chat.new_session_hidden") }
 					} else {
 						{ i18n.T(ctx, "chat.new_session") }
 					}
-				</strong>
+				</h2>
 			</header>
 			<form method="post" action="/chat">
 				<div class="session-modal-body">
@@ -380,7 +402,9 @@ templ replyNotice(session db.Session, failure chatReplyFailure) {
 				{{ retryQuery = fmt.Sprintf("regenerate=%d", failure.regenerateID) }}
 			}
 			<a class="reply-retry-link" href={ templ.URL(fmt.Sprintf("/chat/%d?%s", session.ID, retryQuery)) }>{ i18n.T(ctx, "chat.retry") }</a>
-			<a href={ templ.URL(fmt.Sprintf("/settings#backend-profile-%d", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
+			if failure.key != "chat.reply_stopped_before_start" {
+				<a href={ templ.URL(fmt.Sprintf("/settings#backend-profile-%d", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
+			}
 		</div>
 	</div>
 	if failure.detail != "" {
@@ -566,7 +590,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 							id="reply-stream"
 							hx-ext="sse"
 							sse-connect={ streamURL }
-							sse-swap="message,reply-error"
+							sse-swap="message,reply-error,reply-stopped"
 							sse-close="done"
 							hx-swap="none"
 						>
@@ -583,12 +607,13 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 									}
 									<small id="reply-delay" hidden>{ i18n.T(ctx, "chat.reply_delay") }</small>
 								</div>
-								<div id="reply-preview" class={ "message", templ.KV("message-character", speaker != "") } aria-live="polite" aria-busy="true" hidden>
+								<div id="reply-preview" class={ "message", templ.KV("message-character", speaker != ""), templ.KV("message-narrator", speaker == "") } aria-live="polite" aria-busy="true" hidden>
 									<div class="message-header">
 										<p>
-											if speaker != "" {
-												<strong class="message-speaker">{ i18n.T(ctx, "chat.speaker_label", "name", speaker) }</strong>{ " " }
+											if speaker == "" {
+												{{ speaker = i18n.T(ctx, "chat.narrator") }}
 											}
+											<strong class="message-speaker">{ i18n.T(ctx, "chat.speaker_label", "name", speaker) }</strong>{ " " }
 											<span id="reply-tokens" sse-swap="token" hx-swap="innerHTML"></span>
 										</p>
 									</div>
@@ -598,11 +623,6 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 						<template id="reply-network-failure">
 							@replyFailure(session, chatReplyFailure{key: "chat.reply_failed", detail: i18n.T(ctx, "chat.reply_stream_disconnected"), regenerateID: regenerateID}, false)
 						</template>
-						if failure.key != "" {
-							<template id="reply-retry">
-								@replyFailure(session, failure, false)
-							</template>
-						}
 					} else if failure.key != "" {
 						@replyFailure(session, failure, false)
 					}
@@ -736,6 +756,22 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					saveDraft();
 				});
 				var status = document.getElementById("copy-status");
+				var replyFocus = url.searchParams.get("focus");
+				if (replyFocus === "alt-prev" || replyFocus === "alt-next") {
+					var arrow = document.getElementById(replyFocus);
+					// At the last version › only duplicates ↻ and is hidden from keyboards.
+					if (arrow?.getAttribute("aria-hidden") === "true") arrow = document.getElementById("alt-prev");
+					var counter = arrow?.form?.querySelector("[data-reply-position]");
+					if (counter && !send.hidden) {
+						requestAnimationFrame(function () {
+							arrow.focus();
+							status.textContent = counter.dataset.replyPosition;
+						});
+					}
+					url.searchParams.delete("focus");
+					url.hash = "";
+					history.replaceState(history.state, "", url);
+				}
 				function announceWait() {
 					status.textContent = status.dataset.wait;
 				}
@@ -762,7 +798,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				});
 				document.addEventListener("keydown", function (event) {
 					if (event.defaultPrevented || event.isComposing || event.repeat || send.hidden ||
-						!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== "r") return;
+						!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.code !== "KeyR") return;
 					if (document.querySelector("dialog[open]:modal, dialog[open]:not(#session-panel), #messages .message.editing")) return;
 					var regenerate = document.querySelector("#messages [data-regenerate-reply]");
 					if (regenerate) {
@@ -823,6 +859,8 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					stop.hidden = true;
 					send.hidden = false;
 					if (restoreFocus) send.focus();
+					// The reply row only shows once Send is back; bring it into view.
+					scrollChatToBottom();
 				}
 
 				stream.addEventListener("htmx:sseOpen", function () {
@@ -832,7 +870,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					if (event.detail.type === "token") {
 						clearPending();
 						preview.hidden = false;
-					} else if (event.detail.type === "reply-error") {
+					} else if (event.detail.type === "reply-error" || event.detail.type === "reply-stopped") {
 						clearPending();
 					}
 				});
@@ -844,7 +882,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				stream.addEventListener("htmx:sseClose", function () {
 					var live = document.getElementById("live");
 					if (live?.contains(preview)) {
-						var retry = document.getElementById(stopping ? "reply-retry" : "reply-network-failure");
+						var retry = document.getElementById("reply-network-failure");
 						if (retry) live.replaceWith(retry.content.cloneNode(true));
 						else live.remove();
 					}

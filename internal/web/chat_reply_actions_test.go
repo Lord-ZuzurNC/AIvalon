@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,7 +23,11 @@ func TestStopReplySendsSavedMessageOverSSE(t *testing.T) {
 			var h ChatHandlers
 			var id int64
 			const streamToken = "test-stream-token"
+			var retry bool
 			h, id = newReplyTestChat(t, func(r *http.Request) (*http.Response, error) {
+				if retry {
+					return nil, errors.New("backend failed on retry")
+				}
 				var tokens string
 				if token != "" {
 					tokens = fmt.Sprintf("data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", token)
@@ -42,12 +47,25 @@ func TestStopReplySendsSavedMessageOverSSE(t *testing.T) {
 				t.Fatalf("unexpected Stop events: %s", body)
 			}
 			if token == "" {
+				if !strings.Contains(body, "Reply stopped before it began.") || strings.Contains(body, "Check the AI model") {
+					t.Fatalf("expected calm Stop notice: %s", body)
+				}
+				reloaded := get(NewChatHandlers(h.DB, h.Gate).Show, "/chat", params, nil).Body.String()
+				if !strings.Contains(reloaded, "Reply stopped before it began.") || strings.Contains(reloaded, "Check the AI model") {
+					t.Fatal("expected calm Stop notice after reload")
+				}
 				if strings.Contains(body, "data-saved-reply") {
 					t.Fatalf("empty Stop sent a saved reply: %s", body)
 				}
+				retry = true
+				get(h.Stream, "/chat/stream", params, nil)
+				reloaded = get(h.Show, "/chat", params, nil).Body.String()
+				if !strings.Contains(reloaded, "Check the AI model") || strings.Contains(reloaded, "Reply stopped before it began.") {
+					t.Fatal("a failed retry should show the model failure notice")
+				}
 				return
 			}
-			for _, want := range []string{"data-saved-reply", "A partial reply.", "message-speaker", "options-trigger", "Stopped"} {
+			for _, want := range []string{"data-saved-reply", "A partial reply.", "message-speaker", "options-trigger", "Stopped", "Another reply", "Reply 1 of 1", "reply-regenerate"} {
 				if !strings.Contains(body, want) {
 					t.Errorf("missing %q from saved reply: %s", want, body)
 				}
@@ -96,7 +114,16 @@ func TestRegeneratedReplyCanBeSelectedEditedAndDeleted(t *testing.T) {
 	}
 	selectIndex := func(index string) { post(h.SelectAlternative, url.Values{"index": {index}}) }
 	assertActive("New reply.")
-	selectIndex("0")
+	selection := chatMessagePost(h.SelectAlternative, id, messageID, url.Values{"index": {"0"}})
+	location := fmt.Sprintf("/chat/%d?focus=alt-prev#alt-prev", id)
+	if selection.Code != http.StatusSeeOther || selection.Header().Get("Location") != location {
+		t.Fatalf("selection did not restore previous-arrow focus: %d %q", selection.Code, selection.Header().Get("Location"))
+	}
+	page := get(h.Show, location, params, nil).Body.String()
+	if !strings.Contains(page, `id="alt-prev" type="button" aria-disabled="true" tabindex="-1"`) ||
+		!strings.Contains(page, `data-reply-position="Reply 1 of 2"`) {
+		t.Fatal("missing focusable disabled arrow or localized version announcement")
+	}
 	assertActive("Original reply.")
 	post(h.EditMessage, url.Values{"mode": {"save"}, "content": {"Edited reply."}})
 	selectIndex("1")

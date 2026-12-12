@@ -3,6 +3,8 @@ package web
 import (
 	"strings"
 	"testing"
+
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
 func TestStripLeadingLabel(t *testing.T) {
@@ -80,7 +82,7 @@ func TestFormatMessageContent(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := formatMessageContent(c.in)
+			got := formatMessageContent(t.Context(), c.in)
 			if got != c.want {
 				t.Errorf("formatMessageContent(%q)\n got:  %s\n want: %s", c.in, got, c.want)
 			}
@@ -92,7 +94,7 @@ func TestFormatMessageContent(t *testing.T) {
 }
 
 func TestFormatMessageContentBoldsVoiceLabels(t *testing.T) {
-	got := formatMessageContent("*The jetty creaks.*\nVeyra: \"Mind the step.\"\nMaelis Dunross-Thornquill: *bows.* \"Welcome.\"\nShe said it twice: \"no\".\nNote: plain text\nOld Tam the innkeeper: \"Closing.\"")
+	got := formatMessageContent(t.Context(), "*The jetty creaks.*\nVeyra: \"Mind the step.\"\nMaelis Dunross-Thornquill: *bows.* \"Welcome.\"\nShe said it twice: \"no\".\nNote: plain text\nOld Tam the innkeeper: \"Closing.\"")
 	for _, want := range []string{
 		`<br><strong class="message-voice">Veyra:</strong> <strong class="dialogue">`,
 		`<br><strong class="message-voice">Maelis Dunross-Thornquill:</strong> <span class="action">`,
@@ -103,5 +105,13 @@ func TestFormatMessageContentBoldsVoiceLabels(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
+	}
+}
+
+func TestFormatFrenchVoiceLabel(t *testing.T) {
+	ctx := i18n.WithLang(t.Context(), "fr")
+	got := formatMessageContent(ctx, `Veyra: "Bonjour."`)
+	if !strings.HasPrefix(got, "<strong class=\"message-voice\">Veyra\u202f:</strong> ") {
+		t.Errorf("missing French voice label spacing: %s", got)
 	}
 }
