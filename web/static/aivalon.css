@@ -216,6 +216,11 @@ h1, h2, h3,
 	font-style: normal;
 }
 
+.plain-narration span.action {
+	color: var(--aivalon-parchment);
+	font-style: italic;
+}
+
 .dialogue {
 	font-weight: 600;
 	color: var(--aivalon-lantern-yellow);
@@ -1345,7 +1350,8 @@ html.sidebar-collapsed #sidebar-toggle {
 .options-dropdown button:hover,
 .options-dropdown button:focus {
 	background: var(--pico-secondary-background);
-	color: var(--pico-primary-inverse);
+	/* Not var(--pico-color): Pico redefines it to ink inside buttons. */
+	color: var(--aivalon-parchment);
 }
 
 /* --- Language switcher (nav footer, above About) ---
@@ -2588,6 +2594,11 @@ body > main:has(.chat-page-bg) {
 	gap: 0.4rem;
 	margin-bottom: 0;
 	color: inherit;
+}
+
+.reply-error-detail {
+	overflow-wrap: anywhere;
+	white-space: pre-line;
 }
 
 .reply-notice svg {

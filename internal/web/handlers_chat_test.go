@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -380,7 +381,7 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"event: reply-error\n", `id="live"`, `hx-swap-oob="true"`, "<details", "&lt;script&gt;", `?reply=1`, `class="reply-notice" role="status"`, fmt.Sprintf(`href="/settings#backend-profile-%d"`, session.BackendProfileID)} {
+	for _, want := range []string{"event: reply-error\n", `id="live"`, `hx-swap-oob="true"`, "<details", "http://backend.test/chat/completions", "&lt;script&gt;", `?reply=1`, `class="reply-notice" role="status"`, fmt.Sprintf(`href="/settings#backend-profile-%d"`, session.BackendProfileID)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in %s", want, body)
 		}
@@ -391,6 +392,26 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	messages, err := db.ListMessages(h.DB, sessionID)
 	if err != nil || len(messages) != 1 || messages[0].Role != "user" {
 		t.Fatalf("failed reply changed history: %v, %v", messages, err)
+	}
+}
+
+func TestChatUnreachableModelNamesProfileAndKeepsDetails(t *testing.T) {
+	for _, failure := range []error{syscall.ECONNREFUSED, context.DeadlineExceeded} {
+		t.Run(failure.Error(), func(t *testing.T) {
+			h, id := newReplyTestChat(t, func(*http.Request) (*http.Response, error) {
+				return nil, failure
+			})
+			params := map[string]string{"id": fmt.Sprint(id)}
+			live := get(h.Stream, "/chat/stream", params, nil).Body.String()
+			reload := get(h.Show, "/chat", params, nil).Body.String()
+			for _, body := range []string{live, reload} {
+				for _, want := range []string{"AI model “test”", "It may still be starting", "<details", "http://backend.test/chat/completions", failure.Error()} {
+					if !strings.Contains(body, want) {
+						t.Errorf("missing %q from reply notice", want)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -410,8 +431,8 @@ func TestChatReplyFailureSurvivesReloadUntilReplySucceeds(t *testing.T) {
 	}
 	stream()
 	body := show()
-	if !strings.Contains(body, "generate a reply.") || strings.Contains(body, "private backend details") {
-		t.Error("reload should show the same plain-language failure without technical details")
+	if !strings.Contains(body, "generate a reply.") || !strings.Contains(body, "private backend details") || !strings.Contains(body, `<details class="reply-error-detail">`) {
+		t.Error("reload should show the same plain-language failure with collapsed technical details")
 	}
 	fail = false
 	stream()
@@ -752,7 +773,6 @@ func TestChatShowUnansweredMessage(t *testing.T) {
 	h.Show(w, r)
 	for _, want := range []string{
 		"No reply yet.",
-		"If AIvalon was just started, wait a moment; otherwise restart AIvalon.",
 		fmt.Sprintf(`href="/chat/%d?reply=1"`, id),
 		fmt.Sprintf(`href="/settings#backend-profile-%d"`, session.BackendProfileID),
 	} {

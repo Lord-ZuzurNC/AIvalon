@@ -353,33 +353,31 @@ templ imageIcon() {
 	</svg>
 }
 
-templ replyNotice(session db.Session, key, detail string) {
+templ replyNotice(session db.Session, failure chatReplyFailure) {
 	<div class="reply-notice" role="status">
 		<p>
 			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
 				<circle cx="12" cy="12" r="9"></circle>
 				<path d="M12 11v5m0-8h.01"></path>
 			</svg>
-			{ i18n.T(ctx, key) }
-			{ " " }
-			{ i18n.T(ctx, "chat.reply_restart_help") }
+			{ i18n.T(ctx, failure.key, "profile", failure.profile) }
 		</p>
 		<div class="chat-action-row">
 			<a class="reply-retry-link" href={ templ.URL(fmt.Sprintf("/chat/%d?reply=1", session.ID)) }>{ i18n.T(ctx, "chat.retry") }</a>
 			<a href={ templ.URL(fmt.Sprintf("/settings#backend-profile-%d", session.BackendProfileID)) }>{ i18n.T(ctx, "chat.check_model") }</a>
 		</div>
 	</div>
-	if detail != "" {
+	if failure.detail != "" {
 		<details class="reply-error-detail">
 			<summary>{ i18n.T(ctx, "chat.technical_details") }</summary>
-			{ detail }
+			{ failure.detail }
 		</details>
 	}
 }
 
-templ replyFailure(session db.Session, key, detail string, oob bool) {
+templ replyFailure(session db.Session, failure chatReplyFailure, oob bool) {
 	<div id="live" if oob { hx-swap-oob="true" }>
-		@replyNotice(session, key, detail)
+		@replyNotice(session, failure)
 	</div>
 }
 
@@ -424,7 +422,7 @@ templ chatDeleteDialog(id, scope, titleKey, warningKey string) {
 	</script>
 }
 
-templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
+templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyFailure, startReply bool, cover sessionCover, bgOptions []BackgroundOption, info SessionInfo, imageForm ImageGenForm) {
 	@pageLayout(session.Title, "chats", true) {
  {{ hasImageProfiles := len(imageForm.Profiles) > 0 }}
 		<div
@@ -439,6 +437,9 @@ templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, s
 				try {
 					if (localStorage.getItem("aivalon-chat-layout") === "bubble") {
 						document.currentScript.parentElement.classList.add("chat-bubbles");
+					}
+					if (localStorage.getItem("aivalon-coloured-narration") === "off") {
+						document.currentScript.parentElement.classList.add("plain-narration");
 					}
 				} catch (_) {}
 			</script>
@@ -565,12 +566,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, s
 							</div>
 						</div>
 						<template id="reply-network-failure">
-							@replyFailure(session, "chat.model_unreachable", "", false)
+							@replyFailure(session, chatReplyFailure{key: "chat.reply_failed", detail: i18n.T(ctx, "chat.reply_stream_disconnected")}, false)
 						</template>
 					}
-					if replyKey != "" {
+					if failure.key != "" {
 						<div id="reply-retry" hidden?={ startReply }>
-							@replyNotice(session, replyKey, "")
+							@replyNotice(session, failure)
 						</div>
 					}
 				</div>
@@ -620,10 +621,16 @@ templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, s
 			// long) session, and typed replies grow past the fold
 			// without the view following them.
 			(function () {
-				function scrollChatToBottom() {
+				window.scrollChatToBottom = function () {
 					if (document.querySelector("#messages .message.editing")) return;
+					var actions = document.querySelector("#live .reply-notice .chat-action-row, #reply-retry:not([hidden]) .chat-action-row");
+					if (actions) {
+						actions.style.scrollMarginBottom = document.querySelector(".chat-composer").offsetHeight + "px";
+						actions.scrollIntoView({ block: "end", behavior: "instant" });
+						return;
+					}
 					window.scrollTo(0, document.body.scrollHeight);
-				}
+				};
 				document.addEventListener("DOMContentLoaded", scrollChatToBottom);
 				document.body.addEventListener("htmx:afterSwap", scrollChatToBottom);
 				document.body.addEventListener("htmx:oobAfterSwap", scrollChatToBottom);
@@ -778,14 +785,22 @@ templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, s
 					var imageButton = document.getElementById("generate-image-btn");
 					if (imageButton) imageButton.disabled = false;
 				});
-				stream.addEventListener("htmx:sseClose", finishReply);
+				stream.addEventListener("htmx:sseClose", function () {
+					finishReply();
+					if (stream.querySelector(".reply-notice")) scrollChatToBottom();
+				});
 				stream.addEventListener("htmx:sseError", function (event) {
 					if (stop.hidden) return;
 					event.detail.source.close();
 					finishReply();
 					var fallback = document.getElementById("reply-network-failure");
 					var live = document.getElementById("live");
-					if (live && live.contains(preview)) live.replaceWith(fallback.content.cloneNode(true));
+					if (live && live.contains(preview)) {
+						live.replaceWith(fallback.content.cloneNode(true));
+						var detail = stream.querySelector(".reply-error-detail");
+						detail.append(" " + event.detail.source.url);
+						scrollChatToBottom();
+					}
 				});
 				stop.addEventListener("click", function () {
 					source.close();
@@ -828,14 +843,21 @@ templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, s
 				var field = form.querySelector("textarea");
 				resizeChatTextarea(field);
 				field.focus({ preventScroll: true });
+				field.setSelectionRange(field.value.length, field.value.length);
 				form.scrollIntoView({ block: "nearest" });
 			}
 
 			function cancelEditForm(element) {
 				var message = element.closest(".message");
 				var form = message.querySelector(".message-edit-form");
+				var field = form.querySelector("textarea");
+				var warning = form.querySelector(".edit-discard-warning");
+				if (field.value !== field.defaultValue && !warning.textContent) {
+					warning.textContent = warning.dataset.discardWarning;
+					return;
+				}
 				form.reset();
-				form.querySelector(".edit-discard-warning").textContent = "";
+				warning.textContent = "";
 				form.style.display = "none";
 				message.classList.remove("editing");
 				closeOptionsMenus();
@@ -854,12 +876,6 @@ templ ChatPage(session db.Session, messages []DisplayMessage, replyKey string, s
 				if (event.key !== "Escape" || !form || event.isComposing || event.defaultPrevented) return;
 				event.preventDefault();
 				if (event.repeat) return;
-				var field = form.querySelector("textarea");
-				var warning = form.querySelector(".edit-discard-warning");
-				if (field.value !== field.defaultValue && !warning.textContent) {
-					warning.textContent = warning.dataset.discardWarning;
-					return;
-				}
 				cancelEditForm(form);
 			});
 
@@ -999,6 +1015,11 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<label><input type="radio" name="chat-layout" value="list" checked/>{ i18n.T(ctx, "chat.layout_list") }</label>
 					<label><input type="radio" name="chat-layout" value="bubble"/>{ i18n.T(ctx, "chat.layout_bubble") }</label>
 				</fieldset>
+				<label>
+					<input type="checkbox" name="coloured-narration" aria-describedby="coloured-narration-help" checked/>
+					{ i18n.T(ctx, "chat.coloured_narration") }
+				</label>
+				<small id="coloured-narration-help">{ i18n.T(ctx, "chat.coloured_narration_help") }</small>
 			</div>
 			if hasImageProfiles {
 			<div id="session-tabpanel-gallery" role="tabpanel" aria-labelledby="session-tab-gallery" tabindex="0" hidden="hidden">
@@ -1052,6 +1073,12 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					var choice = event.target.value;
 					chat.classList.toggle("chat-bubbles", choice === "bubble");
 					try { localStorage.setItem("aivalon-chat-layout", choice); } catch (_) {}
+				});
+				var narration = panel.querySelector('[name="coloured-narration"]');
+				narration.checked = !chat.classList.contains("plain-narration");
+				narration.addEventListener("change", function () {
+					chat.classList.toggle("plain-narration", !narration.checked);
+					try { localStorage.setItem("aivalon-coloured-narration", narration.checked ? "on" : "off"); } catch (_) {}
 				});
 
 				function openPanel() {

@@ -31,6 +31,8 @@ type ChatHandlers struct {
 type chatReplyFailure struct {
 	messageID int64
 	key       string
+	profile   string
+	detail    string
 }
 
 type chatReplyFailures struct {
@@ -44,27 +46,27 @@ func NewChatHandlers(sqlDB *sql.DB, gate *VaultGate) ChatHandlers {
 	}}
 }
 
-func (h ChatHandlers) replyFailureKey(sessionID, messageID int64) string {
+func (h ChatHandlers) lastReplyFailure(sessionID, messageID int64) chatReplyFailure {
 	if failures := h.replyFailures; failures != nil {
 		failures.mu.Lock()
 		failure := failures.bySession[sessionID]
 		failures.mu.Unlock()
 		if failure.messageID == messageID {
-			return failure.key
+			return failure
 		}
 	}
-	return "chat.no_reply_yet"
+	return chatReplyFailure{key: "chat.no_reply_yet"}
 }
 
-func (h ChatHandlers) setReplyFailure(sessionID, messageID int64, key string) {
+func (h ChatHandlers) setReplyFailure(sessionID int64, failure chatReplyFailure) {
 	if failures := h.replyFailures; failures != nil {
 		failures.mu.Lock()
 		defer failures.mu.Unlock()
-		if key == "" {
+		if failure.key == "" {
 			delete(failures.bySession, sessionID)
 			return
 		}
-		failures.bySession[sessionID] = chatReplyFailure{messageID: messageID, key: key}
+		failures.bySession[sessionID] = failure
 	}
 }
 
@@ -263,9 +265,9 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var replyKey string
+	var failure chatReplyFailure
 	if len(messages) > 0 && messages[len(messages)-1].Role == "user" {
-		replyKey = h.replyFailureKey(session.ID, messages[len(messages)-1].ID)
+		failure = h.lastReplyFailure(session.ID, messages[len(messages)-1].ID)
 	}
 	bgOptions, err := h.backgroundOptions(r.Context(), session)
 	if err != nil {
@@ -282,7 +284,7 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	render(w, r, ChatPage(session, display, replyKey, replyKey != "" && r.URL.Query().Get("reply") == "1", resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
+	render(w, r, ChatPage(session, display, failure, failure.key != "" && r.URL.Query().Get("reply") == "1", resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
 }
 
 // SessionInfo is the right-hand panel's "what's attached to this
@@ -497,7 +499,7 @@ func (h ChatHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.setReplyFailure(id, 0, "")
+	h.setReplyFailure(id, chatReplyFailure{})
 	if orphaned, err := db.OrphanedImagePaths(h.DB, candidates); err == nil {
 		for _, p := range orphaned {
 			removeUploadedFile(p)
@@ -763,19 +765,28 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
 	emitError := func(err error) {
 		if r.Context().Err() != nil {
 			return
 		}
-		key, detail := "chat.reply_failed", err.Error()
-		var networkError net.Error
-		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, context.DeadlineExceeded) ||
-			(errors.As(err, &networkError) && networkError.Timeout()) {
-			key, detail = "chat.model_unreachable", ""
+		failure := chatReplyFailure{
+			messageID: messages[len(messages)-1].ID,
+			key:       "chat.reply_failed",
+			profile:   profile.Name,
+			detail:    err.Error(),
 		}
-		h.setReplyFailure(session.ID, messages[len(messages)-1].ID, key)
+		if profile.BaseURL != "" {
+			failure.detail = strings.TrimRight(profile.BaseURL, "/") + "/chat/completions\n" + failure.detail
+		}
+		var networkError net.Error
+		if profile.Name != "" && (errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, context.DeadlineExceeded) ||
+			(errors.As(err, &networkError) && networkError.Timeout())) {
+			failure.key = "chat.model_unreachable"
+		}
+		h.setReplyFailure(session.ID, failure)
 		var payload strings.Builder
-		if renderErr := replyFailure(session, key, detail, true).Render(r.Context(), &payload); renderErr != nil {
+		if renderErr := replyFailure(session, failure, true).Render(r.Context(), &payload); renderErr != nil {
 			log.Printf("rendering chat stream failure: %v", renderErr)
 			return
 		}
@@ -783,7 +794,6 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		emitRaw(w, flusher, payload.String())
 	}
 
-	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
 	if err != nil {
 		emitError(err)
 		return
@@ -936,7 +946,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		}
 		return db.ChatMessage{}, false
 	}
-	h.setReplyFailure(session.ID, 0, "")
+	h.setReplyFailure(session.ID, chatReplyFailure{})
 	msg.ID = msgID
 	return msg, true
 }
