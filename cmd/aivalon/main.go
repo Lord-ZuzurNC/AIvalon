@@ -9,7 +9,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -102,8 +104,22 @@ func main() {
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.ListenAndServe() }()
-	log.Printf("AIvalon listening on http://%s", addr)
+	listener, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		serveErr <- err
+	} else {
+		go func() { serveErr <- srv.Serve(listener) }()
+		host, _, _ := net.SplitHostPort(srv.Addr)
+		if host == "" || net.ParseIP(host).IsUnspecified() {
+			host = "localhost"
+		}
+		_, port, _ := net.SplitHostPort(listener.Addr().String())
+		url := "http://" + net.JoinHostPort(host, port)
+		log.Printf("AIvalon listening on %s", url)
+		if os.Getenv("AIVALON_OPEN_BROWSER") == "1" {
+			go openBrowser(url)
+		}
+	}
 
 	exitCode := 0
 	select {
@@ -121,6 +137,24 @@ func main() {
 	llama.stop()
 	sqlDB.Close()
 	os.Exit(exitCode)
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "linux":
+		cmd = exec.Command("xdg-open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		log.Printf("opening browser: unsupported platform %s", runtime.GOOS)
+		return
+	}
+	if err := cmd.Run(); err != nil {
+		log.Printf("opening browser: %v", err)
+	}
 }
 
 func newMux(sqlDB *sql.DB) *http.ServeMux {
@@ -218,6 +252,7 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 
 	vault := web.VaultHandlers{DB: sqlDB, Gate: vaultGate}
 	mux.HandleFunc("GET /vault", vault.Show)
+	mux.HandleFunc("GET /vault/chat/{id}", chat.ShowVault)
 	mux.HandleFunc("POST /vault/setup", vault.Setup)
 	mux.HandleFunc("POST /vault/unlock", vault.Unlock)
 	mux.HandleFunc("POST /vault/lock", vault.Lock)

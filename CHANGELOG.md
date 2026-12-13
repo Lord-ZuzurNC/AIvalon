@@ -2,6 +2,16 @@
 
 Newest release first.
 
+## v0.3-beta-8 (unreleased)
+
+### Install and setup
+
+- **Install from GitHub Releases.** The English and French guides include direct installer commands for this prerelease.
+- **Upgrade by rerunning the installer.** Both installers track the installed version and preserve the database and uploaded files.
+- **Start with `aivalon` or the shortcut.** The launchers open the browser as soon as AIvalon starts listening. Linux also shows a startup notification when available.
+- **The default local model works in router mode.** Existing profiles using the bundled model’s filename are migrated to its model ID.
+- **The About page shows the current release.** A test checks that its version matches both installer tags.
+
 ## v0.3-beta-7
 
 A seventh chat design pass (13 critique findings), about rerolling and stopping replies.

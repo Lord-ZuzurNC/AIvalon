@@ -5,7 +5,7 @@
 Une application web locale, mono-utilisateur, pour le roleplay avec une IA.
 Elle remplace les applications hébergées et limitées : vous parlez à un LLM qui tourne sur votre propre machine, via des fiches de personnage et des lorebooks que vous contrôlez, et rien ne quitte votre ordinateur.
 
-> **Statut : v0.3-beta-7, génération d'image désactivée par défaut.**
+> **Statut : v0.3-beta-8, génération d'image désactivée par défaut.**
 > Le chat, les fiches de personnage, les personas, les lorebooks, les profils de backend et le Vault (verrouillé par PIN, entièrement chiffré au repos) fonctionnent de bout en bout contre un vrai backend LLM.
 > La génération d'image (contre un backend AUTOMATIC1111/Forge) est codée mais **désactivée par défaut dans cette release** — elle n'a pas encore eu de vraie passe de validation. `docs/DESIGN.md` reste la référence pour ce qui est tranché ou encore ouvert.
 
@@ -15,11 +15,29 @@ Elle remplace les applications hébergées et limitées : vous parlez à un LLM 
 
 Tout ce qui suit fonctionne pareil sous Windows et Linux — les captures viennent de Linux, côté Windows c'est juste un `.exe` et des doubles-clics à la place d'un terminal.
 
-### 1. Installation (recommandée : l'installeur en une commande)
+### 1. Installation avec l’installeur recommandé
 
-Lancez `./scripts/linux_install.sh` (Linux) ou `scripts/windows_install.ps1` (Windows : `powershell -NoProfile -ExecutionPolicy Bypass -File windows_install.ps1`). C'est la seule commande. Il demande un dossier d'installation, puis télécharge et décompresse llama.cpp (build CPU), un modèle d'entrée de gamme fourni par défaut ([Qwen2.5-3B-Instruct](https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF), ~2 Go) et AIvalon lui-même. À la fin, il propose de créer un raccourci : sur le bureau sous Windows, dans le menu des applications sous Linux. Rien d'autre à faire. Lancez le script de démarrage généré (`run-aivalon.sh` / `run-aivalon.ps1`, dans le dossier d'installation) et ouvrez `http://127.0.0.1:4140`.
+Téléchargez l’installeur adapté à votre système depuis la [page des versions sur GitHub](https://github.com/Lord-ZuzurNC/AIvalon/releases), où figurent aussi les préversions. Vous pouvez également télécharger et lancer cette version depuis un terminal.
 
-Le script de démarrage lance llama.cpp pour vous, et AIvalon l'arrête en quittant. Pendant le chargement du modèle, le navigateur affiche un écran de chargement qui laisse place à l'application tout seul. Un profil de backend **llama.cpp (local)** préconfiguré pointe déjà dessus. Relancer l'installeur saute ce qui est déjà en place.
+**Linux**
+
+```bash
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-8/linux_install.sh
+bash linux_install.sh
+```
+
+**Windows (PowerShell)**
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-8/windows_install.ps1" -OutFile windows_install.ps1
+powershell -ExecutionPolicy Bypass -File windows_install.ps1
+```
+
+L’installeur vous demande où installer AIvalon, télécharge une version de llama.cpp pour processeur et le modèle Qwen2.5-3B-Instruct par défaut (environ 2 Go), puis vous propose de créer un raccourci.
+
+Lancez AIvalon avec le raccourci ou avec la commande `aivalon` dans un terminal. Sous Windows, ouvrez d’abord un nouveau terminal pour prendre en compte la mise à jour du PATH. Votre navigateur s’ouvre automatiquement à l’adresse `http://127.0.0.1:4140` et affiche un écran de chargement pendant le démarrage de llama.cpp. Le profil de backend **llama.cpp (local)** est déjà configuré.
+
+Pour mettre AIvalon à jour, téléchargez et lancez le nouvel installeur, puis sélectionnez le même dossier d’installation. Votre base de données et vos fichiers importés sont conservés.
 
 ### Avancé / à la main
 

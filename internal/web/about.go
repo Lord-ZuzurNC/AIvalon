@@ -2,9 +2,8 @@ package web
 
 import "net/http"
 
-// AppVersion is bumped by hand at notable milestones — no CI/release
-// tooling yet for a solo local app, see AboutPage.
-const AppVersion = "v0.2-beta-1"
+// AppVersion must match the installer tag in both install scripts each release.
+const AppVersion = "v0.3-beta-8"
 
 // RepoURL and License back AboutPage's disclosure — kept as named
 // constants (not inlined in the templ) so they're easy to find if

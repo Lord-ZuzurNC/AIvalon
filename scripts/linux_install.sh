@@ -12,7 +12,7 @@ ASSET_RE='llama-b[0-9]+-bin-ubuntu-x64\.tar\.gz'
 # The AIvalon archive itself isn't a GitHub Release asset — it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever linux_install.sh version is running.
-AIVALON_TAG="v0.3-beta-7"
+AIVALON_TAG="v0.3-beta-8"
 AIVALON_URL="https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AIVALON_TAG/dist/aivalon-linux-x64.tar.gz"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -65,10 +65,12 @@ LLAMA_BIN="$(find "$INSTALL_DIR/llama.cpp" -type f -name llama-server | head -n1
 chmod +x "$LLAMA_BIN"
 echo "llama-server: $LLAMA_BIN"
 
-# 3b. AIvalon release (binary + web/), same temp-extract-then-move pattern as llama.cpp
+# 3b. AIvalon release (binary + web/)
 step "Installing AIvalon $AIVALON_TAG"
-if [[ -x "$INSTALL_DIR/aivalon" && -d "$INSTALL_DIR/web" ]]; then
-  echo "Already present, skipping."
+version_file="$INSTALL_DIR/VERSION"
+if [[ -x "$INSTALL_DIR/aivalon" && -d "$INSTALL_DIR/web" &&
+      -f "$version_file" && "$(<"$version_file")" == "$AIVALON_TAG" ]]; then
+  echo "Already at $AIVALON_TAG, skipping."
 else
   curl -fL --progress-bar -o "$TMP_DIR/aivalon.tar.gz" "$AIVALON_URL" || die "Download of $AIVALON_URL failed."
   mkdir -p "$TMP_DIR/aivalon"
@@ -77,10 +79,14 @@ else
   app_src="$(find "$TMP_DIR/aivalon" -maxdepth 2 -type f -name aivalon | head -n1)"
   app_src="${app_src%/*}"
   [[ -n "$app_src" && -d "$app_src/web" ]] || die "aivalon binary or web/ not found inside ${AIVALON_URL##*/} (archive layout changed?)."
-  rm -rf "$INSTALL_DIR/web"
-  { mv "$app_src/web" "$INSTALL_DIR/web" && mv -f "$app_src/aivalon" "$INSTALL_DIR/aivalon"; } \
-    || die "Could not move AIvalon into $INSTALL_DIR."
-  chmod +x "$INSTALL_DIR/aivalon"
+  # Update bundled assets in place and leave the installed uploads tree alone.
+  rm -rf "$app_src/web/static/uploads"
+  rm -f "$version_file"
+  mkdir -p "$INSTALL_DIR/web"
+  cp -a "$app_src/web/." "$INSTALL_DIR/web/" || die "Could not update web assets in $INSTALL_DIR."
+  chmod +x "$app_src/aivalon"
+  mv -f "$app_src/aivalon" "$INSTALL_DIR/aivalon" || die "Could not install AIvalon into $INSTALL_DIR."
+  printf '%s\n' "$AIVALON_TAG" >"$version_file"
 fi
 
 # 4. Model (resumable: partial download kept as .part)
@@ -107,17 +113,35 @@ launcher="$INSTALL_DIR/run-aivalon.sh"
   echo 'export AIVALON_ADDR=127.0.0.1:4140'
   printf 'export AIVALON_DB=%q\n' "$INSTALL_DIR/aivalon.db"
   cat <<'EOF'
+export AIVALON_OPEN_BROWSER="${AIVALON_OPEN_BROWSER-1}"
 if [[ ! -x "$INSTALL_DIR/aivalon" ]]; then
   msg="AIvalon binary missing at $INSTALL_DIR/aivalon: the install is incomplete or damaged. Re-run the AIvalon installer."
   echo "ERROR: $msg" >&2
-  command -v notify-send >/dev/null 2>&1 && notify-send "AIvalon" "$msg"
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send "AIvalon" "$msg" || true
+  fi
   exit 1
+fi
+if command -v notify-send >/dev/null 2>&1; then
+  notify-send "AIvalon is starting..." || true
 fi
 cd "$INSTALL_DIR"  # aivalon resolves web/static relative to the working directory
 exec "$INSTALL_DIR/aivalon" "$@"
 EOF
 } >"$launcher" || die "Could not write $launcher."
 chmod +x "$launcher"
+
+# Put the configured launcher on PATH via a shim.
+bin_dir="$HOME/.local/bin"
+mkdir -p "$bin_dir"
+{
+  echo '#!/usr/bin/env bash'
+  printf 'exec %q "$@"\n' "$launcher"
+} >"$bin_dir/aivalon"
+chmod +x "$bin_dir/aivalon"
+if [[ ":${PATH:-}:" != *":$bin_dir:"* ]]; then
+  printf 'Warning: add %s to PATH to use the aivalon command.\n' "$bin_dir" >&2
+fi
 
 # 6. Optional desktop entry
 read -r -p "Create a desktop menu shortcut? [y/N]: " ans || ans=""
@@ -128,13 +152,15 @@ if [[ "$ans" =~ ^[Yy]$ ]]; then
 [Desktop Entry]
 Type=Application
 Name=AIvalon
+Comment=Local AI roleplay
 Exec="$launcher"
 Path=$INSTALL_DIR
 Terminal=false
+Categories=Game;
 EOF
   chmod +x "$apps/aivalon.desktop"
   echo "Shortcut: $apps/aivalon.desktop"
 fi
 
 step "Done"
-echo "Run: $launcher  then open http://127.0.0.1:4140"
+echo "Run aivalon or launch $launcher. Your browser will open automatically."

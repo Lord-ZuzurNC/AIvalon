@@ -12,7 +12,7 @@ $AssetRe    = '^llama-b\d+-bin-win-cpu-x64\.zip$'
 # The AIvalon archive itself isn't a GitHub Release asset -- it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever windows_install.ps1 version is running.
-$AivalonTag = 'v0.3-beta-7'
+$AivalonTag = 'v0.3-beta-8'
 $AivalonUrl = "https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AivalonTag/dist/aivalon-windows-x64.zip"
 
 function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
@@ -68,12 +68,19 @@ try {
     $LlamaBinPath = $llamaBin.FullName
     Write-Host "llama-server: $LlamaBinPath"
 
-    # 3b. AIvalon release (aivalon.exe + web\), same temp-extract-then-move pattern as llama.cpp
+    # 3b. AIvalon release (aivalon.exe + web\)
     $aivalonExe = Join-Path $InstallDir 'aivalon.exe'
     $webDir = Join-Path $InstallDir 'web'
+    $versionFile = Join-Path $InstallDir 'VERSION'
+    $installedTag = ''
+    if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
+        $installedTag = [string](Get-Content -LiteralPath $versionFile -Raw)
+    }
     Step "Installing AIvalon $AivalonTag"
-    if ((Test-Path $aivalonExe) -and (Test-Path $webDir)) {
-        Write-Host 'Already present, skipping.'
+    if ((Test-Path -LiteralPath $aivalonExe -PathType Leaf) -and
+        (Test-Path -LiteralPath $webDir -PathType Container) -and
+        ($installedTag.TrimEnd([char[]]"`r`n") -ceq $AivalonTag)) {
+        Write-Host "Already at $AivalonTag, skipping."
     } else {
         $appZip = Join-Path $TmpDir 'aivalon-windows-x64.zip'
         try { Invoke-WebRequest -Uri $AivalonUrl -OutFile $appZip -UseBasicParsing }
@@ -89,10 +96,19 @@ try {
             Fail 'aivalon.exe or web\ not found inside aivalon-windows-x64.zip (archive layout changed?).'
         }
         try {
-            if (Test-Path $webDir) { Remove-Item -Recurse -Force $webDir }
-            Move-Item -Path (Join-Path $appSrc.DirectoryName 'web') -Destination $webDir
-            Move-Item -Force -Path $appSrc.FullName -Destination $aivalonExe
-        } catch { Fail "Could not move AIvalon into ${InstallDir}: $($_.Exception.Message)" }
+            # Update bundled assets in place and leave the installed uploads tree alone.
+            $appWeb = Join-Path $appSrc.DirectoryName 'web'
+            $archiveUploads = Join-Path $appWeb 'static\uploads'
+            if (Test-Path -LiteralPath $archiveUploads) {
+                Remove-Item -LiteralPath $archiveUploads -Recurse -Force
+            }
+            if (Test-Path -LiteralPath $versionFile) {
+                Remove-Item -LiteralPath $versionFile -Force
+            }
+            Copy-Item -LiteralPath $appWeb -Destination $InstallDir -Recurse -Force
+            Copy-Item -LiteralPath $appSrc.FullName -Destination $aivalonExe -Force
+            Set-Content -LiteralPath $versionFile -Value $AivalonTag -Encoding ASCII
+        } catch { Fail "Could not install AIvalon into ${InstallDir}: $($_.Exception.Message)" }
     }
 
     # 4. Model (kept as .part until complete; no resume in Invoke-WebRequest, re-run restarts it)
@@ -119,6 +135,7 @@ try {
 `$env:AIVALON_LLAMA_MODELS_DIR = $(Quote $modelsDir)
 `$env:AIVALON_ADDR = '127.0.0.1:4140'
 `$env:AIVALON_DB = $(Quote (Join-Path $InstallDir 'aivalon.db'))
+if (`$null -eq `$env:AIVALON_OPEN_BROWSER) { `$env:AIVALON_OPEN_BROWSER = '1' }
 `$exe = Join-Path `$InstallDir 'aivalon.exe'
 if (-not (Test-Path `$exe)) {
     Write-Host "ERROR: AIvalon binary missing at `${exe}: the install is incomplete or damaged. Re-run the AIvalon installer." -ForegroundColor Red
@@ -127,9 +144,27 @@ if (-not (Test-Path `$exe)) {
 }
 Set-Location `$InstallDir  # aivalon resolves web\static relative to the working directory
 & `$exe @args
+exit `$LASTEXITCODE
 "@
     try { Set-Content -Path $launcher -Value $launcherBody -Encoding UTF8 }
     catch { Fail "Could not write ${launcher}: $($_.Exception.Message)" }
+
+    # Put the configured launcher on the user's Path via a shim.
+    $binDir = Join-Path $InstallDir 'bin'
+    New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+    $shim = @'
+@echo off
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\run-aivalon.ps1" %*
+'@
+    Set-Content -LiteralPath (Join-Path $binDir 'aivalon.cmd') -Value $shim -Encoding ASCII
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $pathEntries = @($userPath -split ';' | Where-Object { $_ })
+    $binOnPath = $pathEntries | Where-Object {
+        [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')).TrimEnd('\') -eq $binDir
+    }
+    if (-not $binOnPath) {
+        [Environment]::SetEnvironmentVariable('Path', (($pathEntries + $binDir) -join ';'), 'User')
+    }
 
     # 6. Optional desktop shortcut
     $ans = Read-Host 'Create a desktop shortcut? [y/N]'
@@ -148,7 +183,7 @@ Set-Location `$InstallDir  # aivalon resolves web\static relative to the working
     }
 
     Step 'Done'
-    Write-Host "Run: powershell -ExecutionPolicy Bypass -File `"$launcher`"  then open http://127.0.0.1:4140"
+    Write-Host 'Open a new terminal and run aivalon. Your browser will open automatically.'
 } finally {
     Remove-Item -Recurse -Force $TmpDir -ErrorAction SilentlyContinue
 }
