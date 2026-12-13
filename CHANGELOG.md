@@ -2,7 +2,9 @@
 
 Newest release first.
 
-## v0.3-beta-8 (unreleased)
+## v0.3-beta-8
+
+Fixes from a first install as a regular Linux user, plus a round of chat and library changes.
 
 ### Install and setup
 
@@ -11,6 +13,26 @@ Newest release first.
 - **Start with `aivalon` or the shortcut.** The launchers open the browser as soon as AIvalon starts listening. Linux also shows a startup notification when available.
 - **The default local model works in router mode.** Existing profiles using the bundled model’s filename are migrated to its model ID.
 - **The About page shows the current release.** A test checks that its version matches both installer tags.
+
+### Chat
+
+- **Continue.** Next to ‹ 1/1 › ↻, Continue finishes a reply that was cut off (by the token limit or Stop) from where it stopped, or lets the story move on without you writing anything.
+- **The AI no longer plays your character.** The system prompt now says plainly that your persona's words, actions, thoughts and decisions are yours to write. Custom prompts get the rule too.
+- **Story opens over the chat** instead of pushing it aside, and closes when you click outside it or press Escape. World and Characters in its Summary can be folded.
+- **Backgrounds apply as you pick them,** with no Apply button. Character images now work as backgrounds in vault chats.
+- **Writing aids insert for you.** Clicking *action* or "dialogue" under the message box adds the pair of marks with the cursor between them, or wraps the selected text.
+- **Lighter look.** The message box area and bubbles are translucent like the rest of the page. "… is writing" has no background and stays visible above the message box when the "local models can take a moment" note appears.
+- **Vault chats stay in the vault** (/vault/chat/…), with a Back link; normal chats have one too.
+
+### Library and vault
+
+- **Lorebooks open in a dialog,** built like the character one; entries can be added, edited and toggled without leaving it.
+- **Cards keep their size** when there are only one or two of them, on Characters and Worlds. The introduction sentence on Worlds is gone.
+- **The vault looks like the rest of the app:** the same chat list, cards and ⋮ menus.
+- **Opening the vault is a dialog** from the sidebar; a wrong PIN shows its error there.
+- **Importing a PNG that isn't a character card** shows the error in the import dialog instead of a separate black page.
+
+Upgrading adds two small database migrations (version 21); they run on their own at startup.
 
 ## v0.3-beta-7
 
