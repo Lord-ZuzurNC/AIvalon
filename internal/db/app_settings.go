@@ -56,7 +56,7 @@ Formatting rules:
 
 If {{persona_name}} asks one character to relay something to another and report back, narrate the whole exchange, including the other character's actual reply, not just the first character's side of it.`
 
-const PersonaTurnInstruction = "Never write the player's persona's dialogue, actions, thoughts, or decisions. Stop and hand the turn back whenever the persona must act."
+const PersonaTurnInstruction = "{{persona_name}} is played by the user, never by you. Never write {{persona_name}}'s dialogue, actions, thoughts, feelings or decisions, not even briefly or in summary. When {{persona_name}} would act or speak next, end your reply there and let the user write it."
 
 const legacyPersonaRule = "- Never write {{persona_name}}'s actions, words, or decisions — only react to what they actually said.\n"
 

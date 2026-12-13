@@ -101,7 +101,7 @@ func TestBuildNarratorPromptWithCustomTemplate(t *testing.T) {
 	merlin := db.CharacterCard{Name: "Merlin", Description: "A wizard."}
 	got := buildNarratorPrompt(custom, persona, []db.CharacterCard{merlin}, "The tower is warded", "en")
 	want := "Narrator mode. Player: Z. Cast: These are the fixed characters who live in this world, as described by their character cards:\nMerlin: A wizard.. Lore: The tower is warded."
-	want += "\n\n" + db.PersonaTurnInstruction
+	want += "\n\n" + strings.ReplaceAll(db.PersonaTurnInstruction, "{{persona_name}}", "Z")
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -133,7 +133,7 @@ func TestLanguageInstruction(t *testing.T) {
 	if !strings.HasPrefix(got, instr) {
 		t.Fatalf("buildNarratorPrompt with language=fr didn't prepend the instruction:\n%s", got)
 	}
-	if !strings.HasSuffix(got, "Narrator mode. Player: Z.\n\n"+db.PersonaTurnInstruction) {
+	if !strings.HasSuffix(got, "Narrator mode. Player: Z.\n\n"+strings.ReplaceAll(db.PersonaTurnInstruction, "{{persona_name}}", "Z")) {
 		t.Fatalf("buildNarratorPrompt with language=fr altered the template itself:\n%s", got)
 	}
 }
