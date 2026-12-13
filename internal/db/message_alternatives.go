@@ -7,6 +7,8 @@ import (
 
 var ErrReplyChanged = errors.New("the reply changed")
 
+const sameReply = latestReply + " AND alternative_idx = ? AND content = ?"
+
 const latestReply = `session_id = ? AND id = ? AND role IN ('narrator', 'character')
 	AND id = (SELECT id FROM messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)`
 
@@ -36,9 +38,9 @@ func changeReplyAlternative(db *sql.DB, current ChatMessage, generated *ChatMess
 
 	// Acquire the write lock and validate the snapshot before changing either table.
 	var stopped bool
-	err = tx.QueryRow(`UPDATE messages SET alternative_idx = alternative_idx WHERE `+latestReply+
-		` AND alternative_idx = ? AND content = ? RETURNING stopped`,
-		current.SessionID, current.ID, current.SessionID, current.AlternativeIndex, current.Content).Scan(&stopped)
+	var finishReason string
+	err = tx.QueryRow(`UPDATE messages SET alternative_idx = alternative_idx WHERE `+sameReply+` RETURNING stopped, finish_reason`,
+		current.SessionID, current.ID, current.SessionID, current.AlternativeIndex, current.Content).Scan(&stopped, &finishReason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ChatMessage{}, ErrReplyChanged
 	}
@@ -50,10 +52,10 @@ func changeReplyAlternative(db *sql.DB, current ChatMessage, generated *ChatMess
 	if generated != nil {
 		// Inactive alternatives plus the current one give the next zero-based index.
 		err = tx.QueryRow(`SELECT 1 + COUNT(*) FROM message_alternatives WHERE message_id = ?`, current.ID).Scan(&index)
-		next.Content, next.Stopped = generated.Content, generated.Stopped
+		next.Content, next.Stopped, next.FinishReason = generated.Content, generated.Stopped, generated.FinishReason
 	} else {
 		err = tx.QueryRow(`DELETE FROM message_alternatives WHERE message_id = ? AND idx = ?
-			RETURNING content, stopped`, current.ID, index).Scan(&next.Content, &next.Stopped)
+			RETURNING content, stopped, finish_reason`, current.ID, index).Scan(&next.Content, &next.Stopped, &next.FinishReason)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return ChatMessage{}, ErrReplyChanged
@@ -61,14 +63,31 @@ func changeReplyAlternative(db *sql.DB, current ChatMessage, generated *ChatMess
 	if err != nil {
 		return ChatMessage{}, err
 	}
-	if _, err := tx.Exec(`INSERT INTO message_alternatives (message_id, idx, content, stopped) VALUES (?, ?, ?, ?)`,
-		current.ID, current.AlternativeIndex, current.Content, stopped); err != nil {
+	if _, err := tx.Exec(`INSERT INTO message_alternatives (message_id, idx, content, stopped, finish_reason) VALUES (?, ?, ?, ?, ?)`,
+		current.ID, current.AlternativeIndex, current.Content, stopped, finishReason); err != nil {
 		return ChatMessage{}, err
 	}
 	next.AlternativeIndex = index
-	if _, err := tx.Exec(`UPDATE messages SET content = ?, stopped = ?, alternative_idx = ? WHERE id = ?`,
-		next.Content, next.Stopped, next.AlternativeIndex, next.ID); err != nil {
+	if _, err := tx.Exec(`UPDATE messages SET content = ?, stopped = ?, finish_reason = ?, alternative_idx = ? WHERE id = ?`,
+		next.Content, next.Stopped, next.FinishReason, next.AlternativeIndex, next.ID); err != nil {
 		return ChatMessage{}, err
 	}
 	return next, tx.Commit()
+}
+
+// ExtendReply updates the active alternative if it is still the latest reply
+// and still contains the text that the continuation was generated from.
+func ExtendReply(db *sql.DB, current, reply ChatMessage) (ChatMessage, error) {
+	result, err := db.Exec(`UPDATE messages SET content = ?, stopped = ?, finish_reason = ? WHERE `+sameReply,
+		reply.Content, reply.Stopped, reply.FinishReason, current.SessionID, current.ID, current.SessionID, current.AlternativeIndex, current.Content)
+	if err != nil {
+		return ChatMessage{}, err
+	}
+	if count, err := result.RowsAffected(); err != nil {
+		return ChatMessage{}, err
+	} else if count == 0 {
+		return ChatMessage{}, ErrReplyChanged
+	}
+	current.Content, current.Stopped, current.FinishReason = reply.Content, reply.Stopped, reply.FinishReason
+	return current, nil
 }

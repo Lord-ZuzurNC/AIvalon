@@ -14,6 +14,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
@@ -32,6 +33,7 @@ type ChatHandlers struct {
 type chatReplyFailure struct {
 	messageID    int64
 	regenerateID int64
+	continuing   bool
 	key          string
 	profile      string
 	detail       string
@@ -248,13 +250,41 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", id), http.StatusSeeOther)
+	http.Redirect(w, r, chatURL(id, session.IsVaulted), http.StatusSeeOther)
+}
+
+func chatURL(id int64, vaulted bool) string {
+	if vaulted {
+		return fmt.Sprintf("/vault/chat/%d", id)
+	}
+	return fmt.Sprintf("/chat/%d", id)
+}
+
+func (h ChatHandlers) sessionURL(id int64) string {
+	session, _ := db.GetSession(h.DB, id)
+	return chatURL(id, session.IsVaulted)
+}
+
+func (h ChatHandlers) ShowVault(w http.ResponseWriter, r *http.Request) {
+	if !h.Gate.Unlocked(r) {
+		renderVaultLocked(w, r, h.DB)
+		return
+	}
+	h.show(w, r, true)
 }
 
 func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
+	h.show(w, r, false)
+}
+
+func (h ChatHandlers) show(w http.ResponseWriter, r *http.Request, vaultRoute bool) {
 	session, messages, err := h.loadSession(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	if vaultRoute && !session.IsVaulted {
+		http.NotFound(w, r)
 		return
 	}
 	// A vaulted session's direct URL must refuse an unlocked-vault-less
@@ -294,17 +324,22 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	regenerateID := regenerationTarget(r, messages)
-	startReply := regenerateID != 0 || (failure.key != "" && r.URL.Query().Get("reply") == "1")
+	action, target := requestedReplyAction(r, messages)
 	var streamURL string
-	if startReply {
+	var previousID int64
+	replacePrevious := false
+	if target != nil || (len(messages) > 0 && messages[len(messages)-1].Role == "user" && r.URL.Query().Get("reply") == "1") {
 		streamURL = fmt.Sprintf("/chat/%d/stream?token=%s", session.ID, rand.Text())
-		if regenerateID != 0 {
-			streamURL += fmt.Sprintf("&regenerate=%d", regenerateID)
+		if target != nil {
+			previousID = target.ID
+			replacePrevious = action == "regenerate" || replyLooksCut(*target)
+			streamURL += fmt.Sprintf("&%s=%d", action, previousID)
 		}
+	} else if len(messages) > 0 && messages[len(messages)-1].Role == "user" && failure.key == "" {
+		failure = chatReplyFailure{key: "chat.no_reply_yet", profile: info.BackendProfileName}
 	}
 	notice := chatActionNotice(r.URL.Query().Get("notice"))
-	render(w, r, ChatPage(session, display, failure, streamURL, regenerateID, notice, resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
+	render(w, r, ChatPage(session, display, failure, streamURL, previousID, replacePrevious, action == "continue", notice, resolveSessionCover(session.ID, info.Characters), bgOptions, info, imageForm))
 }
 
 // SessionInfo is the right-hand panel's "what's attached to this
@@ -441,7 +476,11 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", id), http.StatusSeeOther)
+	if r.Header.Get("Accept") == "application/json" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, chatURL(id, session.IsVaulted), http.StatusSeeOther)
 }
 
 type sessionCover struct {
@@ -549,7 +588,7 @@ func (h ChatHandlers) Duplicate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", newID), http.StatusSeeOther)
+	http.Redirect(w, r, h.sessionURL(newID), http.StatusSeeOther)
 }
 
 func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
@@ -568,14 +607,14 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	content := strings.TrimSpace(strings.ReplaceAll(r.FormValue("content"), "\r\n", "\n"))
 	if content == "" {
-		http.Redirect(w, r, fmt.Sprintf("/chat/%d", id), http.StatusSeeOther)
+		http.Redirect(w, r, h.sessionURL(id), http.StatusSeeOther)
 		return
 	}
 	if _, err := db.CreateMessage(h.DB, db.ChatMessage{SessionID: id, Role: "user", Content: content}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	location := fmt.Sprintf("/chat/%d?reply=1", id)
+	location := h.sessionURL(id) + "?reply=1"
 	if r.FormValue("composer") == "1" {
 		location += "&sent=1"
 	}
@@ -623,73 +662,123 @@ func chatActionNotice(key string) string {
 	return ""
 }
 
-func chatActionError(w http.ResponseWriter, r *http.Request, key string, status int) {
+func (h ChatHandlers) chatActionError(w http.ResponseWriter, r *http.Request, key string, status int) {
 	if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil && r.Header.Get("HX-Request") != "true" {
-		http.Redirect(w, r, fmt.Sprintf("/chat/%d?notice=%s", id, key), http.StatusSeeOther)
+		http.Redirect(w, r, h.sessionURL(id)+"?notice="+key, http.StatusSeeOther)
 		return
 	}
 	http.Error(w, i18n.T(r.Context(), key), status)
 }
 
-func regenerationTarget(r *http.Request, messages []db.ChatMessage) int64 {
-	id, err := strconv.ParseInt(r.URL.Query().Get("regenerate"), 10, 64)
-	if err == nil && len(messages) > 0 {
-		last := messages[len(messages)-1]
-		if last.ID == id && isAIMessage(last.Role) {
-			return id
+func replyActionQuery(id int64, continuing bool) string {
+	if continuing {
+		return fmt.Sprintf("continue=%d", id)
+	}
+	return fmt.Sprintf("regenerate=%d", id)
+}
+
+func requestedReplyAction(r *http.Request, messages []db.ChatMessage) (string, *db.ChatMessage) {
+	for _, action := range []string{"regenerate", "continue"} {
+		id, err := strconv.ParseInt(r.URL.Query().Get(action), 10, 64)
+		if err == nil && len(messages) > 0 {
+			last := &messages[len(messages)-1]
+			if last.ID == id && isAIMessage(last.Role) {
+				return action, last
+			}
 		}
 	}
-	return 0
+	return "", nil
+}
+
+func replyLooksCut(reply db.ChatMessage) bool {
+	if reply.Stopped || reply.FinishReason == "length" || reply.FinishReason == "repetition" {
+		return true
+	}
+	if reply.FinishReason == "stop" {
+		return false
+	}
+	last, _ := utf8.DecodeLastRuneInString(strings.TrimSpace(reply.Content))
+	return last != utf8.RuneError && !strings.ContainsRune(`.!?…"”»’*`, last)
+}
+
+// joinContinuation drops the longest matching suffix at a word boundary.
+// Preserve the model's leading whitespace (or lack of it for a split word).
+func continuationText(content string) string {
+	// Preserve the spacing in an unlabelled answer, especially when
+	// the continuation completes a word that was cut in half.
+	if stripped := stripLeadingLabel(content, []string{"World", "Narrator"}); stripped != content {
+		return " " + stripped
+	}
+	return content
+}
+
+func joinContinuation(previous, continuation string) string {
+	extra := strings.TrimLeftFunc(continuation, unicode.IsSpace)
+	for maxOverlap := min(len(previous), len(extra)); maxOverlap >= 4; maxOverlap-- {
+		start := len(previous) - maxOverlap
+		if start > 0 {
+			before, _ := utf8.DecodeLastRuneInString(previous[:start])
+			first, _ := utf8.DecodeRuneInString(previous[start:])
+			if !utf8.RuneStart(previous[start]) || (unicode.IsLetter(before) && unicode.IsLetter(first)) {
+				continue
+			}
+		}
+		if strings.HasPrefix(extra, previous[start:]) {
+			return previous + extra[maxOverlap:]
+		}
+	}
+	return previous + continuation
 }
 
 func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	messages, err := db.ListMessages(h.DB, sessionID)
 	if err != nil {
-		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
 	if len(messages) == 0 || messages[len(messages)-1].ID != messageID || !isAIMessage(messages[len(messages)-1].Role) {
-		chatActionError(w, r, "chat.regenerate_latest_only", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.regenerate_latest_only", http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d?regenerate=%d", sessionID, messageID), http.StatusSeeOther)
+	query := replyActionQuery(messageID, r.PostFormValue("mode") == "continue")
+	http.Redirect(w, r, h.sessionURL(sessionID)+"?"+query, http.StatusSeeOther)
 }
 
 func (h ChatHandlers) SelectAlternative(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	index, err := strconv.Atoi(r.FormValue("index"))
 	if err != nil || index < 0 {
-		chatActionError(w, r, "chat.alternative_unavailable", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.alternative_unavailable", http.StatusBadRequest)
 		return
 	}
 	current, err := db.GetMessage(h.DB, messageID)
 	if err != nil {
-		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
 	err = db.SelectReplyAlternative(h.DB, current, index)
 	if errors.Is(err, db.ErrReplyChanged) {
-		chatActionError(w, r, "chat.alternative_unavailable", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.alternative_unavailable", http.StatusBadRequest)
 		return
 	}
 	if err != nil {
-		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
 	focus := "alt-next"
 	if index < current.AlternativeIndex {
 		focus = "alt-prev"
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d?focus=%s#%s", sessionID, focus, focus), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("%s?focus=%s#%s", h.sessionURL(sessionID), focus, focus), http.StatusSeeOther)
 }
 
 var errReplyStopped = errors.New("reply stopped by user")
@@ -722,35 +811,35 @@ func (h ChatHandlers) StopReply(w http.ResponseWriter, r *http.Request) {
 func (h ChatHandlers) BranchMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	newSessionID, err := db.BranchSession(h.DB, sessionID, messageID, i18n.T(r.Context(), "chat.branch_suffix"))
 	if err != nil {
-		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", newSessionID), http.StatusSeeOther)
+	http.Redirect(w, r, h.sessionURL(newSessionID), http.StatusSeeOther)
 }
 
 // EditMessage saves a user or AI line. Regeneration also removes the later turns.
 func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	message, err := db.GetMessage(h.DB, messageID)
 	if err != nil || (message.Role != "user" && !isAIMessage(message.Role)) {
-		chatActionError(w, r, "chat.edit_invalid_message", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.edit_invalid_message", http.StatusBadRequest)
 		return
 	}
 	content := strings.TrimSpace(r.FormValue("content"))
 	if content == "" {
-		chatActionError(w, r, "chat.edit_content_required", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.edit_content_required", http.StatusBadRequest)
 		return
 	}
-	location := fmt.Sprintf("/chat/%d", sessionID)
+	location := h.sessionURL(sessionID)
 	mode := r.FormValue("mode")
 	switch {
 	case mode == "save":
@@ -759,16 +848,16 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 		var edited bool
 		edited, err = db.EditMessageAndDeleteLater(h.DB, sessionID, messageID, content)
 		if err == nil && !edited {
-			chatActionError(w, r, "chat.edit_regenerate_latest_user_only", http.StatusBadRequest)
+			h.chatActionError(w, r, "chat.edit_regenerate_latest_user_only", http.StatusBadRequest)
 			return
 		}
 		location += "?reply=1"
 	default:
-		chatActionError(w, r, "chat.edit_invalid_mode", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.edit_invalid_mode", http.StatusBadRequest)
 		return
 	}
 	if err != nil {
-		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, location, http.StatusSeeOther)
@@ -779,19 +868,19 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 func (h ChatHandlers) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID, messageID, err := h.messageIDs(r)
 	if err != nil {
-		chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
+		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
 	if r.FormValue("confirm") != "1" {
 		render(w, r, deleteConfirmDialog("chats", "", i18n.T(r.Context(), "chat.delete_message_title"),
-			fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, messageID), fmt.Sprintf("/chat/%d", sessionID), nil, "chat.delete_message_warning"))
+			fmt.Sprintf("/chat/%d/messages/%d/delete", sessionID, messageID), h.sessionURL(sessionID), nil, "chat.delete_message_warning"))
 		return
 	}
 	if err := db.DeleteMessagesFrom(h.DB, sessionID, messageID); err != nil {
-		chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
+		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", sessionID), http.StatusSeeOther)
+	http.Redirect(w, r, h.sessionURL(sessionID), http.StatusSeeOther)
 }
 
 // Stream is the SSE endpoint. Every session is answered by the world, not
@@ -849,13 +938,20 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	regenerateID := regenerationTarget(r, messages)
+	action, target := requestedReplyAction(r, messages)
+	continuing := action == "continue"
 	var replacement *db.ChatMessage
-	if regenerateID != 0 {
-		last := messages[len(messages)-1]
-		replacement = &last
-		messages = messages[:len(messages)-1]
-	} else if r.URL.Query().Has("regenerate") || len(messages) == 0 || messages[len(messages)-1].Role != "user" {
+	var targetID int64
+	if target != nil {
+		targetID = target.ID
+		if !continuing || replyLooksCut(*target) {
+			replacement = target
+		}
+		if !continuing {
+			messages = messages[:len(messages)-1]
+		}
+	} else if r.URL.Query().Has("regenerate") || r.URL.Query().Has("continue") ||
+		len(messages) == 0 || messages[len(messages)-1].Role != "user" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -901,19 +997,19 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, errReplyStopped) {
 			err = nil
-			if replacement == nil {
+			if target == nil {
 				err = db.SetPromptStopped(h.DB, messages[len(messages)-1], true)
 			}
 			if err == nil {
-				emitNotice("reply-stopped", chatReplyFailure{key: "chat.reply_stopped_before_start", regenerateID: regenerateID})
+				emitNotice("reply-stopped", chatReplyFailure{key: "chat.reply_stopped_before_start", regenerateID: targetID, continuing: continuing})
 				return
 			}
 		}
 		failure := chatReplyFailure{
-			regenerateID: regenerateID,
-			key:          "chat.reply_failed",
-			profile:      profile.Name,
-			detail:       err.Error(),
+			regenerateID: targetID, continuing: continuing,
+			key:     "chat.reply_failed",
+			profile: profile.Name,
+			detail:  err.Error(),
 		}
 		if profile.BaseURL != "" {
 			failure.detail = strings.TrimRight(profile.BaseURL, "/") + "/chat/completions\n" + failure.detail
@@ -923,14 +1019,14 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 			(errors.As(err, &networkError) && networkError.Timeout())) {
 			failure.key = "chat.model_unreachable"
 		}
-		if replacement == nil {
+		if target == nil {
 			failure.messageID = messages[len(messages)-1].ID
 			h.setReplyFailure(session.ID, failure)
 		}
 		emitNotice("reply-error", failure)
 	}
 
-	if replacement == nil && messages[len(messages)-1].Stopped {
+	if target == nil && messages[len(messages)-1].Stopped {
 		if resetErr := db.SetPromptStopped(h.DB, messages[len(messages)-1], false); resetErr != nil {
 			emitError(resetErr)
 			return
@@ -955,10 +1051,14 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	emit := func(text string) {
 		streamed.WriteString(text)
 		fmt.Fprint(w, "event: token\n")
-		emitRaw(w, flusher, formatMessageContent(r.Context(), stripLeadingLabel(streamed.String(), []string{"World", "Narrator"})))
+		content := stripLeadingLabel(streamed.String(), []string{"World", "Narrator"})
+		if continuing && replacement != nil {
+			content = joinContinuation(replacement.Content, continuationText(streamed.String()))
+		}
+		emitRaw(w, flusher, formatMessageContent(r.Context(), content))
 	}
 
-	reply, ok := h.streamWorldReply(r.WithContext(generation), w, session, profile, persona, characters, messages, replacement, emit, emitError)
+	reply, ok := h.streamWorldReply(r.WithContext(generation), w, session, profile, persona, characters, messages, replacement, continuing, emit, emitError)
 	if !ok || r.Context().Err() != nil {
 		return
 	}
@@ -970,8 +1070,12 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 	var final strings.Builder
 	final.WriteString(`<div id="live" hx-swap-oob="true" data-saved-reply>`)
+	position := len(messages) + 1
+	if continuing && replacement != nil {
+		position--
+	}
 	for _, d := range display {
-		if err := MessageBlock(session.ID, d, len(messages)+1, true, false).Render(r.Context(), &final); err != nil {
+		if err := MessageBlock(session.ID, d, position, true, false).Render(r.Context(), &final); err != nil {
 			emitError(err)
 			return
 		}
@@ -1009,7 +1113,7 @@ func emitRaw(w http.ResponseWriter, flusher http.Flusher, payload string) {
 // streamWorldReply is the one and only reply path: a single completion,
 // voiced as the world rather than any character, free to narrate whoever
 // the moment calls for.
-func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, session db.Session, profile db.BackendProfile, persona db.Persona, characters []db.CharacterCard, history []db.ChatMessage, replacement *db.ChatMessage, emit func(string), emitError func(error)) (db.ChatMessage, bool) {
+func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, session db.Session, profile db.BackendProfile, persona db.Persona, characters []db.CharacterCard, history []db.ChatMessage, replacement *db.ChatMessage, continuing bool, emit func(string), emitError func(error)) (db.ChatMessage, bool) {
 	settings, err := db.GetAppSettings(h.DB)
 	if err != nil {
 		emitError(err)
@@ -1024,7 +1128,21 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		}
 		lorebookContent = resolveLorebookContent(entries, lastUserMessageContent(history), defaultProbabilityRoll)
 	}
-	chatMessages, dropped, stillOverBudget := buildNarratorMessages(settings.SystemPromptTemplate, persona, characters, lorebookContent, history, settings.ContextBudgetChars, settings.Language)
+	budget := settings.ContextBudgetChars
+	var instruction string
+	if continuing {
+		instruction = "Advance the scene with a new narrator reply through the world and its other characters. Leave the player's persona to the player."
+		if replacement != nil {
+			instruction = "Continue the previous reply exactly where it was cut, even mid-word. Output only the missing continuation, including any needed leading space. Do not repeat any of the existing reply."
+		}
+		if budget > 0 {
+			budget = max(1, budget-utf8.RuneCountInString(instruction))
+		}
+	}
+	chatMessages, dropped, stillOverBudget := buildNarratorMessages(settings.SystemPromptTemplate, persona, characters, lorebookContent, history, budget, settings.Language)
+	if continuing {
+		chatMessages = append(chatMessages, llmclient.Message{Role: "user", Content: instruction})
+	}
 	if dropped > 0 || stillOverBudget {
 		// Never silent: logged server-side, and shown on the chat page
 		// via an out-of-band swap into its #context-trim-notice live
@@ -1045,7 +1163,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	var abortedPattern string
-	err = llmclient.StreamChat(ctx, profile, chatMessages, func(token string) {
+	finishReason, err := llmclient.StreamChatWithFinishReason(ctx, profile, chatMessages, func(token string) {
 		full.WriteString(token)
 		emit(token)
 		if abortedPattern != "" {
@@ -1058,6 +1176,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		}
 	})
 	if abortedPattern != "" {
+		finishReason = "repetition"
 		// Our own cancel(), not a real backend failure — strip the
 		// repeated junk off the end before saving so it doesn't poison
 		// next turn's context budget too, and tell Lord why the reply
@@ -1084,8 +1203,21 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		}
 		return db.ChatMessage{}, false
 	}
-	msg := db.ChatMessage{SessionID: session.ID, Role: "narrator", Content: content, Stopped: r.Context().Err() != nil}
-	if replacement != nil {
+	msg := db.ChatMessage{
+		SessionID:    session.ID,
+		Role:         "narrator",
+		Content:      content,
+		Stopped:      r.Context().Err() != nil,
+		FinishReason: finishReason,
+	}
+	if continuing && replacement != nil {
+		msg.Content = strings.TrimRightFunc(joinContinuation(replacement.Content, continuationText(full.String())), unicode.IsSpace)
+		if msg.Content == replacement.Content {
+			emitError(errors.New("backend repeated the existing reply without continuing"))
+			return db.ChatMessage{}, false
+		}
+		msg, err = db.ExtendReply(h.DB, *replacement, msg)
+	} else if replacement != nil {
 		msg, err = db.AppendReplyAlternative(h.DB, *replacement, msg)
 	} else {
 		msg.ID, err = db.CreateNarratorReply(h.DB, msg, history[len(history)-1])
@@ -1255,7 +1387,7 @@ func stripTrailingRepeats(s, pattern string) string {
 // of the whole template — see that function's own doc comment for why
 // it's a preamble rather than a template placeholder.
 func buildNarratorPrompt(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, language string) string {
-	prompt := languageInstruction(language) + template
+	prompt := languageInstruction(language) + db.SystemPromptWithPersonaRule(template)
 	prompt = strings.ReplaceAll(prompt, "{{persona_name}}", persona.Name)
 	prompt = strings.ReplaceAll(prompt, "{{persona_description}}", persona.Description)
 	prompt = strings.ReplaceAll(prompt, "{{characters}}", renderCharactersBlock(characters, persona.Name))

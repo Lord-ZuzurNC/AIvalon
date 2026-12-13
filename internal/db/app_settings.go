@@ -32,10 +32,8 @@ type AppSettings struct {
 	Language string
 }
 
-// DefaultSystemPromptTemplate mirrors the seed/migration-updated value in
-// internal/db/migrations (00002 then 00003), so "reset to default" in
-// Settings doesn't need its own round-trip to re-read it.
-const DefaultSystemPromptTemplate = `You are a skilled, creative author collaborating on an immersive interactive story with {{persona_name}}. Your role is to narrate the world and give voice to its characters, advancing the story in ways that are engaging, coherent, and true to the established tone. You are the narrator — not any single character in it.
+// legacySystemPromptTemplate mirrors the seeded default in migration 00003.
+const legacySystemPromptTemplate = `You are a skilled, creative author collaborating on an immersive interactive story with {{persona_name}}. Your role is to narrate the world and give voice to its characters, advancing the story in ways that are engaging, coherent, and true to the established tone. You are the narrator — not any single character in it.
 
 Guidelines:
 - Write in third-person limited perspective unless a character card specifies otherwise.
@@ -58,6 +56,25 @@ Formatting rules:
 
 If {{persona_name}} asks one character to relay something to another and report back, narrate the whole exchange, including the other character's actual reply, not just the first character's side of it.`
 
+const PersonaTurnInstruction = "Never write the player's persona's dialogue, actions, thoughts, or decisions. Stop and hand the turn back whenever the persona must act."
+
+const legacyPersonaRule = "- Never write {{persona_name}}'s actions, words, or decisions — only react to what they actually said.\n"
+
+var DefaultSystemPromptTemplate = strings.Replace(legacySystemPromptTemplate, legacyPersonaRule, "", 1) + "\n\n" + PersonaTurnInstruction
+
+// SystemPromptWithPersonaRule upgrades the old default and enforces the rule
+// at the end of both default and customized prompts.
+func SystemPromptWithPersonaRule(template string) string {
+	if template == legacySystemPromptTemplate {
+		return DefaultSystemPromptTemplate
+	}
+	template = strings.TrimRight(template, " \t\r\n")
+	if strings.HasSuffix(template, "\n\n"+PersonaTurnInstruction) {
+		return template
+	}
+	return template + "\n\n" + PersonaTurnInstruction
+}
+
 func GetAppSettings(db *sql.DB) (AppSettings, error) {
 	var s AppSettings
 	var whitelist string
@@ -65,6 +82,9 @@ func GetAppSettings(db *sql.DB) (AppSettings, error) {
 		Scan(&s.SystemPromptTemplate, &whitelist, &s.ContextBudgetChars, &s.Language)
 	if err != nil {
 		return AppSettings{}, fmt.Errorf("getting app settings: %w", err)
+	}
+	if s.SystemPromptTemplate == legacySystemPromptTemplate {
+		s.SystemPromptTemplate = DefaultSystemPromptTemplate
 	}
 	s.PNGImportWhitelist = SplitHostList(whitelist)
 	return s, nil

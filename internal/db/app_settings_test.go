@@ -53,3 +53,15 @@ func TestSplitHostList(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSystemPromptWithPersonaRule(t *testing.T) {
+	for _, template := range []string{legacySystemPromptTemplate, DefaultSystemPromptTemplate, "Custom narrator instructions."} {
+		got := SystemPromptWithPersonaRule(template)
+		if !strings.HasSuffix(got, PersonaTurnInstruction) || strings.Count(got, PersonaTurnInstruction) != 1 {
+			t.Errorf("expected exactly one final persona-turn instruction in %q", got)
+		}
+		if template == legacySystemPromptTemplate && got != DefaultSystemPromptTemplate {
+			t.Errorf("legacy default did not upgrade: %q", got)
+		}
+	}
+}

@@ -677,7 +677,7 @@ func vaultTabs(ctx context.Context, v VaultContents) []vaultTab {
 		tabs[0].Create = "session-modal"
 	}
 	for _, s := range v.Sessions {
-		tabs[0].Items = append(tabs[0].Items, vaultItem{s.ID, s.Title, fmt.Sprintf("/chat/%d", s.ID), fmt.Sprintf("/chat/%d/delete", s.ID)})
+		tabs[0].Items = append(tabs[0].Items, vaultItem{s.ID, s.Title, fmt.Sprintf("/vault/chat/%d", s.ID), fmt.Sprintf("/chat/%d/delete", s.ID)})
 	}
 	for _, c := range v.Characters {
 		tabs[1].Items = append(tabs[1].Items, vaultItem{c.ID, c.Name, fmt.Sprintf("/characters/%d/edit", c.ID), fmt.Sprintf("/characters/%d/delete", c.ID)})

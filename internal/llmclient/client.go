@@ -30,6 +30,13 @@ type Message struct {
 // needed for the backend to actually stop generating instead of just losing
 // its audience.
 func StreamChat(ctx context.Context, profile db.BackendProfile, messages []Message, onToken func(string)) error {
+	_, err := StreamChatWithFinishReason(ctx, profile, messages, onToken)
+	return err
+}
+
+// StreamChatWithFinishReason also reports the backend's final finish_reason,
+// when provided. OpenAI-compatible backends use "length" for a token limit.
+func StreamChatWithFinishReason(ctx context.Context, profile db.BackendProfile, messages []Message, onToken func(string)) (string, error) {
 	body := map[string]any{"messages": messages, "stream": true}
 	if profile.Model != "" {
 		body["model"] = profile.Model
@@ -39,13 +46,13 @@ func StreamChat(ctx context.Context, profile db.BackendProfile, messages []Messa
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return fmt.Errorf("encoding request: %w", err)
+		return "", fmt.Errorf("encoding request: %w", err)
 	}
 
 	url := strings.TrimRight(profile.BaseURL, "/") + "/chat/completions"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
-		return fmt.Errorf("building request: %w", err)
+		return "", fmt.Errorf("building request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if profile.APIKey != "" {
@@ -54,7 +61,7 @@ func StreamChat(ctx context.Context, profile db.BackendProfile, messages []Messa
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("calling backend: %w", err)
+		return "", fmt.Errorf("calling backend: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -66,11 +73,12 @@ func StreamChat(ctx context.Context, profile db.BackendProfile, messages []Messa
 		// error string, which flows straight into the chat's SSE
 		// error event) unbounded.
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("backend returned %s: %s", resp.Status, b)
+		return "", fmt.Errorf("backend returned %s: %s", resp.Status, b)
 	}
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	var finishReason string
 	for scanner.Scan() {
 		data, ok := strings.CutPrefix(scanner.Text(), "data: ")
 		if !ok || data == "[DONE]" {
@@ -78,7 +86,8 @@ func StreamChat(ctx context.Context, profile db.BackendProfile, messages []Messa
 		}
 		var chunk struct {
 			Choices []struct {
-				Delta struct {
+				FinishReason string `json:"finish_reason"`
+				Delta        struct {
 					Content string `json:"content"`
 				} `json:"delta"`
 			} `json:"choices"`
@@ -87,10 +96,13 @@ func StreamChat(ctx context.Context, profile db.BackendProfile, messages []Messa
 			continue // a malformed/heartbeat line shouldn't abort an otherwise-good stream
 		}
 		for _, c := range chunk.Choices {
+			if c.FinishReason != "" {
+				finishReason = c.FinishReason
+			}
 			if c.Delta.Content != "" {
 				onToken(c.Delta.Content)
 			}
 		}
 	}
-	return scanner.Err()
+	return finishReason, scanner.Err()
 }

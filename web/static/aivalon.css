@@ -1661,20 +1661,12 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	background: var(--night-scrim);
 }
 
-@media (min-width: 1200px) {
-	body:has(.session-panel[open]) {
-		--session-panel-gutter: min(30vw, 23rem);
-	}
-
-	body > main:has(.session-panel[open]) {
-		margin-right: var(--session-panel-gutter);
-	}
-
+@media (width >= 640px) {
 	.session-panel {
-		inset: var(--session-panel-top, 1.5rem) 1rem auto auto;
-		width: calc(var(--session-panel-gutter) - 1rem);
-		max-height: calc(100dvh - var(--session-panel-top, 1.5rem) - 1rem);
-		border-radius: var(--pico-border-radius);
+		inset: 0 0 0 auto;
+		height: 100dvh;
+		max-height: 100dvh;
+		border-radius: var(--pico-border-radius) 0 0 var(--pico-border-radius);
 	}
 }
 
@@ -1821,8 +1813,25 @@ body > main:has(.chat-page-bg) {
 	flex-direction: column;
 }
 
-.chat-page-bg > .back-link-bar {
-	display: none;
+.chat-header .back-link-bar {
+	position: static;
+	margin: 0;
+	padding: 0;
+	flex: none;
+}
+
+.chat-header .back-link {
+	font-size: 0.8rem;
+	white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+	.chat-header .back-link {
+		display: grid;
+		align-items: center;
+		min-height: 44px;
+		padding-inline: 0.25rem;
+	}
 }
 
 /* Only a session WITH a background image breaks out of <main>'s own
@@ -1844,6 +1853,9 @@ body > main:has(.chat-page-bg) {
    margins and the width's "+ 3rem" cancel out exactly regardless of
    how wide the sidebar is. */
 .has-bg-image {
+	background-size: cover;
+	background-position: center;
+	background-attachment: fixed;
 	border-radius: 0;
 	margin-left: -1.5rem;
 	margin-right: -1.5rem;
@@ -1866,7 +1878,7 @@ body > main:has(.chat-page-bg) {
 	bottom: 0;
 	z-index: 12;
 	border-top: 1px solid var(--pico-muted-border-color);
-	background: var(--pico-background-color);
+	background: var(--night-scrim);
 	padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
 }
 
@@ -2545,7 +2557,7 @@ body > main:has(.chat-page-bg) {
 	padding: 0.55rem var(--chat-message-inset);
 	border: none;
 	border-radius: 1rem;
-	background: var(--pico-card-background-color);
+	background: color-mix(in srgb, var(--pico-card-background-color) 45%, transparent);
 }
 
 /* Flatter corner on the speaker's own side. */
@@ -2557,7 +2569,7 @@ body > main:has(.chat-page-bg) {
 .chat-bubbles .message-user {
 	align-self: flex-end;
 	border-bottom-right-radius: var(--bubble-speaker-corner);
-	background: var(--pico-card-sectioning-background-color);
+	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 45%, transparent);
 }
 
 /* A short bubble is content-sized; give the edit textarea room. */
@@ -2589,7 +2601,7 @@ body > main:has(.chat-page-bg) {
 
 .chat-bubbles.has-bg-image .message-user {
 	border-bottom-right-radius: var(--bubble-speaker-corner);
-	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 98%, transparent);
+	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 95%, transparent);
 }
 
 /* backdrop-filter makes each .message its own stacking context, which
@@ -2699,6 +2711,11 @@ body > main:has(.chat-page-bg) {
 	line-height: 1;
 }
 
+.reply-alternatives .reply-continue {
+	font-size: inherit;
+	padding-inline: 0.4rem;
+}
+
 .reply-alternatives button[aria-disabled="true"] {
 	opacity: 0.5;
 	cursor: default;
@@ -2715,8 +2732,12 @@ body > main:has(.chat-page-bg) {
 	}
 }
 
+.reply-pending {
+	padding: 0 0.75rem 0.4rem;
+	color: var(--aivalon-parchment);
+}
+
 .reply-notice,
-.reply-pending,
 .reply-error-detail {
 	padding: 0.4rem 0.75rem;
 	background: var(--pico-card-background-color);
@@ -2829,6 +2850,11 @@ body > main:has(.chat-page-bg) {
 	background: transparent;
 	color: inherit;
 	box-shadow: none;
+}
+
+.composer-hint .composer-format {
+	color: var(--aivalon-parchment);
+	font-size: inherit;
 }
 
 .composer-hint button:hover {

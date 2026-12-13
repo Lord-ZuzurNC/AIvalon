@@ -321,8 +321,8 @@ func TestVaultedItemsReturnToVaultTab(t *testing.T) {
 	if l := loc(multipartPost(t, ch.Update, map[string]string{"name": "Merlin"}, id(f.cardA), cookie)); l != "/vault?tab=characters" {
 		t.Errorf("vaulted character save → %q", l)
 	}
-	if body := get(chat.Show, "/x", id(f.session), cookie).Body.String(); !strings.Contains(body, `<a href="/vault?tab=chats" class="back-link">`) {
-		t.Error("vaulted session back-link should be /vault?tab=chats")
+	if body := get(chat.ShowVault, fmt.Sprintf("/vault/chat/%d", f.session), id(f.session), cookie).Body.String(); !strings.Contains(body, `<a href="/vault" class="back-link">`) {
+		t.Error("vaulted session back-link should be /vault")
 	}
 	if body := get(wh.Show, "/x", id(f.lorebook), cookie).Body.String(); !strings.Contains(body, `<a href="/vault?tab=worlds" class="back-link">`) {
 		t.Error("vaulted lorebook back-link should be /vault?tab=worlds")

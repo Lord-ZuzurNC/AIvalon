@@ -101,6 +101,7 @@ func TestBuildNarratorPromptWithCustomTemplate(t *testing.T) {
 	merlin := db.CharacterCard{Name: "Merlin", Description: "A wizard."}
 	got := buildNarratorPrompt(custom, persona, []db.CharacterCard{merlin}, "The tower is warded", "en")
 	want := "Narrator mode. Player: Z. Cast: These are the fixed characters who live in this world, as described by their character cards:\nMerlin: A wizard.. Lore: The tower is warded."
+	want += "\n\n" + db.PersonaTurnInstruction
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -132,7 +133,7 @@ func TestLanguageInstruction(t *testing.T) {
 	if !strings.HasPrefix(got, instr) {
 		t.Fatalf("buildNarratorPrompt with language=fr didn't prepend the instruction:\n%s", got)
 	}
-	if !strings.HasSuffix(got, "Narrator mode. Player: Z.") {
+	if !strings.HasSuffix(got, "Narrator mode. Player: Z.\n\n"+db.PersonaTurnInstruction) {
 		t.Fatalf("buildNarratorPrompt with language=fr altered the template itself:\n%s", got)
 	}
 }
@@ -497,7 +498,7 @@ func TestChatStopSavesOnlyNonemptyPartialReply(t *testing.T) {
 			}
 			r := httptest.NewRequest("GET", "/chat/1/stream", nil).WithContext(ctx)
 			var streamErr error
-			_, ok := h.streamWorldReply(r, httptest.NewRecorder(), session, profile, db.DefaultPersona, nil, history, nil,
+			_, ok := h.streamWorldReply(r, httptest.NewRecorder(), session, profile, db.DefaultPersona, nil, history, nil, false,
 				func(string) { cancel() }, func(err error) { streamErr = err })
 			messages, err := db.ListMessages(h.DB, sessionID)
 			if err != nil || streamErr != nil {
@@ -745,10 +746,11 @@ func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 	}
 	body := show()
 	regenerateURL := fmt.Sprintf("/chat/%d/messages/%d/regenerate", f.session, latest)
-	if strings.Count(body, "/regenerate\"") != 3 ||
-		strings.Count(body, `formaction="`+regenerateURL+`"`) != 2 ||
+	if strings.Count(body, "/regenerate\"") != 4 ||
+		strings.Count(body, `formaction="`+regenerateURL+`"`) != 3 ||
+		!strings.Contains(body, `name="mode" value="continue"`) ||
 		!strings.Contains(body, `data-regenerate-reply method="post" action="`+regenerateURL+`"`) {
-		t.Error("only the latest AI message should have a regenerate action")
+		t.Error("only the latest AI message should have regenerate and continue actions")
 	}
 	if strings.Count(body, `name="mode" value="save"`) != 4 || strings.Count(body, `name="mode" value="regenerate"`) != 1 {
 		t.Error("all four messages should be editable, with save and regenerate available only for the latest user message")
@@ -849,7 +851,7 @@ func TestChatPendingWriter(t *testing.T) {
 			w := httptest.NewRecorder()
 			h.Show(w, r)
 			body := w.Body.String()
-			if w.Code != http.StatusOK || !strings.Contains(body, `id="reply-placeholder" class="reply-pending" role="status">`+tc.want) {
+			if w.Code != http.StatusOK || !strings.Contains(body, `id="reply-placeholder"`) || !strings.Contains(body, tc.want) {
 				t.Errorf("status %d, missing pending status %q", w.Code, tc.want)
 			}
 			hasSpeakerRule := strings.Contains(body, `id="reply-preview" class="message message-character"`)

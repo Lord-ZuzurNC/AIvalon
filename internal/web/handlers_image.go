@@ -176,7 +176,7 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("session %d: couldn't unload the image backend's checkpoint after generating: %v", sessionID, unloadErr)
 	}
 
-	dest := fmt.Sprintf("/chat/%d", sessionID)
+	dest := chatURL(sessionID, session.IsVaulted)
 	if r.Header.Get("HX-Request") == "" {
 		http.Redirect(w, r, dest, http.StatusSeeOther)
 		return
@@ -212,7 +212,7 @@ func (h ChatHandlers) SetImagePreset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/chat/%d", id), http.StatusSeeOther)
+	http.Redirect(w, r, h.sessionURL(id), http.StatusSeeOther)
 }
 
 // suggestPromptTimeout bounds the one-shot LLM call: short relative to

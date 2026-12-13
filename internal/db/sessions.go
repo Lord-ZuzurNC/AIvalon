@@ -36,6 +36,7 @@ type ChatMessage struct {
 	ImagePath        string
 	AlternativeIndex int
 	Stopped          bool
+	FinishReason     string
 }
 
 // SessionPreview contains the list metadata for a non-vaulted session.
@@ -162,7 +163,7 @@ func DeleteSession(db *sql.DB, id int64) error {
 
 func ListMessages(db *sql.DB, sessionID int64) ([]ChatMessage, error) {
 	rows, err := db.Query(
-		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped FROM messages WHERE session_id = ? ORDER BY created_at, id`,
+		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped, finish_reason FROM messages WHERE session_id = ? ORDER BY created_at, id`,
 		sessionID,
 	)
 	if err != nil {
@@ -173,7 +174,7 @@ func ListMessages(db *sql.DB, sessionID int64) ([]ChatMessage, error) {
 	var messages []ChatMessage
 	for rows.Next() {
 		var m ChatMessage
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped); err != nil {
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped, &m.FinishReason); err != nil {
 			return nil, fmt.Errorf("scanning message: %w", err)
 		}
 		messages = append(messages, m)
@@ -190,8 +191,8 @@ func CreateMessage(db *sql.DB, m ChatMessage) (int64, error) {
 		imagePath = m.ImagePath
 	}
 	res, err := db.Exec(
-		`INSERT INTO messages (session_id, role, character_card_id, content, image_path) VALUES (?, ?, ?, ?, ?)`,
-		m.SessionID, m.Role, characterCardID, m.Content, imagePath,
+		`INSERT INTO messages (session_id, role, character_card_id, content, image_path, stopped, finish_reason) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		m.SessionID, m.Role, characterCardID, m.Content, imagePath, m.Stopped, m.FinishReason,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("creating message: %w", err)
@@ -203,11 +204,11 @@ func CreateMessage(db *sql.DB, m ChatMessage) (int64, error) {
 // message. A concurrent send, edit, or reply may have superseded the stream.
 func CreateNarratorReply(db *sql.DB, reply, prompt ChatMessage) (int64, error) {
 	res, err := db.Exec(`
-		INSERT INTO messages (session_id, role, content, stopped)
-		SELECT session_id, 'narrator', ?, ? FROM messages
-		WHERE id = ? AND session_id = ? AND role = 'user' AND content = ?
-		  AND id = (SELECT MAX(id) FROM messages WHERE session_id = ?)`,
-		reply.Content, reply.Stopped, prompt.ID, reply.SessionID, prompt.Content, reply.SessionID,
+		INSERT INTO messages (session_id, role, content, stopped, finish_reason)
+		SELECT session_id, 'narrator', ?, ?, ? FROM messages
+		WHERE id = ? AND session_id = ? AND role = ? AND content = ? AND alternative_idx = ?
+		  AND id = (SELECT id FROM messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
+		reply.Content, reply.Stopped, reply.FinishReason, prompt.ID, reply.SessionID, prompt.Role, prompt.Content, prompt.AlternativeIndex, reply.SessionID,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("saving narrator reply: %w", err)
@@ -263,8 +264,8 @@ func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content s
 func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {
 	var m ChatMessage
 	err := db.QueryRow(
-		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped FROM messages WHERE id = ?`, id,
-	).Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped)
+		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped, finish_reason FROM messages WHERE id = ?`, id,
+	).Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped, &m.FinishReason)
 	if err != nil {
 		return ChatMessage{}, fmt.Errorf("getting message %d: %w", id, err)
 	}
@@ -274,7 +275,7 @@ func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {
 // UpdateMessageContent is Edit's write — see DeleteMessagesFrom for the
 // "and everything that followed is now stale" half of Edit.
 func UpdateMessageContent(db *sql.DB, id int64, content string) error {
-	_, err := db.Exec(`UPDATE messages SET content = ?, stopped = CASE WHEN role = 'user' THEN 0 ELSE stopped END WHERE id = ?`, content, id)
+	_, err := db.Exec(`UPDATE messages SET content = ?, stopped = CASE WHEN role = 'user' THEN 0 ELSE stopped END, finish_reason = '' WHERE id = ?`, content, id)
 	if err != nil {
 		return fmt.Errorf("updating message %d: %w", id, err)
 	}
@@ -338,6 +339,8 @@ func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (i
 			CharacterCardID: m.CharacterCardID,
 			Content:         m.Content,
 			ImagePath:       m.ImagePath,
+			Stopped:         m.Stopped,
+			FinishReason:    m.FinishReason,
 		}); err != nil {
 			return 0, fmt.Errorf("copying message %d into branch: %w", m.ID, err)
 		}
@@ -371,6 +374,8 @@ func DuplicateSession(db *sql.DB, sessionID int64, suffix string) (int64, error)
 			CharacterCardID: m.CharacterCardID,
 			Content:         m.Content,
 			ImagePath:       m.ImagePath,
+			Stopped:         m.Stopped,
+			FinishReason:    m.FinishReason,
 		}); err != nil {
 			return 0, fmt.Errorf("copying message %d into duplicate: %w", m.ID, err)
 		}
