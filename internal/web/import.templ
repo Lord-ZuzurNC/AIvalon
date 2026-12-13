@@ -6,6 +6,10 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
+templ modalError(message string) {
+	<p class="danger-text" role="alert">{ message }</p>
+}
+
 // ImportCrossConfirmPage is shown instead of a plain error when an
 // upload parses cleanly as the *other* kind of JSON (a Character Card
 // dropped into World's importer, or a bare lorebook dropped into

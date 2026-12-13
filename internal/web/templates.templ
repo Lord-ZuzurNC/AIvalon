@@ -74,6 +74,7 @@ templ pageLayout(title, active string, chat bool) {
 			<main>
 				{ children... }
 			</main>
+			<div id="vault-access-slot"></div>
 			<script>
 				// The <head> script above already set the class before
 				// first paint — this just syncs the toggle button's own
@@ -340,21 +341,16 @@ templ a11yScript() {
 
 templ navLink(href, id, active string) {
 	{{ label := i18n.T(ctx, "nav."+id) }}
-	if active == id {
-		<li>
-			<a href={ templ.URL(href) } aria-current="page" title={ label }>
-				<span class="nav-label">{ label }</span>
-				<span class="nav-initial" aria-hidden="true">@navIcon(id)</span>
-			</a>
-		</li>
-	} else {
-		<li>
-			<a href={ templ.URL(href) } title={ label }>
-				<span class="nav-label">{ label }</span>
-				<span class="nav-initial" aria-hidden="true">@navIcon(id)</span>
-			</a>
-		</li>
-	}
+	<li>
+		<a href={ templ.URL(href) } if active == id { aria-current="page" } title={ label } if id == "vault" {
+			hx-get={ href }
+			hx-target="#vault-access-slot"
+			aria-haspopup="dialog"
+		}>
+			<span class="nav-label">{ label }</span>
+			<span class="nav-initial" aria-hidden="true">@navIcon(id)</span>
+		</a>
+	</li>
 }
 
 // languageSwitcher is the small language-code badge Lord asked for,
@@ -515,42 +511,27 @@ templ Avatar(imagePath, name string) {
 	}
 }
 
-// vignetteCard is one item in a Grid-view listing (World/Character) —
-// a portrait rounded-corner card, the image filling it (or a flat
-// fallback matching Avatar's own "no image yet" treatment, just
-// bigger) and the name bolded over a bottom gradient so it stays
-// legible against any image. href is wherever the row's own link
-// normally goes (the lorebook or character edit page); deleteAction
-// is the same POST target the List view's "Delete" row already uses
-// — the <a> and the delete <form> are siblings (not nested — a form
-// inside an anchor is invalid HTML) so the trash icon stays clickable
-// on top of the full-card link underneath it.
-//
-// vaultAction is the item's /vault/{kind}/{id}/in route — the top-
-// center padlock. These grids only ever list non-vaulted items, so it
-// only ever means "hide this one", never a toggle.
-templ vignetteCard(href, imagePath, name, deleteAction, vaultAction string, chatCount, vaultedCount int) {
+templ libraryDialogHeader(title string, titleIDs ...string) {
+	<header>
+		<button type="button" aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
+		<strong if len(titleIDs) != 0 { id={ titleIDs[0] } }>{ title }</strong>
+	</header>
+}
+
+templ vignetteCard(href, imagePath, name, deleteAction string, vaultAction MenuAction, chatCount, vaultedCount int, lorebook bool) {
 	<div class="vignette-card" data-search-name={ name }>
-		<a href={ templ.URL(href) } class="vignette-card-link">
+		<a href={ templ.URL(href) } class="vignette-card-link" if lorebook {
+			hx-get={ href }
+			hx-target="#lorebook-detail-modal"
+			aria-haspopup="dialog"
+		}>
 			@vignetteFace(imagePath, name)
 		</a>
 		@chatCountBadge(chatCount, vaultedCount)
-		<form method="post" action={ templ.URL(vaultAction) } class="vignette-vault">
-			<button type="submit" aria-label={ fmt.Sprintf(i18n.T(ctx, "common.hide_into_vault"), name) } title={ fmt.Sprintf(i18n.T(ctx, "common.hide_into_vault"), name) }>
-				<span aria-hidden="true">@navIcon("vault")</span>
-			</button>
-		</form>
-		<form method="post" action={ templ.URL(deleteAction) } class="vignette-delete">
-			<button type="submit" aria-label={ fmt.Sprintf(i18n.T(ctx, "common.delete_label"), name) } title={ fmt.Sprintf(i18n.T(ctx, "common.delete_label"), name) }>
-				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M4 7h16"></path>
-					<path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"></path>
-					<path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"></path>
-					<path d="M10 11v6"></path>
-					<path d="M14 11v6"></path>
-				</svg>
-			</button>
-		</form>
+		@OptionsMenu("options-grid-" + href, []MenuAction{
+			vaultAction,
+			{Label: i18n.T(ctx, "common.action_delete"), Action: deleteAction, Danger: true},
+		})
 	</div>
 }
 
@@ -607,7 +588,9 @@ templ viewToggleScript() {
 			var GLYPH = { grid: "⊞", list: "☰" };
 			var LABEL = { grid: toggle.dataset.labelGrid, list: toggle.dataset.labelList };
 			function apply(view) {
-				document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
+				var scope = document.querySelector('[data-search-scope="' + toggle.dataset.viewKey + '"]');
+				if (!scope) return;
+				scope.querySelectorAll("[data-view-panel]").forEach(function (panel) {
 					panel.hidden = panel.dataset.viewPanel !== view;
 				});
 				toggle.textContent = GLYPH[view];
@@ -655,6 +638,7 @@ type MenuAction struct {
 	Action      string
 	Danger      bool
 	DeleteQuote *string
+	DialogID string
 }
 
 // OptionsMenu is the "⋮" dropdown that replaced every row's separate
@@ -671,6 +655,8 @@ templ OptionsMenu(menuID string, actions []MenuAction) {
 			for _, a := range actions {
 				if a.Href != "" {
 					<a href={ templ.URL(a.Href) } role="menuitem">{ a.Label }</a>
+				} else if a.DialogID != "" {
+					<button type="button" role="menuitem" aria-haspopup="dialog" data-open-dialog={ a.DialogID }>{ a.Label }</button>
 				} else if a.Danger {
 					<form method="post" action={ templ.URL(a.Action) } if a.DeleteQuote != nil { data-delete-excerpt={ *a.DeleteQuote } }>
 						<button type="submit" class="danger" role="menuitem">{ a.Label }</button>
@@ -764,6 +750,7 @@ templ tabsScript() {
 templ ImportModal(modalID, action string, vaulted bool) {
 	<dialog id={ modalID }>
 		<article>
+			{{ errorTarget := "#" + modalID + "-error" }}
 			<header>
 				<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
 				<strong>{ i18n.T(ctx, "common.import") }</strong>
@@ -774,7 +761,8 @@ templ ImportModal(modalID, action string, vaulted bool) {
 					<button type="button" role="tab" class="tab-btn" data-tab-target="url" aria-selected="false" onclick="switchTabs(this)">{ i18n.T(ctx, "common.import_from_url") }</button>
 				</div>
 				<div data-tab-panel="computer">
-					<form method="post" action={ templ.URL(action) } enctype="multipart/form-data">
+					<form method="post" action={ templ.URL(action) } enctype="multipart/form-data"
+						hx-post={ action } hx-encoding="multipart/form-data" hx-target={ errorTarget }>
 						if vaulted {
 							<input type="hidden" name="vault" value="1"/>
 						}
@@ -783,7 +771,7 @@ templ ImportModal(modalID, action string, vaulted bool) {
 					</form>
 				</div>
 				<div data-tab-panel="url" hidden="hidden">
-					<form method="post" action={ templ.URL(action) }>
+					<form method="post" action={ templ.URL(action) } hx-post={ action } hx-target={ errorTarget }>
 						if vaulted {
 							<input type="hidden" name="vault" value="1"/>
 						}
@@ -795,6 +783,9 @@ templ ImportModal(modalID, action string, vaulted bool) {
 						<button type="submit">{ i18n.T(ctx, "common.import") }</button>
 					</form>
 				</div>
+			</div>
+			<div id={ modalID + "-error" } aria-live="polite"
+				hx-on::before-swap="if (event.detail.xhr.getResponseHeader('X-Import-Error')) event.detail.shouldSwap = true">
 			</div>
 		</article>
 	</dialog>

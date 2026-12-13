@@ -63,7 +63,7 @@ func (h WorldHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		renderVaultLocked(w, r, h.DB)
 		return
 	}
-	render(w, r, LorebookPage(book, entries, nil, newPager(r, fmt.Sprintf("/world/%d", book.ID), len(entries), listPageSize)))
+	renderBook(w, r, book, entries, nil, newPager(r, fmt.Sprintf("/world/%d", book.ID), len(entries), listPageSize))
 }
 
 func (h WorldHandlers) Update(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +218,16 @@ func (h WorldHandlers) EntryEditForm(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	render(w, r, LorebookPage(book, entries, &entry, pager))
+	renderBook(w, r, book, entries, &entry, pager)
+}
+
+func renderBook(w http.ResponseWriter, r *http.Request, book db.Lorebook, entries []db.LorebookEntry, editing *db.LorebookEntry, pager Pager) {
+	w.Header().Add("Vary", "HX-Request")
+	if isHTMX(r) {
+		render(w, r, lorebookDialogContent(book, entries, editing, pager))
+		return
+	}
+	render(w, r, LorebookPage(book, entries, editing, pager))
 }
 
 // redirectToBookPage sends the browser back to the lorebook, carrying

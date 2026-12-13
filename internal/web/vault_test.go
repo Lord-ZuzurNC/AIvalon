@@ -189,7 +189,11 @@ func TestVaultPageTabsListEachKind(t *testing.T) {
 		"worlds":     fmt.Sprintf(`/vault/worlds/%d/out`, f.lorebook),
 	} {
 		p := panel(kind)
-		if !strings.Contains(p, want) || strings.Count(p, "<li ") != 1 {
+		item := `class="vignette-card"`
+		if kind == "chats" {
+			item = `class="chat-list-link"`
+		}
+		if strings.Count(p, want) != 1 || strings.Count(p, item) != 1 {
 			t.Errorf("%s panel: want exactly one item posting to %s", kind, want)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
 type VaultHandlers struct {
@@ -24,6 +25,7 @@ type VaultHandlers struct {
 // rest of this visit once Unlock below succeeds; it just isn't
 // consulted here to skip the prompt on the vault's own landing page.
 func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "HX-Request")
 	stored, err := db.GetVaultPIN(h.DB)
 	if err == db.ErrVaultNotConfigured {
 		salt, err := randomHex(16)
@@ -31,7 +33,11 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		render(w, r, VaultSetupPage("", salt))
+		if isHTMX(r) {
+			render(w, r, vaultAccessDialog("", salt, true, true))
+		} else {
+			render(w, r, VaultSetupPage("", salt))
+		}
 		return
 	}
 	if err != nil {
@@ -49,7 +55,11 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	render(w, r, VaultUnlockPage("", stored.PINSalt))
+	if isHTMX(r) {
+		render(w, r, vaultAccessDialog("", stored.PINSalt, false, true))
+	} else {
+		render(w, r, VaultUnlockPage("", stored.PINSalt))
+	}
 }
 
 // Setup creates the vault's one PIN — or changes it, but only for a
@@ -68,7 +78,7 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 	existing, err := db.GetVaultPIN(h.DB)
 	if err == nil && !h.Gate.Unlocked(r) {
-		render(w, r, VaultUnlockPage("A PIN is already set — unlock the vault first to change it.", existing.PINSalt))
+		vaultAccessRetry(w, r, "vault.pin_already_set", existing.PINSalt, false)
 		return
 	} else if err != nil && err != db.ErrVaultNotConfigured {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -79,22 +89,26 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 	pinHash := r.FormValue("pin_hash")
 	confirmHash := r.FormValue("confirm_hash")
 	digits, _ := strconv.Atoi(r.FormValue("digits"))
-	retry := func(msg string) {
+	retry := func(key string) {
+		if isHTMX(r) {
+			vaultAccessRetry(w, r, key, salt, true)
+			return
+		}
 		freshSalt, err := randomHex(16)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		render(w, r, VaultSetupPage(msg, freshSalt))
+		vaultAccessRetry(w, r, key, freshSalt, true)
 	}
 	switch digits {
 	case 4, 6, 8:
 	default:
-		retry("PIN must be 4, 6, or 8 digits.")
+		retry("vault.pin_length_error")
 		return
 	}
 	if pinHash == "" || !verifyHash(pinHash, confirmHash) {
-		retry("The two PINs didn't match.")
+		retry("vault.pin_mismatch")
 		return
 	}
 	if err := db.SetVaultPIN(h.DB, pinHash, salt, digits); err != nil {
@@ -110,7 +124,7 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.renderList(w, r, salt, "")
+	h.finishVaultAccess(w, r, salt)
 }
 
 // Unlock checks the submitted hash against the stored one and, on
@@ -124,14 +138,14 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if locked, _ := h.Gate.lockedOut(); locked {
-		render(w, r, VaultUnlockPage("Too many wrong attempts — wait a bit before trying again.", stored.PINSalt))
+		vaultAccessRetry(w, r, "vault.pin_rate_limit", stored.PINSalt, false)
 		return
 	}
 	r.ParseForm()
 	pinHash := r.FormValue("pin_hash")
 	if pinHash == "" || !verifyHash(pinHash, stored.PINHash) {
 		h.Gate.recordFailure()
-		render(w, r, VaultUnlockPage("Wrong PIN.", stored.PINSalt))
+		vaultAccessRetry(w, r, "vault.pin_wrong", stored.PINSalt, false)
 		return
 	}
 	h.Gate.recordSuccess()
@@ -159,15 +173,31 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 			log.Printf("vault unlock: reconciling image encryption: %v", err)
 		}
 	}
-	h.renderList(w, r, stored.PINSalt, "")
+	h.finishVaultAccess(w, r, stored.PINSalt)
 }
 
-// renderList is shared by Setup and Unlock's success path: both end
-// with the vault's contents, not a redirect to GET /vault — a
-// redirect would land back on the always-re-prompt unlock form (see
-// Show's comment) instead of actually showing what unlocking was for.
-// salt is threaded through so the list's own per-item "remove from
-// vault" forms can hash their PIN client-side too.
+func vaultAccessRetry(w http.ResponseWriter, r *http.Request, key, salt string, setup bool) {
+	message := i18n.T(r.Context(), key)
+	if isHTMX(r) {
+		render(w, r, modalError(message))
+	} else if setup {
+		render(w, r, VaultSetupPage(message, salt))
+	} else {
+		render(w, r, VaultUnlockPage(message, salt))
+	}
+}
+
+func (h VaultHandlers) finishVaultAccess(w http.ResponseWriter, r *http.Request, salt string) {
+	if isHTMX(r) {
+		// The tab URL accepts the newly granted cookie. A bare /vault still
+		// prompts for a PIN on every fresh entry through the navigation.
+		w.Header().Set("HX-Redirect", "/vault?tab=chats")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	h.renderList(w, r, salt, "")
+}
+
 func (h VaultHandlers) renderList(w http.ResponseWriter, r *http.Request, salt, tab string) {
 	v, err := loadVaultContents(h.DB)
 	if err != nil {
@@ -179,7 +209,7 @@ func (h VaultHandlers) renderList(w http.ResponseWriter, r *http.Request, salt, 
 
 // VaultContents is everything hidden in the vault, one slice per tab.
 type VaultContents struct {
-	Sessions   []db.Session
+	Sessions   []db.SessionPreview
 	Characters []db.CharacterCard
 	Lorebooks  []db.Lorebook
 
@@ -198,7 +228,7 @@ type VaultContents struct {
 func loadVaultContents(sqlDB *sql.DB) (VaultContents, error) {
 	var v VaultContents
 	var err error
-	if v.Sessions, err = db.ListVaultedSessions(sqlDB); err != nil {
+	if v.Sessions, err = db.ListVaultedSessionPreviews(sqlDB); err != nil {
 		return v, err
 	}
 	if v.Characters, err = db.ListVaultedCharacterCards(sqlDB); err != nil {
@@ -270,6 +300,11 @@ var vaultKinds = map[string]struct {
 // pad — hiding an item from its browse list alone would be cosmetic,
 // not real protection, if /characters/{id}/edit still opened it.
 func renderVaultLocked(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB) {
+	if isHTMX(r) {
+		w.Header().Set("HX-Redirect", "/vault")
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
 	salt := ""
 	if stored, err := db.GetVaultPIN(sqlDB); err == nil {
 		salt = stored.PINSalt

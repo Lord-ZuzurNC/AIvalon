@@ -9,11 +9,8 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 )
 
-// TestVaultListRowActions covers Lord's last ask: each Vault tab row
-// gets an eye icon (unhide, gold) and a trash icon (delete, red) at
-// its end — and the trash icon must still go through the normal
-// delete route/guard (no bypassing the "used by these chats" confirm
-// page just because the click came from inside the Vault).
+// Vault cards use the library grid and menu. Deleting a card still goes
+// through the same dependency confirmation as a card in the library.
 func TestVaultListRowActions(t *testing.T) {
 	f := newFixture(t)
 	gate := NewVaultGate()
@@ -30,9 +27,17 @@ func TestVaultListRowActions(t *testing.T) {
 	cookie := unlockedCookie(t, gate)
 
 	body := get(vh.Show, "/vault?tab=characters", nil, cookie).Body.String()
-	if !strings.Contains(body, `class="icon-btn icon-btn-gold"`) {
-		t.Error("Vault list rows should carry the gold unhide eye icon")
+	for _, marker := range []string{
+		`class="card-grid"`,
+		`class="vignette-card"`,
+		`class="options-trigger"`,
+		fmt.Sprintf(`data-open-dialog="unhide-modal-characters-%d"`, f.cardA),
+	} {
+		if !strings.Contains(body, marker) {
+			t.Errorf("vault character listing missing %s", marker)
+		}
 	}
+
 	if !strings.Contains(body, `action="/characters/`+fmt.Sprint(f.cardA)+`/delete"`) {
 		t.Errorf("Vault list row for cardA should have a delete form pointing at /characters/%d/delete", f.cardA)
 	}

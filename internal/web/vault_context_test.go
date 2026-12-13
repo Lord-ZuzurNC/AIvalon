@@ -106,7 +106,7 @@ func TestVignetteBadgeSplitsVisibleAndVaultedChats(t *testing.T) {
 	}
 }
 
-func TestVignetteVaultIconHidesItem(t *testing.T) {
+func TestVignetteVaultMenuHidesItem(t *testing.T) {
 	f := newFixture(t)
 	vh := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
 	for _, c := range []struct {
@@ -117,7 +117,7 @@ func TestVignetteVaultIconHidesItem(t *testing.T) {
 		{"characters", "Merlin", "character_cards", f.cardA, CharacterHandlers{DB: f.db, Gate: vh.Gate}.List},
 		{"worlds", "Avalon", "lorebooks", f.lorebook, WorldHandlers{DB: f.db, Gate: vh.Gate}.List},
 	} {
-		action := fmt.Sprintf(`<form method="post" action="/vault/%s/%d/in" class="vignette-vault">`, c.kind, c.id)
+		action := fmt.Sprintf(`<form method="post" action="/vault/%s/%d/in">`, c.kind, c.id)
 		if v := vignette(get(c.list, "/x", nil, nil).Body.String(), c.item); !strings.Contains(v, action) {
 			t.Fatalf("%s vignette has no vault form %s", c.kind, action)
 		}
@@ -125,7 +125,7 @@ func TestVignetteVaultIconHidesItem(t *testing.T) {
 			t.Fatalf("MoveIn status %d", w.Code)
 		}
 		if n := f.count(t, `SELECT is_vaulted FROM `+c.table+` WHERE id = ?`, c.id); n != 1 {
-			t.Errorf("%s: is_vaulted = %d after clicking the vault icon", c.kind, n)
+			t.Errorf("%s: is_vaulted = %d after choosing the vault action", c.kind, n)
 		}
 		if v := vignette(get(c.list, "/x", nil, nil).Body.String(), c.item); v != "" {
 			t.Errorf("%s: %s still in the plain grid after vaulting", c.kind, c.item)

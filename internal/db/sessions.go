@@ -39,7 +39,7 @@ type ChatMessage struct {
 	FinishReason     string
 }
 
-// SessionPreview contains the list metadata for a non-vaulted session.
+// SessionPreview contains the list metadata for a session.
 type SessionPreview struct {
 	Session
 	CharacterName  string
@@ -51,6 +51,14 @@ type SessionPreview struct {
 // ListSessions returns one page of non-vaulted sessions by latest activity.
 // Sessions without messages use their creation time. A negative limit returns all rows.
 func ListSessions(db *sql.DB, limit, offset int) ([]SessionPreview, error) {
+	return listSessionPreviews(db, false, limit, offset)
+}
+
+func ListVaultedSessionPreviews(db *sql.DB) ([]SessionPreview, error) {
+	return listSessionPreviews(db, true, -1, 0)
+}
+
+func listSessionPreviews(db *sql.DB, vaulted bool, limit, offset int) ([]SessionPreview, error) {
 	rows, err := db.Query(`
 		SELECT s.id, s.title, s.backend_profile_id, COALESCE(s.persona_id, 0), COALESCE(s.lorebook_id, 0), s.is_vaulted,
 			COALESCE(cc.name, ''), COALESCE(cci.image_path, ''), COALESCE(m.content, ''), COALESCE(m.created_at, '')
@@ -62,9 +70,9 @@ func ListSessions(db *sql.DB, limit, offset int) ([]SessionPreview, error) {
 			SELECT character_card_id FROM session_characters WHERE session_id = s.id ORDER BY turn_order, character_card_id LIMIT 1
 		)
 		LEFT JOIN character_card_images cci ON cci.id = cc.primary_image_id
-		WHERE s.is_vaulted = 0
+		WHERE s.is_vaulted = ?
 		ORDER BY COALESCE(m.created_at, s.created_at) DESC, s.id DESC
-		LIMIT ? OFFSET ?`, limit, offset)
+		LIMIT ? OFFSET ?`, vaulted, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("listing sessions: %w", err)
 	}

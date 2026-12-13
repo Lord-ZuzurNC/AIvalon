@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"time"
 	"fmt"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
@@ -27,9 +28,11 @@ templ vaultPinHashScript() {
 			var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 			return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
 		}
-		document.querySelectorAll("form.pin-form").forEach(function (form) {
+		(document.currentScript.closest("[data-pin-scope]") || document).querySelectorAll("form.pin-form").forEach(function (form) {
 			form.addEventListener("submit", async function (e) {
 				e.preventDefault();
+				if (form.dataset.pending === "true") return;
+				form.dataset.pending = "true";
 				var salt = form.querySelector('input[name="salt"]').value;
 				var pinInputs = form.querySelectorAll("input[data-pin]");
 				var firstLen = pinInputs.length ? pinInputs[0].value.length : 0;
@@ -47,7 +50,11 @@ templ vaultPinHashScript() {
 						encHashField.value = await aivalonSha256Hex("aivalon-vault-enc:" + salt + pinInput.value);
 					}
 					pinInput.value = "";
+					pinInput.dispatchEvent(new Event("input", { bubbles: true }));
 					pinInput.removeAttribute("name");
+					// Emptied above: htmx.ajax validates the form, and a still-required
+					// empty field would cancel the request silently.
+					pinInput.required = false;
 				}
 				var digitsField = form.querySelector('input[name="digits"]');
 				if (digitsField) {
@@ -63,7 +70,20 @@ templ vaultPinHashScript() {
 				if (dialog) {
 					dialog.dataset.submitted = "true";
 				}
-				form.submit();
+				if (form.hasAttribute("data-pin-ajax") && window.htmx) {
+					htmx.ajax("POST", form.action, {
+						source: form,
+						target: form.querySelector("[data-pin-error]"),
+						swap: "innerHTML"
+					}).finally(function () {
+						delete form.dataset.pending;
+						if (form.closest("dialog").open && form.contains(document.activeElement)) {
+							form.querySelector("[data-pin]").focus();
+						}
+					});
+				} else {
+					form.submit();
+				}
 			});
 		});
 	</script>
@@ -96,6 +116,7 @@ templ vaultPinHashScript() {
 templ pinPadScript() {
 	<script>
 		(function () {
+			var scope = document.currentScript.closest("[data-pin-scope]") || document;
 			var SHAPES = {
 				circle: '<circle cx="12" cy="12" r="8.5"/>',
 				square: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/>',
@@ -121,7 +142,7 @@ templ pinPadScript() {
 				}).join("");
 			}
 
-			document.querySelectorAll(".pin-pad").forEach(function (pad) {
+			scope.querySelectorAll(".pin-pad").forEach(function (pad) {
 				pad._pinShapeNames = [];
 				var input = pad.querySelector("input[data-pin]");
 				if (!input) {
@@ -151,7 +172,7 @@ templ pinPadScript() {
 				}
 			});
 
-			document.querySelectorAll("[data-open-dialog]").forEach(function (btn) {
+			scope.querySelectorAll("[data-open-dialog]").forEach(function (btn) {
 				btn.addEventListener("click", function () {
 					var dialog = document.getElementById(btn.dataset.openDialog);
 					if (dialog) {
@@ -159,7 +180,7 @@ templ pinPadScript() {
 					}
 				});
 			});
-			document.querySelectorAll("[data-close-dialog]").forEach(function (btn) {
+			scope.querySelectorAll("[data-close-dialog]").forEach(function (btn) {
 				btn.addEventListener("click", function () {
 					var dialog = btn.closest("dialog");
 					if (dialog) {
@@ -168,7 +189,7 @@ templ pinPadScript() {
 				});
 			});
 
-			document.querySelectorAll("dialog.pin-pad-modal").forEach(function (dialog) {
+			scope.querySelectorAll("dialog.pin-pad-modal").forEach(function (dialog) {
 				if (dialog.dataset.autoopen === "true" && !dialog.open) {
 					dialog.showModal();
 				}
@@ -269,81 +290,88 @@ templ trashIcon() {
 	</svg>
 }
 
-// eyeIcon is the Vault list's "Unhide" trigger (replacing the old
-// plain text button) — an open eye, same outline convention as every
-// other authored icon here. Gold (.icon-btn-gold) rather than the red
-// lockIcon/trashIcon use: revealing something isn't a guarded/
-// destructive action the way locking or deleting is.
-templ eyeIcon() {
-	<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-		<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
-		<circle cx="12" cy="12" r="3"></circle>
-	</svg>
-}
-
 templ VaultSetupPage(errMsg, salt string) {
 	@Layout(i18n.T(ctx, "common.nav_vault"), "vault") {
-		<h1>{ i18n.T(ctx, "common.nav_vault") }</h1>
-		@templ.Raw(i18n.T(ctx, "vault.setup_intro_html"))
-		if errMsg != "" {
-			<p class="danger-text">{ errMsg }</p>
-		}
-		<form method="post" action="/vault/setup" class="pin-form">
-			<input type="hidden" name="salt" value={ salt }/>
-			<input type="hidden" name="pin_hash"/>
-			<input type="hidden" name="confirm_hash"/>
-			<input type="hidden" name="digits"/>
-			<label>
-				{ i18n.T(ctx, "vault.pin_label") }
-				<input type="password" inputmode="numeric" pattern="[0-9]*" data-pin data-hash-field="pin_hash" autocomplete="new-password" required="required"/>
-			</label>
-			<label>
-				{ i18n.T(ctx, "vault.confirm_pin_label") }
-				<input type="password" inputmode="numeric" pattern="[0-9]*" data-pin data-hash-field="confirm_hash" autocomplete="new-password" required="required"/>
-			</label>
-			<button type="submit">{ i18n.T(ctx, "vault.set_pin_submit") }</button>
-		</form>
-		@vaultPinHashScript()
+		@vaultAccessDialog(errMsg, salt, true, false)
 	}
 }
 
 templ VaultUnlockPage(errMsg, salt string) {
 	@Layout(i18n.T(ctx, "common.nav_vault"), "vault") {
-		<h1>{ i18n.T(ctx, "common.nav_vault") }</h1>
-		<dialog class="pin-pad-modal" data-autoopen="true" data-cancel-redirect="/chat">
-			<form method="post" action="/vault/unlock" class="pin-form">
-				<input type="hidden" name="salt" value={ salt }/>
-				<input type="hidden" name="pin_hash"/>
-				<input type="hidden" name="enc_key_hash"/>
-				@pinPad("pin_hash", i18n.T(ctx, "vault.pin_placeholder"), "", errMsg, "enc_key_hash")
-			</form>
+		@vaultAccessDialog(errMsg, salt, false, false)
+	}
+}
+
+templ vaultAccessDialog(errMsg, salt string, setup, ajax bool) {
+	<div data-pin-scope>
+		<dialog class="pin-pad-modal" data-native-dialog data-autoopen="true" aria-labelledby="vault-access-title"
+			if !ajax { data-cancel-redirect="/chat" }>
+			<article>
+				<header>
+					<button type="button" aria-label={ i18n.T(ctx, "common.close") } rel="prev" data-close-dialog></button>
+					<strong id="vault-access-title">{ i18n.T(ctx, "common.nav_vault") }</strong>
+				</header>
+				if setup {
+					@templ.Raw(i18n.T(ctx, "vault.setup_intro_html"))
+					<form method="post" action="/vault/setup" class="pin-form" data-pin-ajax?={ ajax }>
+						<input type="hidden" name="salt" value={ salt }/>
+						<input type="hidden" name="pin_hash"/>
+						<input type="hidden" name="confirm_hash"/>
+						<input type="hidden" name="digits"/>
+						<label>
+							{ i18n.T(ctx, "vault.pin_label") }
+							<input type="password" inputmode="numeric" pattern="[0-9]*" data-pin data-hash-field="pin_hash" autocomplete="new-password" required="required"/>
+						</label>
+						<label>
+							{ i18n.T(ctx, "vault.confirm_pin_label") }
+							<input type="password" inputmode="numeric" pattern="[0-9]*" data-pin data-hash-field="confirm_hash" autocomplete="new-password" required="required"/>
+						</label>
+						@vaultAccessErrorSlot(errMsg)
+						<button type="submit">{ i18n.T(ctx, "vault.set_pin_submit") }</button>
+					</form>
+				} else {
+					<form method="post" action="/vault/unlock" class="pin-form" data-pin-ajax?={ ajax }>
+						<input type="hidden" name="salt" value={ salt }/>
+						<input type="hidden" name="pin_hash"/>
+						<input type="hidden" name="enc_key_hash"/>
+						@pinPad("pin_hash", i18n.T(ctx, "vault.pin_placeholder"), "", "", "enc_key_hash")
+						@vaultAccessErrorSlot(errMsg)
+					</form>
+				}
+			</article>
 		</dialog>
 		@vaultPinHashScript()
 		@pinPadScript()
-	}
+	</div>
+}
+
+templ vaultAccessErrorSlot(message string) {
+	<div data-pin-error aria-live="polite">
+		if message != "" {
+			@modalError(message)
+		}
+	</div>
 }
 
 templ VaultListPage(v VaultContents, salt string) {
 	@VaultListPageWithError(v, salt, "", "", "", 0)
 }
 
-// vaultItem is one row of a Vault tab, whatever its kind.
-type vaultItem struct {
-	ID         int64
-	Title      string
-	Href       string
-	DeleteHref string
-}
-
-// vaultTab is one of the Vault page's three tabs; Kind is also the
-// {kind} segment of its /vault/{kind}/{id}/out route.
-// Create is the id of the dialog its "+" opens ("" = no "+", the
-// Chats tab with no backend profile to start a session on yet).
-// Import is the id of the dialog its "⤓" opens ("" = no import —
-// only Characters/Worlds get one; a session isn't a file you import).
 type vaultTab struct {
 	Kind, Label, Noun, Empty, Create, Import string
-	Items                                    []vaultItem
+	IDs []int64
+}
+
+func unhideDialogID(kind string, id int64) string {
+	return fmt.Sprintf("unhide-modal-%s-%d", kind, id)
+}
+
+func libraryVaultAction(ctx context.Context, kind string, id int64, vaulted bool) MenuAction {
+	if vaulted {
+		return MenuAction{Label: i18n.T(ctx, "vault.action_unhide"), DialogID: unhideDialogID(kind, id)}
+	}
+	key := map[string]string{"chats": "chat", "characters": "character", "worlds": "world"}[kind]
+	return MenuAction{Label: i18n.T(ctx, key+".hide_into_vault"), Action: fmt.Sprintf("/vault/%s/%d/in", kind, id)}
 }
 
 func vaultTabs(ctx context.Context, v VaultContents) []vaultTab {
@@ -358,13 +386,13 @@ func vaultTabs(ctx context.Context, v VaultContents) []vaultTab {
 		tabs[0].Create = "session-modal"
 	}
 	for _, s := range v.Sessions {
-		tabs[0].Items = append(tabs[0].Items, vaultItem{s.ID, s.Title, fmt.Sprintf("/vault/chat/%d", s.ID), fmt.Sprintf("/chat/%d/delete", s.ID)})
+		tabs[0].IDs = append(tabs[0].IDs, s.ID)
 	}
 	for _, c := range v.Characters {
-		tabs[1].Items = append(tabs[1].Items, vaultItem{c.ID, c.Name, fmt.Sprintf("/characters/%d/edit", c.ID), fmt.Sprintf("/characters/%d/delete", c.ID)})
+		tabs[1].IDs = append(tabs[1].IDs, c.ID)
 	}
 	for _, l := range v.Lorebooks {
-		tabs[2].Items = append(tabs[2].Items, vaultItem{l.ID, l.Name, fmt.Sprintf("/world/%d", l.ID), fmt.Sprintf("/world/%d/delete", l.ID)})
+		tabs[2].IDs = append(tabs[2].IDs, l.ID)
 	}
 	return tabs
 }
@@ -400,6 +428,7 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 		{{ activeTab = "chats" }}
 	}
 	@Layout(i18n.T(ctx, "common.nav_vault"), "vault") {
+		{{ tabs := vaultTabs(ctx, v) }}
 		<div class="vault-heading">
 			<h1>{ i18n.T(ctx, "common.nav_vault") }</h1>
 			<form method="post" action="/vault/lock" class="vault-lock-form">
@@ -425,14 +454,19 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 		</dialog>
 		<div class="tabs">
 			<div role="tablist" class="tab-list">
-				for _, t := range vaultTabs(ctx, v) {
-					<button type="button" role="tab" class="tab-btn" data-tab-target={ t.Kind } aria-selected={ fmt.Sprintf("%t", activeTab == t.Kind) } onclick="switchTabs(this)">{ fmt.Sprintf("%s (%d)", t.Label, len(t.Items)) }</button>
+				for _, t := range tabs {
+					<button type="button" role="tab" class="tab-btn" data-tab-target={ t.Kind } aria-selected={ fmt.Sprintf("%t", activeTab == t.Kind) } onclick="switchTabs(this)">{ fmt.Sprintf("%s (%d)", t.Label, len(t.IDs)) }</button>
 				}
 			</div>
-			for _, t := range vaultTabs(ctx, v) {
+			for _, t := range tabs {
 				<div data-tab-panel={ t.Kind } role="tabpanel" hidden?={ activeTab != t.Kind }>
-					if t.Create != "" || t.Import != "" {
+					if t.Create != "" || t.Import != "" || t.Kind != "chats" {
 						<div class="vault-tab-actions">
+							if t.Kind == "characters" {
+								@viewToggle("character")
+							} else if t.Kind == "worlds" {
+								@viewToggle("world")
+							}
 							if t.Import != "" {
 								<button type="button" class="import-trigger" aria-label={ fmt.Sprintf(i18n.T(ctx, "vault.import_hidden"), t.Noun) } title={ fmt.Sprintf(i18n.T(ctx, "vault.import_hidden"), t.Noun) } data-modal-id={ t.Import } onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')">⤓</button>
 							}
@@ -441,41 +475,33 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 							}
 						</div>
 					}
-					if len(t.Items) == 0 {
+					if len(t.IDs) == 0 {
 						<p><em>{ t.Empty }</em></p>
 					} else {
-						@searchFilterInput("vault-" + t.Kind)
-						<ul class="list-with-actions" data-search-scope={ "vault-" + t.Kind }>
-							for _, it := range t.Items {
-								{{ dialogID := fmt.Sprintf("unhide-modal-%s-%d", t.Kind, it.ID) }}
-								{{ isErrTarget := t.Kind == errKind && it.ID == errID }}
-								<li data-search-name={ it.Title }>
-									<a href={ templ.URL(it.Href) }>{ it.Title }</a>
-									<div class="vault-item-actions">
-										<button type="button" class="icon-btn icon-btn-gold" aria-label={ fmt.Sprintf(i18n.T(ctx, "vault.unhide_item"), it.Title) } title={ fmt.Sprintf(i18n.T(ctx, "vault.unhide_item"), it.Title) } data-open-dialog={ dialogID }>
-											@eyeIcon()
-										</button>
-										<form method="post" action={ templ.URL(it.DeleteHref) }>
-											<button type="submit" class="icon-btn" aria-label={ fmt.Sprintf(i18n.T(ctx, "common.delete_label"), it.Title) } title={ fmt.Sprintf(i18n.T(ctx, "common.delete_label"), it.Title) }>
-												@trashIcon()
-											</button>
-										</form>
-									</div>
-									<dialog id={ dialogID } class="pin-pad-modal" data-autoopen={ fmt.Sprintf("%t", isErrTarget) }>
-										<form method="post" action={ templ.URL(fmt.Sprintf("/vault/%s/%d/out", t.Kind, it.ID)) } class="vault-out-form pin-form">
-											<input type="hidden" name="salt" value={ salt }/>
-											<input type="hidden" name="pin_hash"/>
-											<input type="hidden" name="enc_key_hash"/>
-											if isErrTarget {
-												@pinPad("pin_hash", fmt.Sprintf(i18n.T(ctx, "vault.pin_to_unhide"), t.Noun), dialogID, errMsg, "enc_key_hash")
-											} else {
-												@pinPad("pin_hash", fmt.Sprintf(i18n.T(ctx, "vault.pin_to_unhide"), t.Noun), dialogID, "", "enc_key_hash")
-											}
-										</form>
-									</dialog>
-								</li>
-							}
-						</ul>
+						switch t.Kind {
+							case "chats":
+								@vaultChatListing(v.Sessions)
+							case "characters":
+								@characterListing(v.Characters, Pager{}, true)
+							case "worlds":
+								@worldListing(v.Lorebooks, Pager{}, true)
+						}
+						for _, id := range t.IDs {
+							{{ dialogID := unhideDialogID(t.Kind, id) }}
+							{{ isErrTarget := t.Kind == errKind && id == errID }}
+							<dialog id={ dialogID } class="pin-pad-modal" data-autoopen={ fmt.Sprintf("%t", isErrTarget) }>
+								<form method="post" action={ templ.URL(fmt.Sprintf("/vault/%s/%d/out", t.Kind, id)) } class="vault-out-form pin-form">
+									<input type="hidden" name="salt" value={ salt }/>
+									<input type="hidden" name="pin_hash"/>
+									<input type="hidden" name="enc_key_hash"/>
+									if isErrTarget {
+										@pinPad("pin_hash", fmt.Sprintf(i18n.T(ctx, "vault.pin_to_unhide"), t.Noun), dialogID, errMsg, "enc_key_hash")
+									} else {
+										@pinPad("pin_hash", fmt.Sprintf(i18n.T(ctx, "vault.pin_to_unhide"), t.Noun), dialogID, "", "enc_key_hash")
+									}
+								</form>
+							</dialog>
+						}
 					}
 				</div>
 			}
@@ -484,24 +510,9 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 		if len(v.Profiles) > 0 {
 			@sessionModal(v.Profiles, v.Personas, v.PickCharacters, v.PickLorebooks, v.ImagePresets, v.HasImageProfiles, true)
 		}
-		<dialog id="character-modal" open?={ editingCharacter != nil }>
-			<article>
-				<header>
-					<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-					<strong>
-						if editingCharacter != nil {
-							{ i18n.T(ctx, "character.edit") }
-						} else {
-							{ i18n.T(ctx, "vault.add_hidden_character") }
-						}
-					</strong>
-				</header>
-				@characterCardForm(editingCharacter, true)
-				if editingCharacter != nil {
-					@characterImageGallery(editingCharacter.ID, editingCharacter.ImagePath, editingCharacterImages)
-				}
-			</article>
-		</dialog>
+		@characterDialog(editingCharacter, editingCharacterImages, true)
+		@lorebookDialogSlot()
+		@viewToggleScript()
 		@lorebookCreateModal(true)
 		@ImportModal("character-import-modal-vault", "/characters/import", true)
 		@ImportModal("lorebook-import-modal-vault", "/world/import", true)
@@ -509,4 +520,37 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 		@vaultPinHashScript()
 		@pinPadScript()
 	}
+}
+
+templ vaultChatListing(sessions []db.SessionPreview) {
+	@searchFilterInput("chat")
+	{{ now := time.Now() }}
+	<ul id="chat-list" class="list-with-actions chat-list" data-search-scope="chat">
+		for _, session := range sessions {
+			<li data-search-name={ session.Title }>
+				<a class="chat-list-link" href={ templ.URL(fmt.Sprintf("/vault/chat/%d", session.ID)) }>
+					{{ avatarName := session.CharacterName }}
+					if avatarName == "" {
+						{{ avatarName = session.Title }}
+					}
+					@Avatar(session.CharacterImage, avatarName)
+					<span class="chat-list-copy">
+						<strong class="chat-list-title">{ session.Title }</strong>
+						if excerpt := chatExcerpt(session.LastMessage); excerpt != "" {
+							<span class="chat-list-excerpt">{ excerpt }</span>
+						}
+					</span>
+					if relative := relativeChatTime(ctx, session.LastMessageAt, now); relative != "" {
+						<time class="chat-list-time" datetime={ session.LastMessageAt }>{ relative }</time>
+					}
+				</a>
+				@OptionsMenu(fmt.Sprintf("options-chat-%d", session.ID), []MenuAction{
+					{Label: i18n.T(ctx, "chat.action_duplicate"), Action: fmt.Sprintf("/chat/%d/duplicate", session.ID)},
+					libraryVaultAction(ctx, "chats", session.ID, true),
+					{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/chat/%d/delete", session.ID), Danger: true, DeleteQuote: &session.Title},
+				})
+			</li>
+		}
+	</ul>
+	@chatDeleteDialog("session-delete", "chat-list", "chat.delete_session_title", "chat.delete_session_warning")
 }

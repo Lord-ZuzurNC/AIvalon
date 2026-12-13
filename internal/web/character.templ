@@ -23,70 +23,75 @@ func truncate(s string, n int) string {
 templ CharacterPage(cards []db.CharacterCard, pager Pager, editing *db.CharacterCard, editingImages []db.CharacterCardImage) {
 	@Layout(i18n.T(ctx, "character.title"), "characters") {
 		@PageHeaderWithViewAndCreate(i18n.T(ctx, "character.title"), "character", "character-import-modal", "character-modal", i18n.T(ctx, "character.add"))
-		if len(cards) == 0 {
-			<p><em>{ i18n.T(ctx, "character.empty") }</em></p>
-		} else {
-			@searchFilterInput("character")
-			<div data-search-scope="character">
-				<div data-view-panel="grid" class="card-grid">
-					for _, c := range cards {
-						@vignetteCard(fmt.Sprintf("/characters/%d/edit", c.ID), c.ImagePath, c.Name, fmt.Sprintf("/characters/%d/delete", c.ID), fmt.Sprintf("/vault/characters/%d/in", c.ID), c.ChatCount-c.VaultedChatCount, c.VaultedChatCount)
-					}
-				</div>
-				<div data-view-panel="list" hidden="hidden">
-				<table>
-					<thead>
-						<tr>
-							<th>{ i18n.T(ctx, "character.col_name") }</th>
-							<th>{ i18n.T(ctx, "character.col_chats") }</th>
-							<th>{ i18n.T(ctx, "character.col_description") }</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, c := range cards {
-							<tr data-search-name={ c.Name }>
-								<td>@Avatar(c.ImagePath, c.Name)<a href={ templ.URL(fmt.Sprintf("/characters/%d/edit", c.ID)) }>{ c.Name }</a></td>
-								<td>{ fmt.Sprintf("%d", c.ChatCount) }</td>
-								<td>{ truncate(c.Description, 120) }</td>
-								<td>
-									@OptionsMenu(fmt.Sprintf("options-character-%d", c.ID), []MenuAction{
-										{Label: i18n.T(ctx, "character.hide_into_vault"), Action: fmt.Sprintf("/vault/characters/%d/in", c.ID)},
-										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/characters/%d/delete", c.ID), Danger: true},
-									})
-								</td>
-							</tr>
-						}
-					</tbody>
-				</table>
-				</div>
-			</div>
-			@pagerNav(pager)
-			@viewToggleScript()
-			@searchFilterScript()
-		}
+		@characterListing(cards, pager, false)
+		@viewToggleScript()
+		@searchFilterScript()
 
-		<dialog id="character-modal" open?={ editing != nil }>
-			<article>
-				<header>
-					<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-					<strong>
-						if editing != nil {
-							{ i18n.T(ctx, "character.edit") }
-						} else {
-							{ i18n.T(ctx, "character.add") }
-						}
-					</strong>
-				</header>
-				@characterCardForm(editing, false)
-				if editing != nil {
-					@characterImageGallery(editing.ID, editing.ImagePath, editingImages)
-				}
-			</article>
-		</dialog>
+		@characterDialog(editing, editingImages, false)
 		@ImportModal("character-import-modal", "/characters/import", false)
 		@tabsScript()
 	}
+}
+
+templ characterListing(cards []db.CharacterCard, pager Pager, vaulted bool) {
+	if len(cards) == 0 {
+		<p><em>{ i18n.T(ctx, "character.empty") }</em></p>
+	} else {
+		@searchFilterInput("character")
+		<div data-search-scope="character">
+			<div data-view-panel="grid" class="card-grid">
+				for _, c := range cards {
+					@vignetteCard(fmt.Sprintf("/characters/%d/edit", c.ID), c.ImagePath, c.Name, fmt.Sprintf("/characters/%d/delete", c.ID), libraryVaultAction(ctx, "characters", c.ID, vaulted), c.ChatCount-c.VaultedChatCount, c.VaultedChatCount, false)
+				}
+			</div>
+			<div data-view-panel="list" hidden="hidden">
+			<table>
+				<thead>
+					<tr>
+						<th>{ i18n.T(ctx, "character.col_name") }</th>
+						<th>{ i18n.T(ctx, "character.col_chats") }</th>
+						<th>{ i18n.T(ctx, "character.col_description") }</th>
+						<th></th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, c := range cards {
+						<tr data-search-name={ c.Name }>
+							<td>@Avatar(c.ImagePath, c.Name)<a href={ templ.URL(fmt.Sprintf("/characters/%d/edit", c.ID)) }>{ c.Name }</a></td>
+							<td>{ fmt.Sprintf("%d", c.ChatCount) }</td>
+							<td>{ truncate(c.Description, 120) }</td>
+							<td>
+								@OptionsMenu(fmt.Sprintf("options-character-%d", c.ID), []MenuAction{
+									libraryVaultAction(ctx, "characters", c.ID, vaulted),
+									{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/characters/%d/delete", c.ID), Danger: true},
+								})
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			</div>
+		</div>
+		@pagerNav(pager)
+	}
+}
+
+templ characterDialog(editing *db.CharacterCard, images []db.CharacterCardImage, vaulted bool) {
+	<dialog id="character-modal" open?={ editing != nil }>
+		<article>
+			if editing != nil {
+				@libraryDialogHeader(i18n.T(ctx, "character.edit"))
+			} else if vaulted {
+				@libraryDialogHeader(i18n.T(ctx, "vault.add_hidden_character"))
+			} else {
+				@libraryDialogHeader(i18n.T(ctx, "character.add"))
+			}
+			@characterCardForm(editing, vaulted && editing == nil)
+			if editing != nil {
+				@characterImageGallery(editing.ID, editing.ImagePath, images)
+			}
+		</article>
+	</dialog>
 }
 
 // characterImageGallery lists every secondary image on this character

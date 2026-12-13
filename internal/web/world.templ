@@ -10,53 +10,57 @@ import (
 templ WorldPage(books []db.Lorebook, pager Pager) {
 	@Layout(i18n.T(ctx, "world.title"), "worlds") {
 		@PageHeaderWithViewAndCreate(i18n.T(ctx, "world.title"), "world", "lorebook-import-modal", "lorebook-modal", i18n.T(ctx, "world.add"))
-		<p>{ i18n.T(ctx, "world.intro") }</p>
-		if len(books) == 0 {
-			<p><em>{ i18n.T(ctx, "world.empty") }</em></p>
-		} else {
-			@searchFilterInput("world")
-			<div data-search-scope="world">
-				<div data-view-panel="grid" class="card-grid">
-					for _, b := range books {
-						@vignetteCard(fmt.Sprintf("/world/%d", b.ID), b.ImagePath, b.Name, fmt.Sprintf("/world/%d/delete", b.ID), fmt.Sprintf("/vault/worlds/%d/in", b.ID), b.ChatCount-b.VaultedChatCount, b.VaultedChatCount)
-					}
-				</div>
-				<div data-view-panel="list" hidden="hidden">
-				<table>
-					<thead>
-						<tr>
-							<th>{ i18n.T(ctx, "world.col_name") }</th>
-							<th>{ i18n.T(ctx, "world.col_chats") }</th>
-							<th>{ i18n.T(ctx, "world.col_entries") }</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, b := range books {
-							<tr data-search-name={ b.Name }>
-								<td>@Avatar(b.ImagePath, b.Name)<a href={ templ.URL(fmt.Sprintf("/world/%d", b.ID)) }>{ b.Name }</a></td>
-								<td>{ fmt.Sprintf("%d", b.ChatCount) }</td>
-								<td>{ fmt.Sprintf("%d", b.EntryCount) }</td>
-								<td>
-									@OptionsMenu(fmt.Sprintf("options-lorebook-%d", b.ID), []MenuAction{
-										{Label: i18n.T(ctx, "world.hide_into_vault"), Action: fmt.Sprintf("/vault/worlds/%d/in", b.ID)},
-										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/world/%d/delete", b.ID), Danger: true},
-									})
-								</td>
-							</tr>
-						}
-					</tbody>
-				</table>
-				</div>
-			</div>
-			@pagerNav(pager)
-			@viewToggleScript()
-			@searchFilterScript()
-		}
+		@worldListing(books, pager, false)
+		@viewToggleScript()
+		@searchFilterScript()
 
 		@lorebookCreateModal(false)
+		@lorebookDialogSlot()
 		@ImportModal("lorebook-import-modal", "/world/import", false)
 		@tabsScript()
+	}
+}
+
+templ worldListing(books []db.Lorebook, pager Pager, vaulted bool) {
+	if len(books) == 0 {
+		<p><em>{ i18n.T(ctx, "world.empty") }</em></p>
+	} else {
+		@searchFilterInput("world")
+		<div data-search-scope="world">
+			<div data-view-panel="grid" class="card-grid">
+				for _, b := range books {
+					@vignetteCard(fmt.Sprintf("/world/%d", b.ID), b.ImagePath, b.Name, fmt.Sprintf("/world/%d/delete", b.ID), libraryVaultAction(ctx, "worlds", b.ID, vaulted), b.ChatCount-b.VaultedChatCount, b.VaultedChatCount, true)
+				}
+			</div>
+			<div data-view-panel="list" hidden="hidden">
+			<table>
+				<thead>
+					<tr>
+						<th>{ i18n.T(ctx, "world.col_name") }</th>
+						<th>{ i18n.T(ctx, "world.col_chats") }</th>
+						<th>{ i18n.T(ctx, "world.col_entries") }</th>
+						<th></th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, b := range books {
+						<tr data-search-name={ b.Name }>
+							<td>@Avatar(b.ImagePath, b.Name)<a href={ templ.URL(fmt.Sprintf("/world/%d", b.ID)) } hx-get={ fmt.Sprintf("/world/%d", b.ID) } hx-target="#lorebook-detail-modal" aria-haspopup="dialog">{ b.Name }</a></td>
+							<td>{ fmt.Sprintf("%d", b.ChatCount) }</td>
+							<td>{ fmt.Sprintf("%d", b.EntryCount) }</td>
+							<td>
+								@OptionsMenu(fmt.Sprintf("options-lorebook-%d", b.ID), []MenuAction{
+									libraryVaultAction(ctx, "worlds", b.ID, vaulted),
+									{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/world/%d/delete", b.ID), Danger: true},
+								})
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			</div>
+		</div>
+		@pagerNav(pager)
 	}
 }
 
@@ -100,23 +104,69 @@ templ LorebookPage(book db.Lorebook, entries []db.LorebookEntry, editingEntry *d
 		}
 		<h1>{ book.Name }</h1>
 		<p class="entry-count-sub">{ entryCountLabel(ctx, len(entries)) }</p>
-		<form method="post" action={ templ.URL(fmt.Sprintf("/world/%d", book.ID)) } enctype="multipart/form-data">
-			<label>
-				{ i18n.T(ctx, "world.field_name") }
-				<input type="text" name="name" value={ book.Name } required="required"/>
-			</label>
-			@ImageField(book.ImagePath, book.Name)
-			<button type="submit">{ i18n.T(ctx, "world.rename") }</button>
-		</form>
+		@lorebookDetails(book, entries, pager, false)
 
-		<!-- Collapsible so a big imported book (hundreds of entries)
-		     doesn't bury the Add button and the rest of the page:
-		     content-aware default like ImageField — open when short
-		     (≤ 10 entries) or while paging through it (?page= present),
-		     collapsed otherwise. The summary carries the count so
-		     collapsing never hides how big the book is. -->
-		<details class="entries-section" open?={ len(entries) <= 10 || pager.Requested }>
-			<summary><h2>{ i18n.T(ctx, "world.entries_heading") }</h2> <span class="entries-summary-count">{ entryCountLabel(ctx, len(entries)) }</span></summary>
+		<button type="button" class="create-button" aria-label={ i18n.T(ctx, "world.add_entry") } title={ i18n.T(ctx, "world.add_entry") } onclick="document.getElementById('entry-modal').setAttribute('open','')">+</button>
+
+		<dialog id="entry-modal" open?={ editingEntry != nil }>
+			<article>
+				<header>
+					<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
+					<strong>
+						if editingEntry != nil {
+							{ i18n.T(ctx, "world.edit_entry") }
+						} else {
+							{ i18n.T(ctx, "world.add_entry") }
+						}
+					</strong>
+				</header>
+				@lorebookEntryForm(book, editingEntry, pager.Page)
+			</article>
+		</dialog>
+	}
+}
+
+templ lorebookDialogSlot() {
+	<dialog id="lorebook-detail-modal" aria-labelledby="lorebook-detail-title"
+		hx-on::after-swap="if (event.detail.target === this) { if (!event.detail.requestConfig.boosted) this.setAttribute('open', ''); else if (this.open) this.querySelector('[rel=prev]').focus({ preventScroll: true }); }">
+	</dialog>
+}
+
+templ lorebookDialogContent(book db.Lorebook, entries []db.LorebookEntry, editing *db.LorebookEntry, pager Pager) {
+	<article hx-boost="true" hx-target="#lorebook-detail-modal" hx-swap="innerHTML" hx-push-url="false">
+		@libraryDialogHeader(book.Name, "lorebook-detail-title")
+		if editing != nil {
+			<h2>{ i18n.T(ctx, "world.edit_entry") }</h2>
+			@lorebookEntryForm(book, editing, pager.Page)
+			<a href={ templ.URL(pager.Href(pager.Page)) }>{ i18n.T(ctx, "common.cancel") }</a>
+		} else {
+			@lorebookDetails(book, entries, pager, true)
+			<details>
+				<summary>{ i18n.T(ctx, "world.add_entry") }</summary>
+				@lorebookEntryForm(book, nil, pager.Page)
+			</details>
+		}
+	</article>
+}
+
+templ lorebookDetails(book db.Lorebook, entries []db.LorebookEntry, pager Pager, modal bool) {
+	<form method="post" action={ templ.URL(fmt.Sprintf("/world/%d", book.ID)) } enctype="multipart/form-data" if modal { hx-encoding="multipart/form-data" }>
+		<label>
+			{ i18n.T(ctx, "world.field_name") }
+			<input type="text" name="name" value={ book.Name } required="required"/>
+		</label>
+		@ImageField(book.ImagePath, book.Name)
+		<button type="submit">{ i18n.T(ctx, "world.rename") }</button>
+	</form>
+
+	<!-- Collapsible so a big imported book (hundreds of entries)
+	     doesn't bury the Add button and the rest of the page:
+	     content-aware default like ImageField — open when short
+	     (≤ 10 entries) or while paging through it (?page= present),
+	     collapsed otherwise. The summary carries the count so
+	     collapsing never hides how big the book is. -->
+	<details class="entries-section" open?={ modal || len(entries) <= 10 || pager.Requested }>
+		<summary><h2>{ i18n.T(ctx, "world.entries_heading") }</h2> <span class="entries-summary-count">{ entryCountLabel(ctx, len(entries)) }</span></summary>
 		if len(entries) == 0 {
 			<p><em>{ i18n.T(ctx, "world.entries_empty") }</em></p>
 		} else {
@@ -159,38 +209,9 @@ templ LorebookPage(book db.Lorebook, entries []db.LorebookEntry, editingEntry *d
 			@pagerNav(pager)
 			@lorebookKeysScript()
 		}
-		</details>
-
-		<button type="button" class="create-button" aria-label={ i18n.T(ctx, "world.add_entry") } title={ i18n.T(ctx, "world.add_entry") } onclick="document.getElementById('entry-modal').setAttribute('open','')">+</button>
-
-		<dialog id="entry-modal" open?={ editingEntry != nil }>
-			<article>
-				<header>
-					<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-					<strong>
-						if editingEntry != nil {
-							{ i18n.T(ctx, "world.edit_entry") }
-						} else {
-							{ i18n.T(ctx, "world.add_entry") }
-						}
-					</strong>
-				</header>
-				@lorebookEntryForm(book, editingEntry, pager.Page)
-			</article>
-		</dialog>
-	}
+	</details>
 }
 
-// lorebookKeysCell shows an entry's trigger keys plus a count badge
-// (Lord's ask — an imported card's lorebook can carry dozens of keys
-// per entry, no way to size that at a glance before this). Two or
-// fewer keys just render in full, same as before; past that, only
-// the first two show plus a "▾ N keys" toggle above AND a mirrored
-// "▴ Collapse" below the now-expanded list — so collapsing a long
-// list back down doesn't mean scrolling back up to find the control
-// that opened it. The <a> still goes straight to editing the entry;
-// the toggles are separate siblings, not nested inside it, so they
-// don't also trigger that navigation.
 templ lorebookKeysCell(bookID, entryID int64, keys []string) {
 	{{ editHref := templ.URL(fmt.Sprintf("/world/%d/entries/%d/edit", bookID, entryID)) }}
 	if len(keys) <= 2 {
@@ -201,32 +222,19 @@ templ lorebookKeysCell(bookID, entryID int64, keys []string) {
 		<div class="keys-cell">
 			<button type="button" class="keys-toggle" aria-label={ i18n.T(ctx, "world.show_all_keys") } aria-expanded="false" data-expand-label={ "▾ " + keyCountLabel(ctx, len(keys)) } data-collapse-label={ "▴ " + i18n.T(ctx, "world.collapse_word") } data-expand-aria={ i18n.T(ctx, "world.show_all_keys") } data-collapse-aria={ i18n.T(ctx, "world.collapse_keys_aria") } onclick="toggleLorebookKeys(this)">{ "▾ " + keyCountLabel(ctx, len(keys)) }</button>
 			<a href={ editHref } class="keys-list" data-preview={ preview } data-full={ full }>{ preview }</a>
-			<button type="button" class="keys-toggle keys-toggle-bottom" hidden aria-label={ i18n.T(ctx, "world.collapse_keys_aria") } onclick="toggleLorebookKeys(this)">{ "▴ " + i18n.T(ctx, "world.collapse_word") }</button>
 		</div>
 	}
 }
 
-// lorebookKeysScript drives lorebookKeysCell's expand/collapse — both
-// toggles in a cell (top and bottom) flip the same state together, so
-// either one works regardless of how far the user scrolled. State
-// lives in the bottom toggle's own hidden attribute (visible = "the
-// list below is expanded") rather than being re-derived from text
-// content, so a label with "…" or odd characters in it can't confuse
-// the check.
 templ lorebookKeysScript() {
 	<script>
-		function toggleLorebookKeys(btn) {
-			var cell = btn.closest(".keys-cell");
-			var top = cell.querySelector(".keys-toggle:not(.keys-toggle-bottom)");
-			var bottom = cell.querySelector(".keys-toggle-bottom");
-			var link = cell.querySelector(".keys-list");
-			var expanding = bottom.hidden;
+		function toggleLorebookKeys(button) {
+			var link = button.closest(".keys-cell").querySelector(".keys-list");
+			var expanding = button.getAttribute("aria-expanded") === "false";
 			link.textContent = expanding ? link.dataset.full : link.dataset.preview;
-			top.textContent = expanding ? top.dataset.collapseLabel : top.dataset.expandLabel;
-			// Keep the accessible name in step with the visible label.
-			top.setAttribute("aria-label", expanding ? top.dataset.collapseAria : top.dataset.expandAria);
-			top.setAttribute("aria-expanded", String(expanding));
-			bottom.hidden = !expanding;
+			button.textContent = expanding ? button.dataset.collapseLabel : button.dataset.expandLabel;
+			button.setAttribute("aria-label", expanding ? button.dataset.collapseAria : button.dataset.expandAria);
+			button.setAttribute("aria-expanded", String(expanding));
 		}
 	</script>
 }

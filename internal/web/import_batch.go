@@ -165,10 +165,10 @@ func (h CharacterHandlers) importCharacterBatch(w http.ResponseWriter, r *http.R
 	}
 
 	if len(pending) > 0 {
-		render(w, r, ImportBatchLanguageConfirmPage("characters", pending, successes, errs, "/characters/import/confirm-language-batch", vaultHome("characters", vaulted), vaulted))
+		renderImportOutcome(w, r, ImportBatchLanguageConfirmPage("characters", pending, successes, errs, "/characters/import/confirm-language-batch", vaultHome("characters", vaulted), vaulted))
 		return
 	}
-	render(w, r, ImportBatchResultPage("characters", successes, errs, vaultHome("characters", vaulted)))
+	renderImportOutcome(w, r, ImportBatchResultPage("characters", successes, errs, vaultHome("characters", vaulted)))
 }
 
 // createCharacterFromUpload is importCharacterUpload's "actually
@@ -239,7 +239,7 @@ func (h CharacterHandlers) ConfirmLanguageImportBatch(w http.ResponseWriter, r *
 		}
 	}
 	vaulted := r.FormValue("vault") == "1"
-	render(w, r, ImportBatchResultPage("characters", successes, errs, vaultHome("characters", vaulted)))
+	renderImportOutcome(w, r, ImportBatchResultPage("characters", successes, errs, vaultHome("characters", vaulted)))
 }
 
 // importLorebookBatch mirrors importCharacterBatch for World's bare
@@ -314,10 +314,10 @@ func (h WorldHandlers) importLorebookBatch(w http.ResponseWriter, r *http.Reques
 	}
 
 	if len(pending) > 0 {
-		render(w, r, ImportBatchLanguageConfirmPage("worlds", pending, successes, errs, "/world/import/confirm-language-batch", vaultHome("worlds", vaulted), vaulted))
+		renderImportOutcome(w, r, ImportBatchLanguageConfirmPage("worlds", pending, successes, errs, "/world/import/confirm-language-batch", vaultHome("worlds", vaulted), vaulted))
 		return
 	}
-	render(w, r, ImportBatchResultPage("worlds", successes, errs, vaultHome("worlds", vaulted)))
+	renderImportOutcome(w, r, ImportBatchResultPage("worlds", successes, errs, vaultHome("worlds", vaulted)))
 }
 
 // createLorebookFromUpload is importLorebookUpload's "actually create
@@ -360,7 +360,7 @@ func (h WorldHandlers) ConfirmLanguageImportBatch(w http.ResponseWriter, r *http
 		}
 	}
 	vaulted := r.FormValue("vault") == "1"
-	render(w, r, ImportBatchResultPage("worlds", successes, errs, vaultHome("worlds", vaulted)))
+	renderImportOutcome(w, r, ImportBatchResultPage("worlds", successes, errs, vaultHome("worlds", vaulted)))
 }
 
 // batchResultName folds a confirmed batch item's VO (+ optional VF)

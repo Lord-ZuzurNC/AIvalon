@@ -18,6 +18,7 @@ import (
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+	"github.com/a-h/templ"
 )
 
 // importURLTimeout bounds the "From URL" tab's server-side fetch —
@@ -424,7 +425,7 @@ func existingCharacterNames(sqlDB *sql.DB) (map[string]bool, error) {
 func (h WorldHandlers) ImportLorebookJSON(w http.ResponseWriter, r *http.Request) {
 	headers, isMultipart, err := parseMultipartFileHeaders(w, r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, err.Error(), http.StatusBadRequest)
 		return
 	}
 	vaulted := r.FormValue("vault") == "1"
@@ -434,7 +435,7 @@ func (h WorldHandlers) ImportLorebookJSON(w http.ResponseWriter, r *http.Request
 	}
 	raw, filename, err := readUploadOrURL(w, r, h.DB)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, err.Error(), http.StatusBadRequest)
 		return
 	}
 	h.importLorebookUpload(w, r, raw, filename, vaulted)
@@ -456,7 +457,7 @@ func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Reque
 	originalRaw := raw // kept in case it's a PNG — reused as the lorebook's own cover, see below
 	raw, err := extractJSONFromUpload(raw)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, importMessage(r, "import.png_no_card", err.Error()), http.StatusBadRequest)
 		return
 	}
 	name, entries, ok := parseLorebookJSON(raw)
@@ -464,21 +465,21 @@ func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Reque
 		if card, _, charOK := parseCharacterJSON(raw); charOK {
 			token, err := h.Cache.Stash(originalRaw, filename, vaulted)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 				return
 			}
 			who := card.Name
 			if who == "" {
 				who = nameFromUpload(filename)
 			}
-			render(w, r, ImportCrossConfirmPage(
+			renderImportOutcome(w, r, ImportCrossConfirmPage(
 				"worlds",
 				fmt.Sprintf(i18n.T(r.Context(), "import.cross_character"), who),
 				"/characters/import/resume", vaultHome("worlds", vaulted), token,
 			))
 			return
 		}
-		http.Error(w, "unrecognized lorebook JSON — expected a SillyTavern World Info export, or a Character Card V2/V3 file with an embedded character_book", http.StatusBadRequest)
+		writeImportError(w, r, importMessage(r, "import.invalid_lorebook", "unrecognized lorebook JSON — expected a SillyTavern World Info export, or a Character Card V2/V3 file with an embedded character_book"), http.StatusBadRequest)
 		return
 	}
 	if name == "" {
@@ -489,27 +490,27 @@ func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Reque
 	// before anything is created — see docs/DESIGN.md's "Import
 	// language detection" section and ImportLanguageConfirmPage.
 	if detected, _, targetName, mismatch, err := languageMismatch(h.DB, lorebookLanguageText(entries)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
 	} else if mismatch {
 		token, err := h.Cache.Stash(originalRaw, filename, vaulted)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		detectedName := languageDisplayName(detected.Code, detected.Name)
-		render(w, r, ImportLanguageConfirmPage("worlds", detectedName, targetName, "/world/import/confirm-language", vaultHome("worlds", vaulted), token))
+		renderImportOutcome(w, r, ImportLanguageConfirmPage("worlds", detectedName, targetName, "/world/import/confirm-language", vaultHome("worlds", vaulted), token))
 		return
 	}
 
 	taken, err := existingLorebookNames(h.DB)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	id, err := createLorebookWithEntries(h.DB, uniqueName(name, taken), entries, vaulted)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if bytes.HasPrefix(originalRaw, pngSignature) {
@@ -519,12 +520,12 @@ func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Reque
 		_ = h.saveImageFromBytes(originalRaw, id)
 	}
 	if vaulted {
-		http.Redirect(w, r, vaultHome("worlds", true), http.StatusSeeOther)
+		redirectAfterImport(w, r, vaultHome("worlds", true))
 		return
 	}
 	// task t_6fe4805d/4: Lord's own ask — land back on the list, not
 	// the just-created item's own page, after a plain import.
-	http.Redirect(w, r, "/world", http.StatusSeeOther)
+	redirectAfterImport(w, r, "/world")
 }
 
 // ImportCharacterJSON (Character) accepts an uploaded Character Card
@@ -548,7 +549,7 @@ func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Reque
 func (h CharacterHandlers) ImportCharacterJSON(w http.ResponseWriter, r *http.Request) {
 	headers, isMultipart, err := parseMultipartFileHeaders(w, r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, err.Error(), http.StatusBadRequest)
 		return
 	}
 	vaulted := r.FormValue("vault") == "1"
@@ -558,7 +559,7 @@ func (h CharacterHandlers) ImportCharacterJSON(w http.ResponseWriter, r *http.Re
 	}
 	raw, filename, err := readUploadOrURL(w, r, h.DB)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, err.Error(), http.StatusBadRequest)
 		return
 	}
 	h.importCharacterUpload(w, r, raw, filename, vaulted)
@@ -580,7 +581,7 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 	originalRaw := raw // kept in case it's a PNG — reused as the character's (and its embedded lorebook's) own image, see below
 	raw, err := extractJSONFromUpload(raw)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, importMessage(r, "import.png_no_card", err.Error()), http.StatusBadRequest)
 		return
 	}
 	card, book, ok := parseCharacterJSON(raw)
@@ -588,18 +589,18 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 		if _, entries, lbOK := parseLorebookJSON(raw); lbOK {
 			token, err := h.Cache.Stash(originalRaw, filename, vaulted)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 				return
 			}
 			who := nameFromUpload(filename)
-			render(w, r, ImportCrossConfirmPage(
+			renderImportOutcome(w, r, ImportCrossConfirmPage(
 				"characters",
 				fmt.Sprintf(i18n.T(r.Context(), "import.cross_lorebook"), who, len(entries)),
 				"/world/import/resume", vaultHome("characters", vaulted), token,
 			))
 			return
 		}
-		http.Error(w, "unrecognized character JSON — expected a Character Card V2/V3 file", http.StatusBadRequest)
+		writeImportError(w, r, importMessage(r, "import.invalid_character", "unrecognized character JSON — expected a Character Card V2/V3 file"), http.StatusBadRequest)
 		return
 	}
 	if card.Name == "" {
@@ -611,28 +612,28 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 	// before anything is created — see docs/DESIGN.md's "Import
 	// language detection" section and ImportLanguageConfirmPage.
 	if detected, _, targetName, mismatch, err := languageMismatch(h.DB, cardLanguageText(card)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
 	} else if mismatch {
 		token, err := h.Cache.Stash(originalRaw, filename, vaulted)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		detectedName := languageDisplayName(detected.Code, detected.Name)
-		render(w, r, ImportLanguageConfirmPage("characters", detectedName, targetName, "/characters/import/confirm-language", vaultHome("characters", vaulted), token))
+		renderImportOutcome(w, r, ImportLanguageConfirmPage("characters", detectedName, targetName, "/characters/import/confirm-language", vaultHome("characters", vaulted), token))
 		return
 	}
 
 	takenCards, err := existingCharacterNames(h.DB)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	card.Name = uniqueName(card.Name, takenCards)
 	charID, err := db.CreateCharacterCard(h.DB, card)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	isPNG := bytes.HasPrefix(originalRaw, pngSignature)
@@ -650,12 +651,12 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 		}
 		taken, err := existingLorebookNames(h.DB)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		lorebookID, err := createLorebookWithEntries(h.DB, uniqueName(bookName, taken), lorebookEntriesFromCharacterBook(*book), vaulted)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("imported character %q but its embedded lorebook failed: %v", card.Name, err), http.StatusInternalServerError)
+			writeImportError(w, r, fmt.Sprintf("imported character %q but its embedded lorebook failed: %v", card.Name, err), http.StatusInternalServerError)
 			return
 		}
 		if isPNG {
@@ -668,11 +669,51 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 		}
 	}
 	if vaulted {
-		http.Redirect(w, r, vaultHome("characters", true), http.StatusSeeOther)
+		redirectAfterImport(w, r, vaultHome("characters", true))
 		return
 	}
 	// task t_6fe4805d/4: Lord's own ask — land back on the list, not
 	// the just-created character's own edit page, after a plain
 	// import.
-	http.Redirect(w, r, "/characters", http.StatusSeeOther)
+	redirectAfterImport(w, r, "/characters")
+}
+
+func isHTMX(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true"
+}
+
+func importMessage(r *http.Request, key, fallback string) string {
+	if isHTMX(r) {
+		return i18n.T(r.Context(), key)
+	}
+	return fallback
+}
+
+func writeImportError(w http.ResponseWriter, r *http.Request, message string, status int) {
+	if !isHTMX(r) {
+		http.Error(w, message, status)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Import-Error", "true")
+	w.WriteHeader(status)
+	_ = modalError(message).Render(r.Context(), w)
+}
+
+func renderImportOutcome(w http.ResponseWriter, r *http.Request, component templ.Component) {
+	if isHTMX(r) {
+		w.Header().Set("HX-Retarget", "main")
+		w.Header().Set("HX-Reselect", "main")
+		w.Header().Set("HX-Reswap", "outerHTML show:top")
+	}
+	render(w, r, component)
+}
+
+func redirectAfterImport(w http.ResponseWriter, r *http.Request, location string) {
+	if isHTMX(r) {
+		w.Header().Set("HX-Redirect", location)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }

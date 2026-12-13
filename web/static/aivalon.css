@@ -831,13 +831,7 @@ html.sidebar-collapsed #sidebar-toggle {
    of distorting). */
 .card-grid {
 	display: grid;
-	/* auto-fit (not auto-fill): with few items, auto-fill still
-	   reserves empty tracks at their minimum width, so a lone card
-	   sits pinned to minmax's floor instead of growing — confirmed
-	   on a one-lorebook page, not just a mobile-only quirk. auto-fit
-	   collapses those empty tracks so real items actually fill the
-	   row. */
-	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
 	gap: 1rem;
 }
 
@@ -845,7 +839,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	position: relative;
 	aspect-ratio: 2 / 3;
 	border-radius: var(--pico-border-radius, 0.5rem);
-	overflow: hidden;
+	max-width: 16rem;
 	background: var(--pico-card-background-color);
 }
 
@@ -853,6 +847,8 @@ html.sidebar-collapsed #sidebar-toggle {
 	position: absolute;
 	inset: 0;
 	display: block;
+	overflow: hidden;
+	border-radius: inherit;
 	text-decoration: none;
 }
 
@@ -890,31 +886,21 @@ html.sidebar-collapsed #sidebar-toggle {
 	pointer-events: none;
 }
 
-/* The trash icon sits above vignette-card-link (same stacking
-   context, declared after it in the DOM) so it's clickable even
-   though the link visually covers the whole card underneath it. */
-.vignette-delete {
+.vignette-card > .options-menu {
 	position: absolute;
 	top: 0.4rem;
 	right: 0.4rem;
 	z-index: 1;
 }
 
-.vignette-delete button {
-	width: 1.8rem;
-	height: 1.8rem;
-	min-width: 1.8rem;
-	padding: 0;
-	margin: 0;
-	border-radius: 50%;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 1rem;
-	line-height: 1;
+.vignette-card:has(.options-dropdown:not([hidden])) {
+	z-index: 2;
+}
+
+.vignette-card > .options-menu > .options-trigger {
 	background: var(--image-scrim);
-	color: var(--danger-rose);
-	border: none;
+	border-radius: var(--pico-border-radius);
+	color: var(--aivalon-parchment);
 }
 
 /* "x y" chat-count pills (visible / vaulted), mirroring .vignette-delete
@@ -950,33 +936,6 @@ html.sidebar-collapsed #sidebar-toggle {
 	color: var(--pico-primary);
 }
 
-/* Top-center "hide into vault" padlock — same chrome as
-   .vignette-delete, gold instead of red (hiding isn't destructive). */
-.vignette-vault {
-	position: absolute;
-	top: 0.4rem;
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 1;
-	margin: 0;
-}
-
-.vignette-vault button {
-	width: 1.8rem;
-	height: 1.8rem;
-	min-width: 1.8rem;
-	padding: 0;
-	margin: 0;
-	border-radius: 50%;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	background: var(--image-scrim);
-	color: var(--pico-primary);
-	border: none;
-}
-
-.vignette-vault svg,
 .vault-marker svg {
 	width: 14px;
 	height: 14px;
@@ -1619,6 +1578,17 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	padding: 1.5rem;
 }
 
+#vault-access-slot,
+[data-pin-scope] {
+	display: contents;
+}
+
+[data-pin-scope] .pin-pad-modal {
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
 .pin-pad-modal::backdrop {
 	background: var(--pin-scrim);
 }
@@ -2026,21 +1996,6 @@ body > main:has(.chat-page-bg) {
 	font-variant-numeric: tabular-nums;
 }
 
-/* Vault tab rows: eye (unhide, gold) + trash (delete, red) sit
-   together as one flex child so justify-content: space-between on
-   the <li> above still just splits [link] from [this one group]. */
-.vault-item-actions {
-	display: flex;
-	align-items: center;
-	gap: 0.25rem;
-	flex: none;
-}
-
-.vault-item-actions form {
-	margin: 0;
-	display: inline;
-}
-
 /* Gold variant of .icon-btn (which defaults to the guarded-action
    red) — for icon buttons that reveal/restore rather than destroy. */
 .icon-btn-gold {
@@ -2304,7 +2259,7 @@ body > main:has(.chat-page-bg) {
 	   did when the sidebar could still collapse to 0. Three columns
 	   at 6rem fit where two at 8rem used to be the ceiling. */
 	.card-grid {
-		grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr));
 		gap: 0.6rem;
 	}
 
