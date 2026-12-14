@@ -191,6 +191,12 @@ func ListMessages(db *sql.DB, sessionID int64) ([]ChatMessage, error) {
 }
 
 func CreateMessage(db *sql.DB, m ChatMessage) (int64, error) {
+	return createMessage(db, m)
+}
+
+func createMessage(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, m ChatMessage) (int64, error) {
 	var characterCardID, imagePath any
 	if m.CharacterCardID != 0 {
 		characterCardID = m.CharacterCardID

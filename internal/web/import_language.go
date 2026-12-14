@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -190,15 +191,10 @@ func vfSuffix(targetCode string) string {
 	return strings.ToUpper(targetCode)
 }
 
-// cardLanguageText concatenates exactly the four CharacterCard fields
-// Lord named for detection — description, personality, scenario,
-// first_message. ExampleMessages and AuthorNote are deliberately
-// excluded: Lord's ask listed these four by name, and author's notes
-// in particular are often meta-commentary (recommended model, etc.)
-// that can read as a different language than the card's own content
-// without that being a real VO/VF case.
+// cardLanguageText uses the card's descriptive fields and greetings for detection.
 func cardLanguageText(c db.CharacterCard) string {
-	return strings.Join([]string{c.Description, c.Personality, c.Scenario, c.FirstMessage}, "\n")
+	fields := []string{c.Description, c.Personality, c.Scenario, c.FirstMessage}
+	return strings.Join(append(fields, c.AlternateGreetings...), "\n")
 }
 
 // lorebookLanguageText concatenates every entry's Content (never
@@ -343,7 +339,12 @@ func translateKeywordText(ctx context.Context, profile db.BackendProfile, text, 
 // configured" (see import.translation_unavailable_failed).
 func translateCardFields(ctx context.Context, profile db.BackendProfile, c db.CharacterCard, targetLangName string) (db.CharacterCard, bool) {
 	out := c
-	for _, f := range []*string{&out.Description, &out.Personality, &out.Scenario, &out.FirstMessage, &out.AuthorNote} {
+	out.AlternateGreetings = slices.Clone(c.AlternateGreetings)
+	fields := []*string{&out.Description, &out.Personality, &out.Scenario, &out.FirstMessage, &out.AuthorNote}
+	for i := range out.AlternateGreetings {
+		fields = append(fields, &out.AlternateGreetings[i])
+	}
+	for _, f := range fields {
 		if *f == "" {
 			continue
 		}

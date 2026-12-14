@@ -26,7 +26,7 @@ func TestAppSettings(t *testing.T) {
 		t.Fatal("seeded migration template and DefaultSystemPromptTemplate constant have drifted apart")
 	}
 
-	wantWhitelist := []string{"character-tavern.com", "aicharactercards.com", "charavault.net", "www.characterhub.org", "taverncard.com", "github.com", "chub.ai"}
+	wantWhitelist := []string{"character-tavern.com", "aicharactercards.com", "charavault.net", "www.characterhub.org", "taverncard.com", "github.com", "chub.ai", "botbooru.com", "jannyai.com", "datacat.run", "pygmalion.chat", "server.pygmalion.chat", "assets.pygmalion.chat", "avatars.charhub.io", "api.chub.ai", "gateway.chub.ai", "raw.githubusercontent.com", "release-assets.githubusercontent.com", "media.githubusercontent.com", "gist.githubusercontent.com", "ct-cards.storage.character-tavern.com", "api.aicharactercards.com", "www.taverncard.com", "realm.risuai.net"}
 	if strings.Join(got.PNGImportWhitelist, ",") != strings.Join(wantWhitelist, ",") {
 		t.Fatalf("seeded whitelist = %q", got.PNGImportWhitelist)
 	}

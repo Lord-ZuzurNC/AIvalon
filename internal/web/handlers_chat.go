@@ -89,6 +89,7 @@ type DisplayMessage struct {
 	ImagePath        string // "image" role only — relative to web/static
 	AlternativeIndex int
 	AlternativeCount int
+	OpeningGreeting  bool
 	Stopped          bool
 }
 
@@ -218,13 +219,8 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Attach the selected characters and, if the first one has a
-	// first_message, seed it as the session's opening line — the usual
-	// roleplay convention of the character speaking first. This is a
-	// specific line the user wrote on the card, so it keeps its own
-	// character_card_id even though every reply from here on is narrated
-	// by the world instead.
-	var firstMessage string
+	// The first attached character supplies the opening greeting and its alternatives.
+	var greetings []string
 	var firstCharacterID int64
 	for i, idStr := range r.Form["character_ids"] {
 		cardID, err := strconv.ParseInt(idStr, 10, 64)
@@ -235,16 +231,24 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if i == 0 {
-			if card, err := db.GetCharacterCard(h.DB, cardID); err == nil {
-				firstMessage = substituteCardMacros(card.FirstMessage, h.resolvePersona(session).Name, card.Name)
-				firstCharacterID = cardID
+		if firstCharacterID == 0 {
+			card, err := db.GetCharacterCard(h.DB, cardID)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			firstCharacterID = cardID
+			personaName := h.resolvePersona(session).Name
+			for _, greeting := range append([]string{card.FirstMessage}, card.AlternateGreetings...) {
+				if strings.TrimSpace(greeting) != "" {
+					greetings = append(greetings, substituteCardMacros(greeting, personaName, card.Name))
+				}
 			}
 		}
 	}
-	if firstMessage != "" {
-		msg := db.ChatMessage{SessionID: id, Role: "character", CharacterCardID: firstCharacterID, Content: firstMessage}
-		if _, err := db.CreateMessage(h.DB, msg); err != nil {
+	if len(greetings) > 0 {
+		msg := db.ChatMessage{SessionID: id, Role: "character", CharacterCardID: firstCharacterID}
+		if err := db.CreateOpeningGreeting(h.DB, msg, greetings); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -677,12 +681,22 @@ func replyActionQuery(id int64, continuing bool) string {
 	return fmt.Sprintf("regenerate=%d", id)
 }
 
+// The character's first line is authored on the card. Generated lines
+// use the narrator role, or the character role in older conversations.
+func isOpeningGreeting(index int, m db.ChatMessage) bool {
+	return index == 0 && m.Role == "character"
+}
+
+func canRegenerateReply(index int, m db.ChatMessage) bool {
+	return isAIMessage(m.Role) && !isOpeningGreeting(index, m)
+}
+
 func requestedReplyAction(r *http.Request, messages []db.ChatMessage) (string, *db.ChatMessage) {
 	for _, action := range []string{"regenerate", "continue"} {
 		id, err := strconv.ParseInt(r.URL.Query().Get(action), 10, 64)
 		if err == nil && len(messages) > 0 {
 			last := &messages[len(messages)-1]
-			if last.ID == id && isAIMessage(last.Role) {
+			if last.ID == id && canRegenerateReply(len(messages)-1, *last) {
 				return action, last
 			}
 		}
@@ -741,7 +755,7 @@ func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) 
 		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
 	}
-	if len(messages) == 0 || messages[len(messages)-1].ID != messageID || !isAIMessage(messages[len(messages)-1].Role) {
+	if len(messages) == 0 || messages[len(messages)-1].ID != messageID || !canRegenerateReply(len(messages)-1, messages[len(messages)-1]) {
 		h.chatActionError(w, r, "chat.regenerate_latest_only", http.StatusBadRequest)
 		return
 	}
@@ -1572,7 +1586,7 @@ func (h ChatHandlers) displayMessages(ctx context.Context, session db.Session, m
 			}
 		}
 		out = append(out, DisplayMessage{ID: m.ID, Role: m.Role, Speaker: speaker, Content: m.Content, ContentHTML: formatMessageContent(ctx, m.Content), ImagePath: m.ImagePath,
-			AlternativeIndex: m.AlternativeIndex, AlternativeCount: alternativeCount, Stopped: m.Stopped})
+			AlternativeIndex: m.AlternativeIndex, AlternativeCount: alternativeCount, OpeningGreeting: isOpeningGreeting(index, m), Stopped: m.Stopped})
 	}
 	return out, nil
 }

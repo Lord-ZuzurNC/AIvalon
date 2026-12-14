@@ -1325,11 +1325,11 @@ func vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string,
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ImportModal("character-import-modal-vault", "/characters/import", true).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ImportModal("character-import-modal-vault", "/characters/import", importCharacter, true).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ImportModal("lorebook-import-modal-vault", "/world/import", true).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ImportModal("lorebook-import-modal-vault", "/world/import", importLorebook, true).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

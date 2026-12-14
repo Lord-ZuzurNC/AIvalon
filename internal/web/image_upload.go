@@ -16,6 +16,11 @@ import (
 // export silently eats disk space.
 const maxUploadSize = 10 << 20 // 10 MiB
 
+// maxImportSize caps one imported card or lorebook (upload or URL).
+// Higher than images: RisuRealm PNGs embed their extra assets and can
+// reach tens of MiB.
+const maxImportSize = 100 << 20 // 100 MiB
+
 // allowedImageExt maps a sniffed content-type to the extension saved to
 // disk. net/http.DetectContentType sniffs the actual bytes rather than
 // trusting the browser-supplied filename, so a renamed .exe can't ride

@@ -16,7 +16,7 @@ templ WorldPage(books []db.Lorebook, pager Pager) {
 
 		@lorebookCreateModal(false)
 		@lorebookDialogSlot()
-		@ImportModal("lorebook-import-modal", "/world/import", false)
+		@ImportModal("lorebook-import-modal", "/world/import", importLorebook, false)
 		@tabsScript()
 	}
 }

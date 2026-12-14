@@ -5,7 +5,7 @@
 Une application web locale, mono-utilisateur, pour le roleplay avec une IA.
 Elle remplace les applications hébergées et limitées : vous parlez à un LLM qui tourne sur votre propre machine, via des fiches de personnage et des lorebooks que vous contrôlez, et rien ne quitte votre ordinateur.
 
-> **Statut : v0.3-beta-8, génération d'image désactivée par défaut.**
+> **Statut : v0.3-beta-9, génération d'image désactivée par défaut.**
 > Le chat, les fiches de personnage, les personas, les lorebooks, les profils de backend et le Vault (verrouillé par PIN, entièrement chiffré au repos) fonctionnent de bout en bout contre un vrai backend LLM.
 > La génération d'image (contre un backend AUTOMATIC1111/Forge) est codée mais **désactivée par défaut dans cette release** — elle n'a pas encore eu de vraie passe de validation. `docs/DESIGN.md` reste la référence pour ce qui est tranché ou encore ouvert.
 
@@ -22,14 +22,14 @@ Téléchargez l’installeur adapté à votre système depuis la [page des versi
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-8/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-9/linux_install.sh
 bash linux_install.sh
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-8/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-9/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 
@@ -119,7 +119,7 @@ Un espace verrouillé par PIN pour sortir une fiche de personnage, un lorebook, 
 
 ## Ce que ça fait
 
-- **Fiches de personnage**, suivant la spec Character Card V2/V3 (le même format utilisé dans tout l'écosystème proche de SillyTavern) : import depuis un PNG (fiche embarquée dans un chunk `tEXt`) ou du JSON brut, depuis un fichier ou une URL, ou écrite à la main. Plusieurs images de référence par fiche, l'une d'elles promouvable en avatar principal.
+- **Fiches de personnage**, suivant la spec Character Card V2/V3 (le même format utilisé dans tout l'écosystème proche de SillyTavern) : import depuis un PNG (fiche embarquée dans un chunk `tEXt`) ou du JSON brut, depuis un fichier ou une URL, ou écrite à la main. L'import par URL accepte aussi un simple identifiant ou lien de page RisuRealm, Chub, Botbooru, Pygmalion, Character Tavern, TavernCard, AI Character Cards ou GitHub. Une fiche peut avoir plusieurs messages d'accueil ; une nouvelle conversation permet d'en choisir un avec les flèches ‹ ›. Plusieurs images de référence par fiche, l'une d'elles promouvable en avatar principal.
 - **Personas** : votre propre profil en tant que joueur humain, séparé des personnages joués par l'IA. Optionnel — une session sans persona choisi retombe sur un défaut intégré.
 - **Lorebooks** (World Info) : du lore partagé volontairement séparé des fiches de personnage, avec une stratégie de déclenchement par entrée (`constant` ou `selective` sur mot entier), un ordre d'insertion, et une probabilité. Importables comme les fiches de personnage, et auto-extraits d'une fiche qui en embarque un.
 - **Chat**, avec plusieurs fiches de personnage dans une session pour du roleplay de groupe : streaming token par token en SSE, avec regénération, édition, branchement (forker la conversation depuis n'importe quel point) et suppression par message, plus duplication de session et fond d'écran personnalisé par session.

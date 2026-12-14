@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"io"
 )
 
@@ -118,4 +119,48 @@ func zlibDecompress(b []byte) ([]byte, error) {
 	}
 	defer r.Close()
 	return io.ReadAll(r)
+}
+
+// embedCharaChunk returns png with a tEXt "chara" chunk (base64 card
+// JSON, the SillyTavern convention) inserted right after IHDR.
+func embedCharaChunk(png, cardJSON []byte) []byte {
+	const ihdrEnd = 8 + 4 + 4 + 13 + 4 // signature + IHDR length, type, data, CRC
+	if len(png) < ihdrEnd {
+		return png
+	}
+	data := append([]byte("chara\x00"), base64.StdEncoding.EncodeToString(cardJSON)...)
+	chunk := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+	typed := append([]byte("tEXt"), data...)
+	chunk = append(chunk, typed...)
+	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(typed))
+	out := append([]byte{}, png[:ihdrEnd]...)
+	out = append(out, chunk...)
+	return append(out, png[ihdrEnd:]...)
+}
+
+// stripPNGTextChunks drops tEXt/zTXt/iTXt chunks before an imported
+// card is kept as a picture: the card is already in the database, and
+// RisuRealm cards carry their extra assets there (tens of MiB). A
+// malformed chunk stream returns png unchanged.
+func stripPNGTextChunks(png []byte) []byte {
+	if !bytes.HasPrefix(png, pngSignature) {
+		return png
+	}
+	out := append([]byte{}, pngSignature...)
+	for pos := 8; pos < len(png); {
+		if pos+8 > len(png) {
+			return png
+		}
+		end := pos + 12 + int(binary.BigEndian.Uint32(png[pos:pos+4]))
+		if end < pos || end > len(png) {
+			return png
+		}
+		switch string(png[pos+4 : pos+8]) {
+		case "tEXt", "zTXt", "iTXt":
+		default:
+			out = append(out, png[pos:end]...)
+		}
+		pos = end
+	}
+	return out
 }

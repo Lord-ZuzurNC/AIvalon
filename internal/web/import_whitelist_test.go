@@ -31,7 +31,7 @@ func withImportServer(t *testing.T, body []byte) {
 
 var testPNG = append(append([]byte{}, pngSignature...), []byte("rest-of-png")...)
 
-func TestFetchImportURL_LoopbackAllowsAnything(t *testing.T) {
+func TestFetchImportURL_LoopbackAllowsJSON(t *testing.T) {
 	withImportServer(t, []byte(`{"data":{"name":"Merlin"}}`))
 	for _, u := range []string{"http://127.0.0.1:1/card.json", "http://localhost:1/card.json", "http://[::1]:1/card.json"} {
 		raw, _, err := fetchImportURL(u, nil)
@@ -41,7 +41,7 @@ func TestFetchImportURL_LoopbackAllowsAnything(t *testing.T) {
 	}
 }
 
-func TestFetchImportURL_WhitelistedHostPNGOnly(t *testing.T) {
+func TestFetchImportURL_WhitelistedHostAllowsPNGAndJSON(t *testing.T) {
 	whitelist := []string{"www.characterhub.org"}
 
 	withImportServer(t, testPNG)
@@ -50,9 +50,17 @@ func TestFetchImportURL_WhitelistedHostPNGOnly(t *testing.T) {
 	}
 
 	withImportServer(t, []byte(`{"data":{"name":"Merlin"}}`))
-	_, _, err := fetchImportURL("http://www.characterhub.org/card.json", whitelist)
-	if err == nil || !strings.Contains(err.Error(), "PNG imports only") {
-		t.Fatalf("whitelisted host + JSON must be rejected, got %v", err)
+	f := newFixture(t)
+	handler := CharacterHandlers{DB: f.db, Cache: NewImportCache()}
+	response := postImportURL(handler.ImportCharacterJSON, "url", "http://www.characterhub.org/card.json", false)
+	if response.Code != http.StatusSeeOther || f.count(t, `SELECT count(*) FROM character_cards WHERE name = 'Merlin'`) != 1 {
+		t.Fatalf("whitelisted JSON should import, got HTTP %d: %s", response.Code, response.Body)
+	}
+
+	withImportServer(t, []byte(`<!doctype html><title>Card page</title>`))
+	response = postImportURL(handler.ImportCharacterJSON, "url", "http://www.characterhub.org/card", false)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "returned a web page") {
+		t.Fatalf("whitelisted HTML should be rejected, got HTTP %d: %s", response.Code, response.Body)
 	}
 }
 
@@ -70,7 +78,7 @@ func TestFetchImportURL_UnlistedHostRejectedBeforeConnecting(t *testing.T) {
 		t.Fatalf("error suggests a connection was attempted: %v", err)
 	}
 	// Suffix tricks don't match: exact hostnames only.
-	if _, err := checkImportHost(mustParseURL(t, "https://evil-taverncard.com/x.png"), []string{"taverncard.com"}); err == nil {
+	if err := checkImportHost(mustParseURL(t, "https://evil-taverncard.com/x.png"), []string{"taverncard.com"}); err == nil {
 		t.Fatal("expected a non-exact host match to be rejected")
 	}
 }

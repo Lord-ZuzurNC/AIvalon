@@ -28,7 +28,7 @@ templ CharacterPage(cards []db.CharacterCard, pager Pager, editing *db.Character
 		@searchFilterScript()
 
 		@characterDialog(editing, editingImages, false)
-		@ImportModal("character-import-modal", "/characters/import", false)
+		@ImportModal("character-import-modal", "/characters/import", importCharacter, false)
 		@tabsScript()
 	}
 }
@@ -88,6 +88,7 @@ templ characterDialog(editing *db.CharacterCard, images []db.CharacterCardImage,
 			}
 			@characterCardForm(editing, vaulted && editing == nil)
 			if editing != nil {
+				@characterGreetingsView(*editing)
 				@characterImageGallery(editing.ID, editing.ImagePath, images)
 			}
 		</article>
@@ -178,6 +179,7 @@ templ characterCardForm(editing *db.CharacterCard, vaulted bool) {
 			{ i18n.T(ctx, "character.field_first_message") }
 			<textarea name="first_message">{ c.FirstMessage }</textarea>
 		</label>
+		@characterGreetingFields(c.AlternateGreetings)
 		<label>
 			{ i18n.T(ctx, "character.field_example_messages") }
 			<textarea name="example_messages">{ c.ExampleMessages }</textarea>
@@ -194,4 +196,77 @@ templ characterCardForm(editing *db.CharacterCard, vaulted bool) {
 			}
 		</button>
 	</form>
+}
+
+templ characterGreetingsView(c db.CharacterCard) {
+	if len(c.AlternateGreetings) > 0 {
+		{{ count := len(c.AlternateGreetings) }}
+		if strings.TrimSpace(c.FirstMessage) != "" {
+			{{ count++ }}
+		}
+		<details>
+			<summary>{ fmt.Sprintf(i18n.T(ctx, "character.greetings_count"), count) }</summary>
+			if strings.TrimSpace(c.FirstMessage) != "" {
+				<p class="character-greeting-content">{ c.FirstMessage }</p>
+			}
+			for _, greeting := range c.AlternateGreetings {
+				<p class="character-greeting-content">{ greeting }</p>
+			}
+		</details>
+	}
+}
+
+templ characterGreetingField(greeting string, number int, removable bool) {
+	<div data-greeting>
+		<label>
+			<span data-greeting-label>{ i18n.T(ctx, "character.greeting_number", "n", fmt.Sprint(number)) }</span>
+			<textarea name="alternate_greetings">{ greeting }</textarea>
+		</label>
+		if removable {
+			<button type="button" class="secondary" data-remove-greeting>{ i18n.T(ctx, "character.remove_greeting") }</button>
+		}
+	</div>
+}
+
+templ characterGreetingFields(greetings []string) {
+	<fieldset data-greeting-fields data-label={ i18n.T(ctx, "character.greeting_number", "n", "{n}") }>
+		<legend>{ i18n.T(ctx, "character.additional_greetings") }</legend>
+		<div data-greeting-list>
+			for i, greeting := range greetings {
+				@characterGreetingField(greeting, i + 2, true)
+			}
+		</div>
+		<noscript>
+			@characterGreetingField("", len(greetings) + 2, false)
+		</noscript>
+		<template>
+			@characterGreetingField("", 2, true)
+		</template>
+		<button type="button" class="secondary" data-add-greeting hidden>{ i18n.T(ctx, "character.add_greeting") }</button>
+		<script>
+			(function (fields) {
+				const list = fields.querySelector("[data-greeting-list]");
+				const add = fields.querySelector("[data-add-greeting]");
+				function renumber() {
+					list.querySelectorAll("[data-greeting-label]").forEach((label, index) => {
+						label.textContent = fields.dataset.label.replace("{n}", index + 2);
+					});
+				}
+				add.hidden = false;
+				add.addEventListener("click", () => {
+					list.append(fields.querySelector("template").content.cloneNode(true));
+					renumber();
+					list.lastElementChild.querySelector("textarea").focus();
+				});
+				list.addEventListener("click", (event) => {
+					if (!event.target.matches("[data-remove-greeting]")) return;
+					const row = event.target.closest("[data-greeting]");
+					const next = row.nextElementSibling || row.previousElementSibling;
+					row.remove();
+					renumber();
+					(next?.querySelector("textarea") || add).focus();
+				});
+			})(document.currentScript.closest("[data-greeting-fields]"));
+		</script>
+	</fieldset>
 }

@@ -141,7 +141,7 @@ func (h WorldHandlers) saveImage(w http.ResponseWriter, r *http.Request, id int6
 // because the bytes came from a Character Card PNG with an embedded
 // character_book, not a plain <input type=file name=image> post.
 func (h WorldHandlers) saveImageFromBytes(raw []byte, id int64) error {
-	imagePath, err := saveImageBytes(raw, "lorebooks", id)
+	imagePath, err := saveImageBytes(stripPNGTextChunks(raw), "lorebooks", id)
 	if err != nil {
 		return err
 	}

@@ -2671,6 +2671,27 @@ body > main:has(.chat-page-bg) {
 	padding-inline: 0.4rem;
 }
 
+/* Greeting picker: a quiet label above the opening line, not a reply
+   control below it. Visual order only; tab order stays after the text. */
+.message:has(> .greeting-switcher) {
+	display: flex;
+	flex-direction: column;
+}
+
+.greeting-switcher {
+	order: -1;
+	margin-block: 0 0.1rem;
+	font-size: 0.7rem;
+	letter-spacing: 0.02em;
+}
+
+.greeting-switcher button {
+	min-width: 1.5rem;
+	min-height: 1.5rem;
+	color: var(--pico-muted-color);
+	font-size: 0.9rem;
+}
+
 .reply-alternatives button[aria-disabled="true"] {
 	opacity: 0.5;
 	cursor: default;
@@ -2816,4 +2837,8 @@ body > main:has(.chat-page-bg) {
 	background: var(--pico-secondary-background);
 	color: var(--aivalon-parchment);
 	box-shadow: none;
+}
+
+.character-greeting-content {
+	white-space: pre-wrap;
 }

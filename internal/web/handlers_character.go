@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 )
@@ -197,7 +198,7 @@ func (h CharacterHandlers) saveImageFromBytes(raw []byte, id int64) error {
 	if err != nil {
 		return err
 	}
-	imagePath, err := saveImageBytes(raw, "characters", imageID)
+	imagePath, err := saveImageBytes(stripPNGTextChunks(raw), "characters", imageID)
 	if err != nil {
 		_ = db.DeleteCharacterCardImage(h.DB, imageID)
 		return err
@@ -337,6 +338,12 @@ func characterCardFromForm(r *http.Request, base db.CharacterCard) db.CharacterC
 	base.Personality = r.FormValue("personality")
 	base.Scenario = r.FormValue("scenario")
 	base.FirstMessage = r.FormValue("first_message")
+	base.AlternateGreetings = nil
+	for _, greeting := range r.Form["alternate_greetings"] {
+		if greeting = strings.TrimSpace(greeting); greeting != "" {
+			base.AlternateGreetings = append(base.AlternateGreetings, greeting)
+		}
+	}
 	base.ExampleMessages = r.FormValue("example_messages")
 	base.AuthorNote = r.FormValue("author_note")
 	return base

@@ -62,7 +62,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 					if editable {
 						<button type="button" role="menuitem" onclick="toggleEditForm(this)">{ i18n.T(ctx, "common.action_edit") }</button>
 					}
-					if last && isAIMessage(m.Role) {
+					if last && isAIMessage(m.Role) && !m.OpeningGreeting {
 						<form data-regenerate-reply method="post" action={ regenerateAction }>
 							<button type="submit" role="menuitem">{ i18n.T(ctx, "chat.action_regenerate") }</button>
 						</form>
@@ -85,7 +85,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 				</form>
 			</noscript>
 		</div>
-		if m.Stopped && isAIMessage(m.Role) {
+		if m.Stopped && isAIMessage(m.Role) && !m.OpeningGreeting {
 			<small class="reply-stopped">
 				{ i18n.T(ctx, "chat.reply_stopped") }
 				if last {
@@ -96,25 +96,40 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 				}
 			</small>
 		}
-		if last && m.AlternativeCount > 0 {
+		if last && m.AlternativeCount > 0 && (!m.OpeningGreeting || m.AlternativeCount > 1) {
 			{{ positionLabel := i18n.T(ctx, "chat.reply_position", "n", fmt.Sprint(m.AlternativeIndex + 1), "total", fmt.Sprint(m.AlternativeCount)) }}
 			{{ retentionHint := i18n.T(ctx, "chat.reply_retention_hint") }}
 			{{ anotherReply := i18n.T(ctx, "chat.another_reply") }}
-			<form id="reply-alternatives" class="reply-alternatives" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/alternative", sessionID, m.ID)) }>
+			{{ previous := i18n.T(ctx, "chat.previous_reply") }}
+			{{ next := i18n.T(ctx, "chat.next_reply") }}
+			if m.OpeningGreeting {
+				{{ positionLabel = i18n.T(ctx, "chat.greeting_position", "n", fmt.Sprint(m.AlternativeIndex + 1), "total", fmt.Sprint(m.AlternativeCount)) }}
+				{{ previous = i18n.T(ctx, "chat.previous_greeting") }}
+				{{ next = i18n.T(ctx, "chat.next_greeting") }}
+			}
+			<form id="reply-alternatives" class={ "reply-alternatives", templ.KV("greeting-switcher", m.OpeningGreeting) } method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/alternative", sessionID, m.ID)) }>
 				if m.AlternativeIndex == 0 {
-					<button id="alt-prev" type="button" aria-disabled="true" tabindex="-1" aria-label={ i18n.T(ctx, "chat.previous_reply") }>‹</button>
+					<button id="alt-prev" type="button" aria-disabled="true" tabindex="-1" aria-label={ previous }>‹</button>
 				} else {
-					<button id="alt-prev" type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex - 1) } aria-label={ i18n.T(ctx, "chat.previous_reply") }>‹</button>
+					<button id="alt-prev" type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex - 1) } aria-label={ previous }>‹</button>
 				}
-				<span role="img" aria-label={ positionLabel } data-reply-position={ positionLabel } aria-describedby="reply-retention-hint" title={ retentionHint }>{ fmt.Sprintf("%d/%d", m.AlternativeIndex + 1, m.AlternativeCount) }</span>
-				<span id="reply-retention-hint" class="visually-hidden">{ retentionHint }</span>
+				if m.OpeningGreeting {
+					<span role="img" aria-label={ positionLabel } data-reply-position={ positionLabel }>{ positionLabel }</span>
+				} else {
+					<span role="img" aria-label={ positionLabel } data-reply-position={ positionLabel } aria-describedby="reply-retention-hint" title={ retentionHint }>{ fmt.Sprintf("%d/%d", m.AlternativeIndex + 1, m.AlternativeCount) }</span>
+					<span id="reply-retention-hint" class="visually-hidden">{ retentionHint }</span>
+				}
 				if m.AlternativeIndex + 1 < m.AlternativeCount {
-					<button id="alt-next" type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex + 1) } aria-label={ i18n.T(ctx, "chat.next_reply") }>›</button>
+					<button id="alt-next" type="submit" name="index" value={ fmt.Sprint(m.AlternativeIndex + 1) } aria-label={ next }>›</button>
+				} else if m.OpeningGreeting {
+					<button id="alt-next" type="button" aria-disabled="true" tabindex="-1" aria-label={ next }>›</button>
 				} else {
 					<button id="alt-next" type="submit" formaction={ regenerateAction } aria-label={ anotherReply } title={ anotherReply } tabindex="-1" aria-hidden="true">›</button>
 				}
+				if !m.OpeningGreeting {
 				<button type="submit" formaction={ regenerateAction } aria-label={ anotherReply } title={ anotherReply }>↻</button>
 				<button type="submit" class="reply-continue" formaction={ regenerateAction } name="mode" value="continue">{ i18n.T(ctx, "chat.continue") }</button>
+				}
 			</form>
 		}
 		if editable {
@@ -774,7 +789,9 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				if (replyFocus === "alt-prev" || replyFocus === "alt-next") {
 					var arrow = document.getElementById(replyFocus);
 					// At the last version › only duplicates ↻ and is hidden from keyboards.
-					if (arrow?.getAttribute("aria-hidden") === "true") arrow = document.getElementById("alt-prev");
+					if (arrow?.getAttribute("aria-hidden") === "true" || arrow?.getAttribute("aria-disabled") === "true") {
+						arrow = document.getElementById(replyFocus === "alt-next" ? "alt-prev" : "alt-next");
+					}
 					var counter = arrow?.form?.querySelector("[data-reply-position]");
 					if (counter && !send.hidden) {
 						requestAnimationFrame(function () {

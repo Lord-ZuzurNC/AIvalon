@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // CharacterCard follows the Character Card V2/V3 field shape (see
@@ -18,14 +19,15 @@ import (
 // per-session SillyTavern-style "Author's Note" injected at some depth
 // in the chat (AIvalon doesn't have that feature).
 type CharacterCard struct {
-	ID              int64
-	Name            string
-	Description     string
-	Personality     string
-	Scenario        string
-	FirstMessage    string
-	ExampleMessages string
-	AuthorNote      string
+	ID                 int64
+	Name               string
+	Description        string
+	Personality        string
+	Scenario           string
+	FirstMessage       string
+	AlternateGreetings []string
+	ExampleMessages    string
+	AuthorNote         string
 	// ImagePath is relative to web/static (e.g. "uploads/characters/3.png"),
 	// served by the existing GET /static/ route — "" means no image was
 	// uploaded, which the UI treats as a placeholder case, not an error.
@@ -56,7 +58,7 @@ func ListVaultedCharacterCards(db *sql.DB) ([]CharacterCard, error) {
 
 func listCharacterCards(db *sql.DB, vaulted bool, limit, offset int) ([]CharacterCard, error) {
 	rows, err := db.Query(`
-		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.example_messages, cc.author_note, COALESCE(cci.image_path, ''),
+		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.alternate_greetings, cc.example_messages, cc.author_note, COALESCE(cci.image_path, ''),
 			(SELECT COUNT(*) FROM session_characters sc WHERE sc.character_card_id = cc.id),
 			(SELECT COUNT(*) FROM session_characters sc JOIN sessions s ON s.id = sc.session_id WHERE sc.character_card_id = cc.id AND s.is_vaulted = 1),
 			cc.is_vaulted
@@ -73,7 +75,7 @@ func listCharacterCards(db *sql.DB, vaulted bool, limit, offset int) ([]Characte
 	var cards []CharacterCard
 	for rows.Next() {
 		var c CharacterCard
-		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, &c.ExampleMessages, &c.AuthorNote, &c.ImagePath, &c.ChatCount, &c.VaultedChatCount, &c.IsVaulted); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, (*cardGreetings)(&c.AlternateGreetings), &c.ExampleMessages, &c.AuthorNote, &c.ImagePath, &c.ChatCount, &c.VaultedChatCount, &c.IsVaulted); err != nil {
 			return nil, fmt.Errorf("scanning character card: %w", err)
 		}
 		cards = append(cards, c)
@@ -92,25 +94,50 @@ func CountCharacterCards(db *sql.DB) (int, error) {
 func GetCharacterCard(db *sql.DB, id int64) (CharacterCard, error) {
 	var c CharacterCard
 	err := db.QueryRow(`
-		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.example_messages, cc.author_note, COALESCE(cci.image_path, ''), cc.is_vaulted
+		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.alternate_greetings, cc.example_messages, cc.author_note, COALESCE(cci.image_path, ''), cc.is_vaulted
 		FROM character_cards cc
 		LEFT JOIN character_card_images cci ON cci.id = cc.primary_image_id
 		WHERE cc.id = ?`, id,
-	).Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, &c.ExampleMessages, &c.AuthorNote, &c.ImagePath, &c.IsVaulted)
+	).Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, (*cardGreetings)(&c.AlternateGreetings), &c.ExampleMessages, &c.AuthorNote, &c.ImagePath, &c.IsVaulted)
 	if err != nil {
 		return CharacterCard{}, fmt.Errorf("getting character card %d: %w", id, err)
 	}
 	return c, nil
 }
 
+type cardGreetings []string
+
+func (g *cardGreetings) Scan(src any) error {
+	raw, ok := src.(string)
+	if !ok {
+		return fmt.Errorf("invalid alternate greetings type %T", src)
+	}
+	return json.Unmarshal([]byte(raw), g)
+}
+
+func cleanCardGreetings(greetings []string) []string {
+	cleaned := make([]string, 0, len(greetings))
+	for _, greeting := range greetings {
+		if strings.TrimSpace(greeting) != "" {
+			cleaned = append(cleaned, greeting)
+		}
+	}
+	return cleaned
+}
+
 func CreateCharacterCard(db *sql.DB, c CharacterCard) (int64, error) {
+	c.AlternateGreetings = cleanCardGreetings(c.AlternateGreetings)
+	greetingsJSON, err := json.Marshal(c.AlternateGreetings)
+	if err != nil {
+		return 0, fmt.Errorf("encoding alternate greetings: %w", err)
+	}
 	rawJSON, err := json.Marshal(c)
 	if err != nil {
 		return 0, fmt.Errorf("encoding card for raw_json: %w", err)
 	}
 	res, err := db.Exec(
-		`INSERT INTO character_cards (name, description, personality, scenario, first_message, example_messages, author_note, raw_json, is_vaulted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.Name, c.Description, c.Personality, c.Scenario, c.FirstMessage, c.ExampleMessages, c.AuthorNote, string(rawJSON), c.IsVaulted,
+		`INSERT INTO character_cards (name, description, personality, scenario, first_message, alternate_greetings, example_messages, author_note, raw_json, is_vaulted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.Name, c.Description, c.Personality, c.Scenario, c.FirstMessage, string(greetingsJSON), c.ExampleMessages, c.AuthorNote, string(rawJSON), c.IsVaulted,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("creating character card: %w", err)
@@ -119,13 +146,18 @@ func CreateCharacterCard(db *sql.DB, c CharacterCard) (int64, error) {
 }
 
 func UpdateCharacterCard(db *sql.DB, c CharacterCard) error {
+	c.AlternateGreetings = cleanCardGreetings(c.AlternateGreetings)
+	greetingsJSON, err := json.Marshal(c.AlternateGreetings)
+	if err != nil {
+		return fmt.Errorf("encoding alternate greetings: %w", err)
+	}
 	rawJSON, err := json.Marshal(c)
 	if err != nil {
 		return fmt.Errorf("encoding card for raw_json: %w", err)
 	}
 	_, err = db.Exec(
-		`UPDATE character_cards SET name = ?, description = ?, personality = ?, scenario = ?, first_message = ?, example_messages = ?, author_note = ?, raw_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
-		c.Name, c.Description, c.Personality, c.Scenario, c.FirstMessage, c.ExampleMessages, c.AuthorNote, string(rawJSON), c.ID,
+		`UPDATE character_cards SET name = ?, description = ?, personality = ?, scenario = ?, first_message = ?, alternate_greetings = ?, example_messages = ?, author_note = ?, raw_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+		c.Name, c.Description, c.Personality, c.Scenario, c.FirstMessage, string(greetingsJSON), c.ExampleMessages, c.AuthorNote, string(rawJSON), c.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("updating character card %d: %w", c.ID, err)
@@ -147,7 +179,7 @@ func DeleteCharacterCard(db *sql.DB, id int64) ([]string, error) {
 // session, in turn_order.
 func ListCharacterCardsForSession(db *sql.DB, sessionID int64) ([]CharacterCard, error) {
 	rows, err := db.Query(`
-		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.example_messages, cc.author_note, COALESCE(cci.image_path, '')
+		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.alternate_greetings, cc.example_messages, cc.author_note, COALESCE(cci.image_path, '')
 		FROM character_cards cc
 		LEFT JOIN character_card_images cci ON cci.id = cc.primary_image_id
 		JOIN session_characters sc ON sc.character_card_id = cc.id
@@ -161,7 +193,7 @@ func ListCharacterCardsForSession(db *sql.DB, sessionID int64) ([]CharacterCard,
 	var cards []CharacterCard
 	for rows.Next() {
 		var c CharacterCard
-		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, &c.ExampleMessages, &c.AuthorNote, &c.ImagePath); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, (*cardGreetings)(&c.AlternateGreetings), &c.ExampleMessages, &c.AuthorNote, &c.ImagePath); err != nil {
 			return nil, fmt.Errorf("scanning character card: %w", err)
 		}
 		cards = append(cards, c)

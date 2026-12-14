@@ -116,3 +116,18 @@ func TestParseCharacterJSON_RejectsBareLorebook(t *testing.T) {
 		t.Fatal("expected a bare lorebook JSON to be rejected by the character parser")
 	}
 }
+
+func TestParseCharacterJSON_RemoteExports(t *testing.T) {
+	for name, raw := range map[string]string{
+		"Pygmalion":     `{"character":{"spec":"chara_card_v2","data":{"name":"Merlin"}}}`,
+		"RisuRealm":     `{"spec":"chara_card_v3","data":{"name":"Merlin"}}`,
+		"Data envelope": `{"data":{"spec":"chara_card_v3","data":{"name":"Merlin"}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			card, _, ok := parseCharacterJSON([]byte(raw))
+			if !ok || card.Name != "Merlin" {
+				t.Fatalf("expected Merlin, got %+v, ok=%v", card, ok)
+			}
+		})
+	}
+}

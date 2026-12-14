@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 )
 
 // filePost is multipartPost's counterpart for a real file field (the
@@ -36,12 +38,17 @@ func TestVaultImportLandsVaulted(t *testing.T) {
 	ch := CharacterHandlers{DB: f.db, Cache: NewImportCache()}
 	wh := WorldHandlers{DB: f.db, Cache: ch.Cache}
 
-	w := filePost(ch.ImportCharacterJSON, "merlin.json", []byte(`{"data":{"name":"Merlin From Vault"}}`), map[string]string{"vault": "1"})
+	w := filePost(ch.ImportCharacterJSON, "merlin.json", []byte(`{"data":{"name":"Merlin From Vault","alternate_greetings":["Welcome!"]}}`), map[string]string{"vault": "1"})
 	if l := w.Header().Get("Location"); l != "/vault?tab=characters" {
 		t.Errorf("vaulted character import redirect → %q, want /vault?tab=characters", l)
 	}
 	if n := f.count(t, `SELECT is_vaulted FROM character_cards WHERE name = 'Merlin From Vault'`); n != 1 {
 		t.Errorf("imported character is_vaulted = %d, want 1", n)
+	}
+
+	cards, err := db.ListVaultedCharacterCards(f.db)
+	if err != nil || len(cards) != 1 || len(cards[0].AlternateGreetings) != 1 || cards[0].AlternateGreetings[0] != "Welcome!" {
+		t.Fatalf("vaulted greetings: %+v, %v", cards, err)
 	}
 
 	w = filePost(ch.ImportCharacterJSON, "arthur.json", []byte(`{"data":{"name":"Arthur Plain"}}`), nil)

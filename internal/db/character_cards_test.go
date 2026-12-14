@@ -2,7 +2,10 @@ package db
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"github.com/pressly/goose/v3"
 )
 
 func TestCharacterCardCRUD(t *testing.T) {
@@ -169,5 +172,49 @@ func TestAttachCharacterToSession(t *testing.T) {
 	}
 	if len(cards) != 1 || cards[0].Name != "Merlin" {
 		t.Fatalf("got %+v", cards)
+	}
+}
+
+func TestCharacterAlternateGreetingsRoundTrip(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	if err := goose.DownTo(sqlDB, "migrations", 22); err != nil {
+		t.Fatal(err)
+	}
+	res, err := sqlDB.Exec("INSERT INTO character_cards (name, raw_json) VALUES ('Defaults', '{}')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.Up(sqlDB, "migrations"); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := sqlDB.QueryRow("SELECT alternate_greetings FROM character_cards WHERE id = ?", id).Scan(&stored); err != nil || stored != "[]" {
+		t.Fatalf("migration default: %q, %v", stored, err)
+	}
+
+	id, err = CreateCharacterCard(sqlDB, CharacterCard{Name: "Merlin", AlternateGreetings: []string{"Hi", "", "Hello"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := GetCharacterCard(sqlDB, id)
+	if err != nil || !slices.Equal(card.AlternateGreetings, []string{"Hi", "Hello"}) {
+		t.Fatalf("created: %+v, %v", card, err)
+	}
+	card.AlternateGreetings = []string{"", "Welcome"}
+	if err := UpdateCharacterCard(sqlDB, card); err != nil {
+		t.Fatal(err)
+	}
+	card, err = GetCharacterCard(sqlDB, id)
+	if err != nil || !slices.Equal(card.AlternateGreetings, []string{"Welcome"}) {
+		t.Fatalf("updated: %+v, %v", card, err)
 	}
 }

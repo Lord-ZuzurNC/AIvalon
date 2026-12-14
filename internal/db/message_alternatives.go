@@ -7,6 +7,28 @@ import (
 
 var ErrReplyChanged = errors.New("the reply changed")
 
+// CreateOpeningGreeting stores the opening and its full set of alternatives
+// atomically. The active greeting is mirrored in messages for chat history.
+func CreateOpeningGreeting(db *sql.DB, message ChatMessage, greetings []string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	message.Content = greetings[0]
+	id, err := createMessage(tx, message)
+	if err != nil {
+		return err
+	}
+	for index, content := range greetings {
+		if _, err := tx.Exec(`INSERT INTO message_alternatives (message_id, idx, content) VALUES (?, ?, ?)`, id, index, content); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 const sameReply = latestReply + " AND alternative_idx = ? AND content = ?"
 
 const latestReply = `session_id = ? AND id = ? AND role IN ('narrator', 'character')
@@ -14,7 +36,8 @@ const latestReply = `session_id = ? AND id = ? AND role IN ('narrator', 'charact
 
 func CountReplyAlternatives(db *sql.DB, messageID int64) (int, error) {
 	var count int
-	err := db.QueryRow(`SELECT 1 + COUNT(*) FROM message_alternatives WHERE message_id = ?`, messageID).Scan(&count)
+	err := db.QueryRow(`SELECT 1 + COUNT(*) FROM message_alternatives
+  WHERE message_id = ? AND idx != (SELECT alternative_idx FROM messages WHERE id = ?)`, messageID, messageID).Scan(&count)
 	return count, err
 }
 
@@ -48,12 +71,27 @@ func changeReplyAlternative(db *sql.DB, current ChatMessage, generated *ChatMess
 		return ChatMessage{}, err
 	}
 
+	// Greeting sets retain a row for the active version. Generated replies
+	// store only inactive versions and swap the active row on selection.
+	var hasActiveRow bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM message_alternatives WHERE message_id = ? AND idx = ?)`,
+		current.ID, current.AlternativeIndex).Scan(&hasActiveRow); err != nil {
+		return ChatMessage{}, err
+	}
+
 	next := current
-	if generated != nil {
+	switch {
+	case hasActiveRow:
+		if generated != nil || index == current.AlternativeIndex {
+			return ChatMessage{}, ErrReplyChanged
+		}
+		err = tx.QueryRow(`SELECT content, stopped, finish_reason FROM message_alternatives WHERE message_id = ? AND idx = ?`,
+			current.ID, index).Scan(&next.Content, &next.Stopped, &next.FinishReason)
+	case generated != nil:
 		// Inactive alternatives plus the current one give the next zero-based index.
 		err = tx.QueryRow(`SELECT 1 + COUNT(*) FROM message_alternatives WHERE message_id = ?`, current.ID).Scan(&index)
 		next.Content, next.Stopped, next.FinishReason = generated.Content, generated.Stopped, generated.FinishReason
-	} else {
+	default:
 		err = tx.QueryRow(`DELETE FROM message_alternatives WHERE message_id = ? AND idx = ?
 			RETURNING content, stopped, finish_reason`, current.ID, index).Scan(&next.Content, &next.Stopped, &next.FinishReason)
 	}
@@ -63,7 +101,8 @@ func changeReplyAlternative(db *sql.DB, current ChatMessage, generated *ChatMess
 	if err != nil {
 		return ChatMessage{}, err
 	}
-	if _, err := tx.Exec(`INSERT INTO message_alternatives (message_id, idx, content, stopped, finish_reason) VALUES (?, ?, ?, ?, ?)`,
+	if _, err := tx.Exec(`INSERT INTO message_alternatives (message_id, idx, content, stopped, finish_reason) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT (message_id, idx) DO UPDATE SET content = excluded.content, stopped = excluded.stopped, finish_reason = excluded.finish_reason`,
 		current.ID, current.AlternativeIndex, current.Content, stopped, finishReason); err != nil {
 		return ChatMessage{}, err
 	}

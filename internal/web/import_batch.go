@@ -15,7 +15,7 @@ import (
 // maxBatchFiles caps how many files ImportModal's multi-select file
 // input can submit in one request — generous for a human picking
 // cards/lorebooks by hand in a file dialog, small enough that the
-// MaxBytesReader ceiling below (maxUploadSize * maxBatchFiles) can't
+// MaxBytesReader ceiling below (maxImportSize * maxBatchFiles) can't
 // be abused into an effectively unbounded request body.
 //
 // See docs/DESIGN.md's "Multi-file import" section for the UX
@@ -55,8 +55,8 @@ func parseMultipartFileHeaders(w http.ResponseWriter, r *http.Request) (headers 
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		return nil, false, nil
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize*maxBatchFiles)
-	if err := r.ParseMultipartForm(maxUploadSize * maxBatchFiles); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, maxImportSize*maxBatchFiles)
+	if err := r.ParseMultipartForm(maxUploadSize); err != nil { // memory bound only; larger files spill to disk
 		return nil, true, fmt.Errorf("file too large or not a valid upload")
 	}
 	if r.MultipartForm == nil {
@@ -66,7 +66,7 @@ func parseMultipartFileHeaders(w http.ResponseWriter, r *http.Request) (headers 
 }
 
 // readFileHeader reads one multipart file field's bytes, capped at
-// maxUploadSize same as every other upload in this app — a single
+// maxImportSize, same as the single-file import — a single
 // oversized file in a batch fails only that file (see
 // batchFileError), never the whole request.
 func readFileHeader(h *multipart.FileHeader) ([]byte, error) {
@@ -75,12 +75,12 @@ func readFileHeader(h *multipart.FileHeader) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, maxUploadSize+1))
+	raw, err := io.ReadAll(io.LimitReader(f, maxImportSize+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > maxUploadSize {
-		return nil, fmt.Errorf("file too large (over %d MiB)", maxUploadSize>>20)
+	if len(raw) > maxImportSize {
+		return nil, fmt.Errorf("file too large (over %d MiB)", maxImportSize>>20)
 	}
 	return raw, nil
 }

@@ -2,6 +2,26 @@
 
 Newest release first.
 
+## v0.3-beta-9
+
+Easier card imports from the sites people actually share cards on, and multiple greetings.
+
+### Import
+
+- **Pick a source, paste an ID.** The "From URL" tab has a source list (RisuRealm, Chub, Botbooru, Pygmalion, Character Tavern, TavernCard, AI Character Cards, GitHub, or a direct link). Paste the card's ID or its page link; a short hint under the field says where to find it. Lorebooks can come from Chub, Botbooru, AI Character Cards and GitHub.
+- **JSON from allowed sites.** Allowed sites can now send JSON as well as card PNGs, so lorebooks and JSON cards import from them. A link that returns a web page says so instead of failing silently.
+- **More allowed sites.** Botbooru, JannyAI, Datacat, Pygmalion and RisuRealm, plus the file servers the existing sites really download from (chub's avatars.charhub.io, raw.githubusercontent.com, Character Tavern's and AI Character Cards' download hosts…). Existing installs get them added on start.
+- **Pygmalion characters come with their picture,** fetched from the avatar the export points to.
+- **Bigger cards.** Imports can be up to 100 MB (some RisuRealm cards embed many images). The saved picture leaves the embedded data out, so a 44 MB card becomes a 2 MB portrait.
+- **Lorebook names** from Botbooru-style exports are kept.
+
+### Greetings
+
+- **Characters can have several greetings.** Add them under First message in the character editor; imported cards keep theirs (and they are translated with the rest of the card).
+- **Choose how the chat opens.** A new chat starts on greeting 1, with a small ‹ Greeting 1/3 › picker above it to switch until you send your first message. Works in the vault too.
+
+Database migrations run automatically on start (now at version 23). Cards imported before this release don't have their extra greetings; re-import them to get those.
+
 ## v0.3-beta-8
 
 Fixes from a first install as a regular Linux user, plus a round of chat and library changes.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -58,14 +59,15 @@ type charaCardFile struct {
 }
 
 type charaCardData struct {
-	Name          string             `json:"name"`
-	Description   string             `json:"description"`
-	Personality   string             `json:"personality"`
-	Scenario      string             `json:"scenario"`
-	FirstMes      string             `json:"first_mes"`
-	MesExample    string             `json:"mes_example"`
-	CreatorNotes  string             `json:"creator_notes"`
-	CharacterBook *characterBookJSON `json:"character_book"`
+	Name               string             `json:"name"`
+	Description        string             `json:"description"`
+	Personality        string             `json:"personality"`
+	Scenario           string             `json:"scenario"`
+	FirstMes           string             `json:"first_mes"`
+	AlternateGreetings []string           `json:"alternate_greetings"`
+	MesExample         string             `json:"mes_example"`
+	CreatorNotes       string             `json:"creator_notes"`
+	CharacterBook      *characterBookJSON `json:"character_book"`
 }
 
 // characterBookJSON is the Character Card V2/V3 spec's own embedded
@@ -96,6 +98,11 @@ type characterBookEntryJSON struct {
 // World of Aedros) are this format.
 type silWorldInfoJSON struct {
 	Entries map[string]silWorldInfoEntryJSON `json:"entries"`
+	// SillyTavern exports carry no name; ST's converted imports (Botbooru's
+	// download.json) keep the source book's name here.
+	OriginalData struct {
+		Name string `json:"name"`
+	} `json:"originalData"`
 }
 
 type silWorldInfoEntryJSON struct {
@@ -181,7 +188,7 @@ func parseLorebookJSON(raw []byte) (name string, entries []db.LorebookEntry, ok 
 	}
 	var sil silWorldInfoJSON
 	if err := json.Unmarshal(raw, &sil); err == nil && len(sil.Entries) > 0 {
-		return "", lorebookEntriesFromSillyTavern(sil), true
+		return sil.OriginalData.Name, lorebookEntriesFromSillyTavern(sil), true
 	}
 	return "", nil, false
 }
@@ -191,35 +198,49 @@ func parseLorebookJSON(raw []byte) (name string, entries []db.LorebookEntry, ok 
 // character at all (most likely a bare lorebook JSON dropped into the
 // wrong importer by mistake).
 func parseCharacterJSON(raw []byte) (card db.CharacterCard, book *characterBookJSON, ok bool) {
-	var chara charaCardFile
-	if err := json.Unmarshal(raw, &chara); err != nil {
+	var root struct {
+		Data      json.RawMessage `json:"data"`
+		Character json.RawMessage `json:"character"`
+	}
+	if err := json.Unmarshal(raw, &root); err != nil {
 		return db.CharacterCard{}, nil, false
 	}
-	if chara.Data.Name == "" && chara.Data.Description == "" && chara.Data.FirstMes == "" {
-		return db.CharacterCard{}, nil, false
+	// The root may be a card itself, or a service may wrap the card
+	// in "character" (Pygmalion) or an extra "data" envelope.
+	for _, candidate := range []json.RawMessage{raw, root.Character, root.Data} {
+		var parsed charaCardFile
+		if err := json.Unmarshal(candidate, &parsed); err != nil {
+			continue
+		}
+		data := parsed.Data
+		if data.Name == "" && data.Description == "" && data.FirstMes == "" && len(data.AlternateGreetings) == 0 {
+			continue
+		}
+		card = db.CharacterCard{
+			Name:               data.Name,
+			Description:        data.Description,
+			Personality:        data.Personality,
+			Scenario:           data.Scenario,
+			FirstMessage:       data.FirstMes,
+			AlternateGreetings: data.AlternateGreetings,
+			ExampleMessages:    data.MesExample,
+			AuthorNote:         data.CreatorNotes,
+		}
+		return card, data.CharacterBook, true
 	}
-	card = db.CharacterCard{
-		Name:            chara.Data.Name,
-		Description:     chara.Data.Description,
-		Personality:     chara.Data.Personality,
-		Scenario:        chara.Data.Scenario,
-		FirstMessage:    chara.Data.FirstMes,
-		ExampleMessages: chara.Data.MesExample,
-		AuthorNote:      chara.Data.CreatorNotes,
-	}
-	return card, chara.Data.CharacterBook, true
+	return db.CharacterCard{}, nil, false
 }
 
 // readUploadOrURL accepts either tab of ImportModal: a multipart
 // "file" field (the "From your Computer" tab, capped at
-// maxUploadSize like every other upload in this app), or a plain
+// maxImportSize), or a plain
 // "url" field (the "From URL" tab) that gets fetched server-side —
 // see fetchImportURL. Either way the caller gets the same (raw,
 // filename) shape back and never needs to know which tab was used.
-func readUploadOrURL(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB) (raw []byte, filename string, err error) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
+func readUploadOrURL(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB, kind string) (raw []byte, filename string, err error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxImportSize)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		if err := r.ParseMultipartForm(maxUploadSize); err != nil {
+		if err := r.ParseMultipartForm(maxUploadSize); err != nil { // memory bound only; larger files spill to disk
 			return nil, "", fmt.Errorf("file too large or not a valid upload")
 		}
 		if file, header, ferr := r.FormFile("file"); ferr == nil {
@@ -239,17 +260,17 @@ func readUploadOrURL(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB) (raw
 	}
 	rawURL := strings.TrimSpace(r.FormValue("url"))
 	if rawURL == "" {
-		return nil, "", fmt.Errorf("no file uploaded and no URL given")
+		return nil, "", importSourceError{key: "import.missing_reference", message: "Upload a file or enter a URL or source ID."}
 	}
 	settings, err := db.GetAppSettings(sqlDB)
 	if err != nil {
 		return nil, "", err
 	}
-	return fetchImportURL(rawURL, settings.PNGImportWhitelist)
+	return fetchImportSource(r.FormValue("source"), rawURL, kind, settings.PNGImportWhitelist)
 }
 
 // isLoopbackHost: the only hosts the URL import trusts unconditionally
-// (any content type) — this machine itself, where a user is most
+// — this machine itself, where a user is most
 // likely serving their own card files from.
 func isLoopbackHost(host string) bool {
 	switch strings.ToLower(host) {
@@ -263,36 +284,37 @@ func isLoopbackHost(host string) bool {
 // before any connection is made (and again to every redirect hop):
 // loopback always passes; any other host must exactly match (case-
 // insensitive, port ignored — u.Hostname() already strips both port
-// and IPv6 brackets) an entry in Settings' PNG import whitelist, and
-// then only for a Character Card PNG (requirePNG — checked on the
-// downloaded bytes by checkImportBody, since nothing before the
-// download can prove what a remote host will actually send).
+// and IPv6 brackets) an entry in Settings' import whitelist.
 //
 // ponytail: matches the hostname only, not its resolved IP — a
 // whitelisted name whose DNS points at a LAN address would still be
 // fetched. Pin/validate the dialed IP (net.Dialer.Control) if the
 // whitelist ever holds hosts that aren't trusted public sites.
-func checkImportHost(u *url.URL, whitelist []string) (requirePNG bool, err error) {
+func checkImportHost(u *url.URL, whitelist []string) error {
 	host := strings.ToLower(u.Hostname())
 	if isLoopbackHost(host) {
-		return false, nil
+		return nil
 	}
 	for _, allowed := range whitelist {
 		if host == strings.ToLower(allowed) {
-			return true, nil
+			return nil
 		}
 	}
-	return false, fmt.Errorf("imports from %q aren't allowed — only 127.0.0.1 and the domains listed in Settings → Imports (Character Card PNGs only) are; add %q there if you trust it", host, host)
+	return importSourceError{
+		key:     "import.url_host_denied",
+		message: fmt.Sprintf("imports from %q aren't allowed. Allowed hosts are loopback and the domains listed in Settings → Imports.", host),
+		params:  []string{"{{host}}", host},
+	}
 }
 
-// checkImportBody enforces checkImportHost's requirePNG on what was
-// actually downloaded — an untrusted host's non-PNG bytes are refused
-// outright rather than falling through to JSON parsing.
-func checkImportBody(raw []byte, host string, requirePNG bool) error {
-	if requirePNG && !bytes.HasPrefix(raw, pngSignature) {
-		return fmt.Errorf("%s is whitelisted for Character Card PNG imports only, got something else (JSON imports are only allowed from 127.0.0.1)", host)
+func checkImportBody(raw []byte) error {
+	if bytes.HasPrefix(raw, pngSignature) || json.Valid(raw) {
+		return nil
 	}
-	return nil
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("<")) || strings.HasPrefix(http.DetectContentType(raw), "text/html") {
+		return importSourceError{key: "import.url_web_page", message: "This URL returned a web page, not a card file."}
+	}
+	return importSourceError{key: "import.url_invalid_body", message: "This URL did not return valid JSON or a Character Card PNG."}
 }
 
 // importHTTPClient is the "From URL" fetcher. CheckRedirect re-runs the
@@ -306,8 +328,7 @@ var importHTTPClient = &http.Client{
 			return fmt.Errorf("stopped after 10 redirects")
 		}
 		whitelist, _ := req.Context().Value(importWhitelistKey{}).([]string)
-		_, err := checkImportHost(req.URL, whitelist)
-		return err
+		return checkImportHost(req.URL, whitelist)
 	},
 }
 
@@ -315,18 +336,21 @@ var importHTTPClient = &http.Client{
 // only sees the request, not fetchImportURL's arguments.
 type importWhitelistKey struct{}
 
-// fetchImportURL downloads rawURL server-side for the "From URL" tab
-// — it must point directly at a .json or a Character Card .png
-// (same formats readUploadOrURL's other branch accepts), not a page
-// that merely links to one; nothing here follows links or scrapes
-// HTML.
-func fetchImportURL(rawURL string, whitelist []string) (raw []byte, filename string, err error) {
+func parseImportHTTPURL(rawURL string) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, "", fmt.Errorf("invalid URL — must be http(s) and point directly to a .json or .png file")
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return nil, importSourceError{key: "import.url_invalid", message: "Enter an HTTP or HTTPS link to a JSON or PNG file."}
 	}
-	requirePNG, err := checkImportHost(u, whitelist)
+	return u, nil
+}
+
+// fetchImportURL downloads a JSON or Character Card PNG file from an allowed host.
+func fetchImportURL(rawURL string, whitelist []string) (raw []byte, filename string, err error) {
+	u, err := parseImportHTTPURL(rawURL)
 	if err != nil {
+		return nil, "", err
+	}
+	if err := checkImportHost(u, whitelist); err != nil {
 		return nil, "", err
 	}
 	ctx := context.WithValue(context.Background(), importWhitelistKey{}, whitelist)
@@ -342,20 +366,14 @@ func fetchImportURL(rawURL string, whitelist []string) (raw []byte, filename str
 	if resp.StatusCode != http.StatusOK {
 		return nil, "", fmt.Errorf("URL returned HTTP %d", resp.StatusCode)
 	}
-	raw, err = io.ReadAll(io.LimitReader(resp.Body, maxUploadSize+1))
+	raw, err = io.ReadAll(io.LimitReader(resp.Body, maxImportSize+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("reading URL response: %w", err)
 	}
-	if len(raw) > maxUploadSize {
-		return nil, "", fmt.Errorf("file at URL is too large (over %d MiB)", maxUploadSize>>20)
+	if len(raw) > maxImportSize {
+		return nil, "", fmt.Errorf("file at URL is too large (over %d MiB)", maxImportSize>>20)
 	}
-	// A redirect may have landed somewhere else (already host-gated by
-	// CheckRedirect) — if either end is non-loopback, it's PNG-only.
-	finalHost := resp.Request.URL.Hostname()
-	if !isLoopbackHost(finalHost) {
-		requirePNG = true
-	}
-	if err := checkImportBody(raw, finalHost, requirePNG); err != nil {
+	if err := checkImportBody(raw); err != nil {
 		return nil, "", err
 	}
 	filename = path.Base(u.Path)
@@ -433,9 +451,9 @@ func (h WorldHandlers) ImportLorebookJSON(w http.ResponseWriter, r *http.Request
 		h.importLorebookBatch(w, r, headers, vaulted)
 		return
 	}
-	raw, filename, err := readUploadOrURL(w, r, h.DB)
+	raw, filename, err := readUploadOrURL(w, r, h.DB, importLorebook)
 	if err != nil {
-		writeImportError(w, r, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, importRequestError(r, err), http.StatusBadRequest)
 		return
 	}
 	h.importLorebookUpload(w, r, raw, filename, vaulted)
@@ -557,9 +575,9 @@ func (h CharacterHandlers) ImportCharacterJSON(w http.ResponseWriter, r *http.Re
 		h.importCharacterBatch(w, r, headers, vaulted)
 		return
 	}
-	raw, filename, err := readUploadOrURL(w, r, h.DB)
+	raw, filename, err := readUploadOrURL(w, r, h.DB, importCharacter)
 	if err != nil {
-		writeImportError(w, r, err.Error(), http.StatusBadRequest)
+		writeImportError(w, r, importRequestError(r, err), http.StatusBadRequest)
 		return
 	}
 	h.importCharacterUpload(w, r, raw, filename, vaulted)
@@ -687,6 +705,14 @@ func importMessage(r *http.Request, key, fallback string) string {
 		return i18n.T(r.Context(), key)
 	}
 	return fallback
+}
+
+func importRequestError(r *http.Request, err error) string {
+	var sourceErr importSourceError
+	if isHTMX(r) && errors.As(err, &sourceErr) {
+		return i18n.T(r.Context(), sourceErr.key, sourceErr.params...)
+	}
+	return err.Error()
 }
 
 func writeImportError(w http.ResponseWriter, r *http.Request, message string, status int) {
