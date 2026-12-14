@@ -87,7 +87,7 @@ func TestRegeneratedReplyCanBeSelectedEditedAndDeleted(t *testing.T) {
 		if strings.Contains(string(body), "Original reply.") {
 			t.Error("regeneration included the original reply in the prompt")
 		}
-		const tokens = "data: {\"choices\":[{\"delta\":{\"content\":\"New reply.\"}}]}\n\n"
+		const tokens = "data: {\"choices\":[{\"delta\":{\"content\":\"New reply.\\nUser: Dropped.\"}}]}\n\n"
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tokens))}, nil
 	})
 	messageID, err := db.CreateMessage(h.DB, db.ChatMessage{SessionID: id, Role: "narrator", Content: "Original reply."})

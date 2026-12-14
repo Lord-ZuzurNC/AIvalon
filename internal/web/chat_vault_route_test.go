@@ -90,7 +90,7 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 	w := request(http.MethodGet, vaultPath, nil, true, false)
 	body := html.UnescapeString(w.Body.String())
 	src := imageSrc(path)
-	if w.Code != http.StatusOK || !strings.Contains(body, `href="/vault" class="back-link"`) ||
+	if w.Code != http.StatusOK || !strings.Contains(body, `href="/vault?tab=chats" class="back-link"`) ||
 		!strings.Contains(body, fmt.Sprintf(`background-image:url(%s)`, src)) ||
 		!strings.Contains(body, fmt.Sprintf(`data-image-src="%s"`, src)) {
 		t.Fatalf("vault chat returned %d or is missing its back link or encrypted background", w.Code)

@@ -519,7 +519,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					</svg>
 				</button>
 				if session.IsVaulted {
-					@BackLink("/vault", i18n.T(ctx, "common.nav_vault"))
+					@BackLink("/vault?tab=chats", i18n.T(ctx, "common.nav_vault"))
 				} else {
 					@BackLink("/chat", i18n.T(ctx, "nav.chats"))
 				}

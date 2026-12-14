@@ -101,7 +101,7 @@ func TestBuildNarratorPromptWithCustomTemplate(t *testing.T) {
 	merlin := db.CharacterCard{Name: "Merlin", Description: "A wizard."}
 	got := buildNarratorPrompt(custom, persona, []db.CharacterCard{merlin}, "The tower is warded", "en")
 	want := "Narrator mode. Player: Z. Cast: These are the fixed characters who live in this world, as described by their character cards:\nMerlin: A wizard.. Lore: The tower is warded."
-	want += "\n\n" + strings.ReplaceAll(db.PersonaTurnInstruction, "{{persona_name}}", "Z")
+	want += "\n\n" + strings.ReplaceAll(db.PersonaTurnInstruction, "{{user}}", "Z")
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -133,7 +133,7 @@ func TestLanguageInstruction(t *testing.T) {
 	if !strings.HasPrefix(got, instr) {
 		t.Fatalf("buildNarratorPrompt with language=fr didn't prepend the instruction:\n%s", got)
 	}
-	if !strings.HasSuffix(got, "Narrator mode. Player: Z.\n\n"+strings.ReplaceAll(db.PersonaTurnInstruction, "{{persona_name}}", "Z")) {
+	if !strings.HasSuffix(got, "Narrator mode. Player: Z.\n\n"+strings.ReplaceAll(db.PersonaTurnInstruction, "{{user}}", "Z")) {
 		t.Fatalf("buildNarratorPrompt with language=fr altered the template itself:\n%s", got)
 	}
 }
@@ -1025,5 +1025,23 @@ func TestChatStreamTokensAreStyled(t *testing.T) {
 	// The saved message's edit box keeps the raw text; only the tokens matter.
 	if tokens, _, _ := strings.Cut(body, `id="live"`); strings.Contains(tokens, "*She") {
 		t.Errorf("raw asterisks streamed: %s", tokens)
+	}
+}
+
+func TestNarratorCardPlaceholders(t *testing.T) {
+	persona := db.Persona{Name: "Z", Description: "a pilot"}
+	cards := []db.CharacterCard{{Name: "Lily and Ember"}, {Name: "Veyra"}, {Name: "Tam"}}
+	for count, want := range []string{"", "Lily and Ember", "Lily and Ember and Veyra", "Lily and Ember, Veyra and Tam"} {
+		prompt := buildNarratorPrompt("{{User}}/{{persona_name}}; {{user_description}}/{{persona_description}}; [{{CHAR}}]", persona, cards[:count], "", "en")
+		if !strings.HasPrefix(prompt, "Z/Z; a pilot/a pilot; ["+want+"]\n\n") {
+			t.Errorf("unexpected prompt with %d cards: %q", count, prompt)
+		}
+	}
+}
+
+func TestLegacyCardMacros(t *testing.T) {
+	got := substituteCardMacros("{{User}}, {{CHAR}}, {{Character}}, <user>, <BOT>", "Z", "Veyra")
+	if got != "Z, Veyra, Veyra, Z, Veyra" {
+		t.Errorf("unexpected expansion: %q", got)
 	}
 }

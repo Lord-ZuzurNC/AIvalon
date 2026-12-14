@@ -5,7 +5,7 @@
 Une application web locale, mono-utilisateur, pour le roleplay avec une IA.
 Elle remplace les applications hébergées et limitées : vous parlez à un LLM qui tourne sur votre propre machine, via des fiches de personnage et des lorebooks que vous contrôlez, et rien ne quitte votre ordinateur.
 
-> **Statut : v0.3-beta-9, génération d'image désactivée par défaut.**
+> **Statut : v0.3-beta-10, génération d'image désactivée par défaut.**
 > Le chat, les fiches de personnage, les personas, les lorebooks, les profils de backend et le Vault (verrouillé par PIN, entièrement chiffré au repos) fonctionnent de bout en bout contre un vrai backend LLM.
 > La génération d'image (contre un backend AUTOMATIC1111/Forge) est codée mais **désactivée par défaut dans cette release** — elle n'a pas encore eu de vraie passe de validation. `docs/DESIGN.md` reste la référence pour ce qui est tranché ou encore ouvert.
 
@@ -22,14 +22,14 @@ Téléchargez l’installeur adapté à votre système depuis la [page des versi
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-9/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-10/linux_install.sh
 bash linux_install.sh
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-9/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.3-beta-10/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 
@@ -109,6 +109,22 @@ Allez dans **Chat → New session** : choisissez un titre (ex. "Veyra"), votre p
 ![Nouveau chat, tout est choisi](docs/screenshots/07-new-chat-modal.png)
 
 ![Chat démarré — la ligne d'ouverture du personnage](docs/screenshots/08-chat-started.png)
+
+## Commandes
+
+| Commande | Effet |
+| --- | --- |
+| `aivalon` | Lance AIvalon. Si la même version tourne déjà, la réutilise et ouvre le navigateur si cette option est activée. |
+| `aivalon -c` / `aivalon --check` | Affiche l’état d’AIvalon et de llama-server. |
+| `aivalon -s` / `aivalon --stop` | Arrête AIvalon. |
+| `aivalon -r` / `aivalon --restart` | Redémarre AIvalon. |
+| `aivalon -o` / `aivalon --open` | Ouvre AIvalon dans le navigateur si le serveur tourne déjà, ou le lance dans le cas contraire. |
+| `aivalon -v` / `aivalon --version` | Affiche la version installée. |
+| `aivalon -h` / `aivalon --help` | Affiche l’aide des commandes. |
+
+Quand vous lancez une nouvelle version, elle arrête la précédente et prend sa
+place. Si une ancienne version doit être arrêtée manuellement, AIvalon affiche
+la commande à utiliser.
 
 ## Le Vault
 

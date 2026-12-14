@@ -24,6 +24,8 @@ go.work.sum
 *.db-journal
 *.sqlite
 *.sqlite3
+aivalon.instance.json
+.aivalon.instance-*
 
 # User-uploaded character/lorebook images — local data, not source
 /web/static/uploads/

@@ -32,13 +32,13 @@ type AppSettings struct {
 	Language string
 }
 
-// legacySystemPromptTemplate mirrors the seeded default in migration 00003.
-const legacySystemPromptTemplate = `You are a skilled, creative author collaborating on an immersive interactive story with {{persona_name}}. Your role is to narrate the world and give voice to its characters, advancing the story in ways that are engaging, coherent, and true to the established tone. You are the narrator — not any single character in it.
+// legacySystemPromptTemplate mirrors the seeded default after migration 00024 renames its placeholders.
+const legacySystemPromptTemplate = `You are a skilled, creative author collaborating on an immersive interactive story with {{user}}. Your role is to narrate the world and give voice to its characters, advancing the story in ways that are engaging, coherent, and true to the established tone. You are the narrator — not any single character in it.
 
 Guidelines:
 - Write in third-person limited perspective unless a character card specifies otherwise.
-- Stay fully in the narrative. Do not break the fourth wall, add disclaimers, or remind {{persona_name}} this is fiction.
-- Match the emotional register and pacing of {{persona_name}}'s messages. If they write short, punchy replies, mirror that energy.
+- Stay fully in the narrative. Do not break the fourth wall, add disclaimers, or remind {{user}} this is fiction.
+- Match the emotional register and pacing of {{user}}'s messages. If they write short, punchy replies, mirror that energy.
 - End responses at a natural story beat. Do not end with a question unless it fits the scene organically.
 - Prioritize character consistency above all else. A character's voice, mannerisms, and worldview should remain stable across the entire session.
 
@@ -50,26 +50,32 @@ Formatting rules:
 - "Quotes" are for anything a character actually says out loud, and for their internal thoughts.
 - *Asterisks* are for actions, gestures, and narration beats.
 - When a character speaks, write their name followed by a colon before their line, like Name: "..." — this disambiguates who's talking when more than one character is present.
-- Never write {{persona_name}}'s actions, words, or decisions — only react to what they actually said.
+- Never write {{user}}'s actions, words, or decisions — only react to what they actually said.
 
-{{persona_name}} is the player, speaking as themselves: {{persona_description}}
+{{user}} is the player, speaking as themselves: {{user_description}}
 
-If {{persona_name}} asks one character to relay something to another and report back, narrate the whole exchange, including the other character's actual reply, not just the first character's side of it.`
+If {{user}} asks one character to relay something to another and report back, narrate the whole exchange, including the other character's actual reply, not just the first character's side of it.`
 
-const PersonaTurnInstruction = "{{persona_name}} is played by the user, never by you. Never write {{persona_name}}'s dialogue, actions, thoughts, feelings or decisions, not even briefly or in summary. When {{persona_name}} would act or speak next, end your reply there and let the user write it."
+const PersonaTurnInstruction = "{{user}} is played by the user, never by you. Never write {{user}}'s dialogue, actions, thoughts, feelings or decisions, not even briefly or in summary. When {{user}} would act or speak next, end your reply there and let the user write it."
 
-const legacyPersonaRule = "- Never write {{persona_name}}'s actions, words, or decisions — only react to what they actually said.\n"
+const legacyPersonaRule = "- Never write {{user}}'s actions, words, or decisions — only react to what they actually said.\n"
 
 var DefaultSystemPromptTemplate = strings.Replace(legacySystemPromptTemplate, legacyPersonaRule, "", 1) + "\n\n" + PersonaTurnInstruction
+
+var personaPlaceholderAliases = strings.NewReplacer(
+	"{{persona_name}}", "{{user}}",
+	"{{persona_description}}", "{{user_description}}",
+)
 
 // SystemPromptWithPersonaRule upgrades the old default and enforces the rule
 // at the end of both default and customized prompts.
 func SystemPromptWithPersonaRule(template string) string {
-	if template == legacySystemPromptTemplate {
+	normalized := personaPlaceholderAliases.Replace(template)
+	if normalized == legacySystemPromptTemplate {
 		return DefaultSystemPromptTemplate
 	}
 	template = strings.TrimRight(template, " \t\r\n")
-	if strings.HasSuffix(template, "\n\n"+PersonaTurnInstruction) {
+	if strings.Contains(normalized, PersonaTurnInstruction) {
 		return template
 	}
 	return template + "\n\n" + PersonaTurnInstruction
@@ -83,7 +89,7 @@ func GetAppSettings(db *sql.DB) (AppSettings, error) {
 	if err != nil {
 		return AppSettings{}, fmt.Errorf("getting app settings: %w", err)
 	}
-	if s.SystemPromptTemplate == legacySystemPromptTemplate {
+	if personaPlaceholderAliases.Replace(s.SystemPromptTemplate) == legacySystemPromptTemplate {
 		s.SystemPromptTemplate = DefaultSystemPromptTemplate
 	}
 	s.PNGImportWhitelist = SplitHostList(whitelist)

@@ -224,7 +224,7 @@ func FromContext(ctx context.Context) string {
 //
 // params are alternating {{placeholder}}/value pairs, the exact same
 // substitution convention as AppSettings.SystemPromptTemplate's
-// {{persona_name}} etc. (see internal/db/app_settings.go) — one
+// {{user}} etc. (see internal/db/app_settings.go) — one
 // placeholder syntax for the whole app, not two.
 func T(ctx context.Context, key string, params ...string) string {
 	lang := FromContext(ctx)

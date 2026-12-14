@@ -56,6 +56,7 @@ func TestContinueReplyRoutes(t *testing.T) {
 	}{
 		{"token limit", "The door opened.", "length", " opened. A light appeared.", "The door opened. A light appeared.", "exactly where it was cut", true},
 		{"cut text", "The thunder", "", " faded.", "The thunder faded.", "exactly where it was cut", true},
+		{"persona cutoff", "The thunder", "", " faded.\nUser: Dropped.\nVeyra: Dropped too.", "The thunder faded.", "exactly where it was cut", true},
 		{"next beat", "The door opened.", "stop", "A light appeared.", "A light appeared.", "Advance the scene", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

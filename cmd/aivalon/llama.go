@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -87,9 +88,9 @@ func llamaHealthy(health string) bool {
 // startLlama runs the startup checks and, if needed, spawns llama-server.
 // Every misconfiguration is fatal (log.Fatalf → stderr, exit 1): silently
 // carrying on would leave the user staring at a backend that never comes.
-func startLlama(sqlDB *sql.DB) *sidecar {
+func startLlama(sqlDB *sql.DB) (*sidecar, *llamaInstance, string) {
 	if llamaBin == "" && llamaModelsDir == "" {
-		return nil
+		return nil, nil, ""
 	}
 	if llamaBin == "" || llamaModelsDir == "" {
 		log.Fatalf("FATAL llama sidecar: AIVALON_LLAMA_BIN and AIVALON_LLAMA_MODELS_DIR must be set together (got bin=%q models_dir=%q)", llamaBin, llamaModelsDir)
@@ -121,11 +122,12 @@ func startLlama(sqlDB *sql.DB) *sidecar {
 		log.Fatalf("FATAL llama sidecar: %v", err)
 	}
 
+	portNumber, _ := strconv.Atoi(port)
+	u, _ := url.Parse(health) // llamaHealthURL just built it
 	if llamaHealthy(health) {
 		log.Printf("llama sidecar: %s already healthy, not spawning llama-server", health)
-		return nil
+		return nil, &llamaInstance{PID: listeningPID(u.Host), Port: portNumber}, health
 	}
-	u, _ := url.Parse(health) // llamaHealthURL just built it
 	hostPort := u.Host
 	if conn, err := net.DialTimeout("tcp", hostPort, 500*time.Millisecond); err == nil {
 		conn.Close()
@@ -155,7 +157,7 @@ func startLlama(sqlDB *sql.DB) *sidecar {
 		close(s.done)
 	}()
 	go s.poll()
-	return s
+	return s, &llamaInstance{PID: cmd.Process.Pid, Port: portNumber, Spawned: true}, health
 }
 
 // poll flips state to ready once /health answers ok, or to failed on

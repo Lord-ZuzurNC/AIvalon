@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -1061,13 +1062,11 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	// Each token re-sends the whole reply so far, already styled, and the
 	// preview swaps it in: *actions* and "dialogue" get their colours while
 	// the reply is still streaming, not only once it is saved.
-	var streamed strings.Builder
 	emit := func(text string) {
-		streamed.WriteString(text)
 		fmt.Fprint(w, "event: token\n")
-		content := stripLeadingLabel(streamed.String(), []string{"World", "Narrator"})
+		content := stripLeadingLabel(text, []string{"World", "Narrator"})
 		if continuing && replacement != nil {
-			content = joinContinuation(replacement.Content, continuationText(streamed.String()))
+			content = joinContinuation(replacement.Content, continuationText(text))
 		}
 		emitRaw(w, flusher, formatMessageContent(r.Context(), content))
 	}
@@ -1173,42 +1172,64 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 			emitRaw(w, flusher, notice.String())
 		}
 	}
-	var full strings.Builder
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	var abortedPattern string
-	finishReason, err := llmclient.StreamChatWithFinishReason(ctx, profile, chatMessages, func(token string) {
-		full.WriteString(token)
-		emit(token)
-		if abortedPattern != "" {
-			return // already stopping; the backend may send a few more tokens before cancel lands
+	var raw, content, finishReason string
+	const maxAttempts = 3
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		var full strings.Builder
+		var personaLabel, abortedPattern string
+		ctx, cancel := context.WithCancel(r.Context())
+		finishReason, err = llmclient.StreamChatWithFinishReason(ctx, profile, chatMessages, func(token string) {
+			if personaLabel != "" {
+				return // a buffered token can still arrive after cancellation
+			}
+			full.WriteString(token)
+			if abortedPattern != "" {
+				emit(full.String())
+				return
+			}
+			kept, label := cutAtPersonaLine(full.String(), persona.Name)
+			if label != "" {
+				personaLabel = label
+				raw = kept
+				log.Printf("session %d: cut reply at persona speaker label %q", session.ID, label)
+				cancel()
+				emit(raw)
+				return
+			}
+			emit(full.String())
+			if pattern, repeats := repeatedTailRun(lastRunes(full.String(), 600), runawayPeriodMin, runawayPeriodMax, runawayMinRepeats); repeats > 0 {
+				abortedPattern = pattern
+				log.Printf("session %d: aborting generation — tail repeated %q %dx in a row (context likely overflowed/corrupted)", session.ID, pattern, repeats)
+				cancel()
+			}
+		})
+		cancel()
+		switch {
+		case personaLabel != "":
+			finishReason = "stop"
+		case abortedPattern != "":
+			finishReason = "repetition"
+			raw = stripTrailingRepeats(full.String(), abortedPattern)
+			var notice strings.Builder
+			if rendErr := RunawayRepetitionNotice().Render(r.Context(), &notice); rendErr == nil {
+				flusher, _ := w.(http.Flusher)
+				emitRaw(w, flusher, notice.String())
+			}
+		case err != nil && r.Context().Err() == nil:
+			emitError(err)
+			return db.ChatMessage{}, false
+		default:
+			raw = full.String()
 		}
-		if pattern, repeats := repeatedTailRun(lastRunes(full.String(), 600), runawayPeriodMin, runawayPeriodMax, runawayMinRepeats); repeats > 0 {
-			abortedPattern = pattern
-			log.Printf("session %d: aborting generation — tail repeated %q %dx in a row (context likely overflowed/corrupted)", session.ID, pattern, repeats)
-			cancel()
+
+		content = strings.TrimSpace(stripLeadingLabel(raw, []string{"World", "Narrator"}))
+		if personaLabel == "" || attempt == maxAttempts || r.Context().Err() != nil ||
+			strings.ContainsFunc(content, func(r rune) bool { return !unicode.IsSpace(r) && !unicode.IsPunct(r) }) {
+			break
 		}
-	})
-	if abortedPattern != "" {
-		finishReason = "repetition"
-		// Our own cancel(), not a real backend failure — strip the
-		// repeated junk off the end before saving so it doesn't poison
-		// next turn's context budget too, and tell Lord why the reply
-		// cuts off instead of leaving it looking like it just stopped.
-		trimmed := stripTrailingRepeats(full.String(), abortedPattern)
-		full.Reset()
-		full.WriteString(trimmed)
-		var notice strings.Builder
-		if rendErr := RunawayRepetitionNotice().Render(r.Context(), &notice); rendErr == nil {
-			flusher, _ := w.(http.Flusher)
-			emitRaw(w, flusher, notice.String())
-		}
-	} else if err != nil && r.Context().Err() == nil {
-		emitError(err)
-		return db.ChatMessage{}, false
+		emit("")
 	}
 
-	content := strings.TrimSpace(stripLeadingLabel(full.String(), []string{"World", "Narrator"}))
 	if content == "" {
 		if errors.Is(context.Cause(r.Context()), errReplyStopped) {
 			emitError(errReplyStopped)
@@ -1225,7 +1246,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		FinishReason: finishReason,
 	}
 	if continuing && replacement != nil {
-		msg.Content = strings.TrimRightFunc(joinContinuation(replacement.Content, continuationText(full.String())), unicode.IsSpace)
+		msg.Content = strings.TrimRightFunc(joinContinuation(replacement.Content, continuationText(raw)), unicode.IsSpace)
 		if msg.Content == replacement.Content {
 			emitError(errors.New("backend repeated the existing reply without continuing"))
 			return db.ChatMessage{}, false
@@ -1401,12 +1422,32 @@ func stripTrailingRepeats(s, pattern string) string {
 // of the whole template — see that function's own doc comment for why
 // it's a preamble rather than a template placeholder.
 func buildNarratorPrompt(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, language string) string {
-	prompt := languageInstruction(language) + db.SystemPromptWithPersonaRule(template)
-	prompt = strings.ReplaceAll(prompt, "{{persona_name}}", persona.Name)
-	prompt = strings.ReplaceAll(prompt, "{{persona_description}}", persona.Description)
-	prompt = strings.ReplaceAll(prompt, "{{characters}}", renderCharactersBlock(characters, persona.Name))
-	prompt = strings.ReplaceAll(prompt, "{{lorebook}}", lorebookContent)
-	return prompt
+	names := make([]string, 0, len(characters))
+	for _, card := range characters {
+		names = append(names, card.Name)
+	}
+	var cast string
+	switch len(names) {
+	case 0:
+	case 1:
+		cast = names[0]
+	default:
+		cast = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	}
+	values := map[string]string{
+		"{{user}}": persona.Name, "{{persona_name}}": persona.Name,
+		"{{user_description}}": persona.Description, "{{persona_description}}": persona.Description,
+		"{{char}}":       cast,
+		"{{characters}}": renderCharactersBlock(characters, persona.Name),
+		"{{lorebook}}":   lorebookContent,
+	}
+	prompt := db.SystemPromptWithPersonaRule(template)
+	return languageInstruction(language) + systemPromptMacros.ReplaceAllStringFunc(prompt, func(token string) string {
+		if value, ok := values[strings.ToLower(token)]; ok {
+			return value
+		}
+		return token
+	})
 }
 
 // languageInstruction is task t_424b1a52 part B: push the backend
@@ -1451,18 +1492,19 @@ func languageInstruction(code string) string {
 	)
 }
 
-// substituteCardMacros replaces the two SillyTavern/Character-Card-V2
-// macros card authors write directly into a card's own text fields
-// (Description, Personality, Scenario, AuthorNote, FirstMessage) —
-// distinct from buildNarratorPrompt's {{persona_name}}/{{characters}}/
-// etc., which are AIvalon's own system-prompt-TEMPLATE placeholders.
-// {{user}} becomes whoever's playing (the persona), {{char}} becomes
-// this specific card's own name — so a group chat substitutes a
-// different {{char}} per character, not one shared value.
+var (
+	systemPromptMacros = regexp.MustCompile(`\{\{[a-zA-Z_]+\}\}`)
+	cardMacros         = regexp.MustCompile(`(?i)\{\{(?:user|char|character)\}\}|<(?:user|bot)>`)
+)
+
+// substituteCardMacros uses the current card's name, even in a group chat.
 func substituteCardMacros(text, personaName, charName string) string {
-	text = strings.ReplaceAll(text, "{{user}}", personaName)
-	text = strings.ReplaceAll(text, "{{char}}", charName)
-	return text
+	return cardMacros.ReplaceAllStringFunc(text, func(token string) string {
+		if strings.EqualFold(token, "{{user}}") || strings.EqualFold(token, "<user>") {
+			return personaName
+		}
+		return charName
+	})
 }
 
 // renderCharactersBlock is the only part of the prompt still built in Go

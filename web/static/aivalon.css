@@ -721,6 +721,8 @@ html.sidebar-collapsed #sidebar-toggle {
 	margin: 0;
 	overflow-y: auto;
 	resize: none;
+	/* Translucent like the message bubbles, not a flat block. */
+	background-color: color-mix(in srgb, var(--pico-form-element-background-color) 45%, transparent);
 }
 
 #chat-content:focus {
@@ -1847,9 +1849,43 @@ body > main:has(.chat-page-bg) {
 	position: sticky;
 	bottom: 0;
 	z-index: 12;
-	border-top: 1px solid var(--pico-muted-border-color);
-	background: var(--night-scrim);
+	/* No fill of its own: the page background shows through. */
+	background: transparent;
 	padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Messages scrolling under the composer are blurred, fading out toward
+   the sides and the top so there is no visible edge. (No tint: a tinted
+   layer keeps a hard edge even under the mask.) */
+.chat-composer::before {
+	content: "";
+	position: absolute;
+	inset: -1.5rem -3rem 0;
+	z-index: -1;
+	pointer-events: none;
+	-webkit-backdrop-filter: blur(16px);
+	backdrop-filter: blur(16px);
+	--fade-x: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+	--fade-y: linear-gradient(to bottom, transparent, #000 1.5rem);
+	-webkit-mask-image: var(--fade-x), var(--fade-y);
+	-webkit-mask-composite: source-in;
+	mask-image: var(--fade-x), var(--fade-y);
+	mask-composite: intersect;
+}
+
+/* The blur reaches past the column; clip it at the window edge instead of
+   letting it widen the page (clip, unlike hidden, keeps the composer sticky). */
+body.chat-screen main {
+	overflow-x: clip;
+}
+
+/* The column is the full width on phones: keep the blur inside it so the
+   page doesn't scroll sideways, fading only at the top. */
+@media (max-width: 768px) {
+	.chat-composer::before {
+		inset-inline: 0;
+		--fade-x: linear-gradient(#000, #000);
+	}
 }
 
 .options-dropdown button.danger:hover,
@@ -2841,4 +2877,11 @@ body > main:has(.chat-page-bg) {
 
 .character-greeting-content {
 	white-space: pre-wrap;
+}
+
+/* A reply that opens with its own "Name:" (a card holding several
+   characters, or the model naming itself) already says who speaks:
+   hide the card-level label instead of showing "Lily and Ember: Lily:". */
+.message-header p:has(> :is(.message-text, #reply-tokens) > .message-voice:first-child) > .message-speaker {
+	display: none;
 }

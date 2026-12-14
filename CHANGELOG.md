@@ -2,6 +2,20 @@
 
 Newest release first.
 
+## v0.3-beta-10
+
+Start and stop commands, a guard against the AI writing as you, and card-style placeholders.
+
+- **Launching a new version replaces the old one.** Running `aivalon` (or the shortcut) while the same version is already running just opens it in the browser; a different version stops the old one, its llama-server included, and starts.
+- **`aivalon` commands.** `-c`/`--check` shows AIvalon's PID, address, version and uptime, plus llama-server's PID, port and model workers; `-s`/`--stop`, `-r`/`--restart`, `-o`/`--open`, `-v`/`--version`, `-h`/`--help`.
+- **The AI can't keep writing as you.** When a reply starts a line with your persona's name as a speaker label (`Z: "…"`, `**Z:**`, `You:`), generation stops there and the reply keeps only what came before. If nothing is left, it regenerates (at most twice). Lines addressing you ("Lily turns to Z: …") are not affected.
+- **Placeholders match character cards.** The system prompt uses `{{user}}`, `{{user_description}}` and `{{char}}` like cards do (`{{persona_name}}` and `{{persona_description}}` still work and saved prompts are renamed). Cards also accept `{{character}}`, any letter case, and the old `<USER>`/`<BOT>`.
+- **Back from a vault chat** goes to the vault's chat list without asking for the PIN again.
+- **Cards with several characters inside** ("Lily and Ember") no longer show "Lily and Ember: Lily:": a reply that names its own speaker hides the card's name.
+- **Lighter message box.** No band behind it: the page shows through, and messages scrolling under it are blurred, fading out at the edges.
+
+Database migrations run automatically on start (now at version 24). Upgrading from v0.3-beta-9: the old version can't be stopped by the new one on Windows; stop it first (`taskkill /IM aivalon.exe /F`). On Linux the installer's new version stops it for you.
+
 ## v0.3-beta-9
 
 Easier card imports from the sites people actually share cards on, and multiple greetings.

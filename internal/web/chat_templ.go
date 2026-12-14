@@ -2708,7 +2708,7 @@ func ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyFa
 				return templ_7745c5c3_Err
 			}
 			if session.IsVaulted {
-				templ_7745c5c3_Err = BackLink("/vault", i18n.T(ctx, "common.nav_vault")).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = BackLink("/vault?tab=chats", i18n.T(ctx, "common.nav_vault")).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

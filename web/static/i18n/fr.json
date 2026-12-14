@@ -227,7 +227,7 @@
   "settings.col_description": "Description",
   "settings.add_persona": "Ajouter un persona",
   "settings.edit_persona": "Modifier le persona",
-  "settings.prompt_help_html": "<p>Comment le monde/narrateur est instruit. Variables : <code>{{persona_name}}</code>, <code>{{persona_description}}</code>, <code>{{characters}}</code> (les fiches de personnage attachées, ou une instruction de repli pour improviser s'il n'y en a aucune), et <code>{{lorebook}}</code> (les entrées du grimoire attaché à la session actives ce tour-ci — voir Monde).</p>",
+  "settings.prompt_help_html": "<p>Utilisez <code>{{user}}</code> pour le nom du persona, <code>{{user_description}}</code> pour sa description, <code>{{char}}</code> pour les noms des personnages de la session, <code>{{characters}}</code> pour les fiches de personnage attachées (ou des consignes pour improviser en leur absence) et <code>{{lorebook}}</code> pour les entrées actives du grimoire. <code>{{user}}</code> et <code>{{char}}</code> ont le même sens que dans les fiches de personnage. Dans le prompt système, <code>{{char}}</code> liste tous les personnages attachés.</p>",
   "settings.image_presets_intro": "Préréglages txt2img nommés pour la génération d'image. Chaque discussion en choisit un dans l'onglet Galerie de son panneau de session ; une discussion sans préréglage choisi utilise les réglages par défaut d'A1111.",
   "settings.image_presets_empty": "Pas encore de préréglage d'image — ajoutez-en un ci-dessous.",
   "settings.col_steps": "Étapes",

@@ -227,7 +227,7 @@
   "settings.col_description": "Description",
   "settings.add_persona": "Add a persona",
   "settings.edit_persona": "Edit persona",
-  "settings.prompt_help_html": "<p>How the world/narrator is instructed. Placeholders: <code>{{persona_name}}</code>, <code>{{persona_description}}</code>, <code>{{characters}}</code> (the attached character cards, or a fallback instruction to improvise when there are none), and <code>{{lorebook}}</code> (the session's attached Lorebook's entries that are active this turn — see World).</p>",
+  "settings.prompt_help_html": "<p>Use <code>{{user}}</code> for the persona’s name, <code>{{user_description}}</code> for their description, <code>{{char}}</code> for the names of the session’s characters, <code>{{characters}}</code> for the attached character cards (or instructions to improvise if none are attached), and <code>{{lorebook}}</code> for active lorebook entries. <code>{{user}}</code> and <code>{{char}}</code> have the same meaning as in character cards. In the system prompt, <code>{{char}}</code> lists all attached characters.</p>",
   "settings.image_presets_intro": "Named txt2img settings for image generation. Each chat picks one in its session panel’s Gallery tab; a chat with none picked uses A1111’s defaults.",
   "settings.image_presets_empty": "No image preset yet — add one below.",
   "settings.col_steps": "Steps",

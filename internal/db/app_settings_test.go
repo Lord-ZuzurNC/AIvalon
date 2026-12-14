@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/pressly/goose/v3"
 )
 
 func TestAppSettings(t *testing.T) {
@@ -64,4 +66,52 @@ func TestSystemPromptWithPersonaRule(t *testing.T) {
 			t.Errorf("legacy default did not upgrade: %q", got)
 		}
 	}
+}
+
+func TestSystemPromptWithExistingPersonaRule(t *testing.T) {
+	oldPlaceholders := strings.NewReplacer("{{user}}", "{{persona_name}}", "{{user_description}}", "{{persona_description}}")
+	for _, rule := range []string{PersonaTurnInstruction, oldPlaceholders.Replace(PersonaTurnInstruction)} {
+		template := "Custom narrator instructions.\n\n" + rule + "\n\n" + "Custom ending."
+		if got := SystemPromptWithPersonaRule(template); got != template {
+			t.Errorf("appended a rule that was already present: %q", got)
+		}
+	}
+	if got := SystemPromptWithPersonaRule(oldPlaceholders.Replace(legacySystemPromptTemplate)); got != DefaultSystemPromptTemplate {
+		t.Errorf("old default did not upgrade: %q", got)
+	}
+}
+
+func TestSystemPromptPlaceholderMigration(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	const oldTemplate = "Cast: {{characters}}. Player: {{persona_name}} ({{persona_description}})."
+	const newTemplate = "Cast: {{characters}}. Player: {{user}} ({{user_description}})."
+	if err := goose.DownTo(sqlDB, "migrations", 23); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec("UPDATE app_settings SET system_prompt_template = ?", oldTemplate); err != nil {
+		t.Fatal(err)
+	}
+	checkTemplate := func(want string) {
+		t.Helper()
+		var got string
+		if err := sqlDB.QueryRow("SELECT system_prompt_template FROM app_settings WHERE id = 1").Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("stored template = %q, want %q", got, want)
+		}
+	}
+	if err := goose.UpTo(sqlDB, "migrations", 24); err != nil {
+		t.Fatal(err)
+	}
+	checkTemplate(newTemplate)
+	if err := goose.DownTo(sqlDB, "migrations", 23); err != nil {
+		t.Fatal(err)
+	}
+	checkTemplate(oldTemplate)
 }

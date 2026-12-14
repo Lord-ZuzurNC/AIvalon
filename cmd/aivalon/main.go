@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -56,6 +58,23 @@ func envOr(key, fallback string) string {
 var demoModeDefault = "0"
 
 func main() {
+	os.Exit(run(os.Args[1:]))
+}
+
+func serve(listener net.Listener) int {
+	defer listener.Close()
+	var control net.Listener
+	if address := separateControlAddr(listener.Addr().String()); address != "" {
+		var err error
+		control, err = net.Listen("tcp", address)
+		if err != nil {
+			return commandError(fmt.Errorf("cannot listen for AIvalon control on %s: %w", address, err))
+		}
+		defer control.Close()
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
 	// AIVALON_DEMO=1/0 overrides demoModeDefault either way; unset
 	// falls back to whatever this binary was linked with. See
 	// web.DemoMode's doc comment for why the UI stays visible, just
@@ -80,63 +99,76 @@ func main() {
 
 	sqlDB, err := db.Open(dbPath)
 	if err != nil {
-		log.Fatalf("database: %v", err)
+		log.Printf("database: %v", err)
+		return 1
 	}
+	defer sqlDB.Close()
 
-	// nil unless AIVALON_LLAMA_BIN/AIVALON_LLAMA_MODELS_DIR are set and
-	// we actually spawned llama-server — see llama.go.
-	llama := startLlama(sqlDB)
+	llama, llamaInfo, health := startLlama(sqlDB)
+	inst, err := newInstance(listener.Addr().String(), llamaInfo)
+	if err != nil {
+		llama.stop()
+		log.Printf("creating instance record: %v", err)
+		return 1
+	}
+	path := instancePath()
+	if err := inst.write(path); err != nil {
+		llama.stop()
+		log.Printf("writing instance record: %v", err)
+		return 1
+	}
+	defer inst.remove(path)
+	defer llama.stop()
 
+	mux := newMux(sqlDB)
+	inst.register(mux, func() bool { return llamaHealthy(health) }, cancel)
+	app := withLanguage(sqlDB)(llama.gate(mux))
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case statusPath, shutdownPath:
+			mux.ServeHTTP(w, r)
+			return
+		}
+		if local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok &&
+			control != nil && local.String() == control.Addr().String() {
+			http.NotFound(w, r)
+			return
+		}
+		app.ServeHTTP(w, r)
+	})
 	srv := &http.Server{
-		Addr:    addr,
-		Handler: newHandler(sqlDB, llama),
-		// Slowloris-style attacks trickle headers in to hold a
-		// connection open indefinitely; this caps how long that's
-		// tolerated. WriteTimeout is deliberately left at its zero
-		// value (no limit) — the chat Stream handler is a long-lived
-		// SSE response that can legitimately take minutes.
+		Handler: web.WithSecurityHeaders(requireLocalHost(listener.Addr().String(),
+			http.NewCrossOriginProtection().Handler(handler))),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	// Every exit path below goes through llama.stop() so the sidecar's
-	// process group never outlives us (no log.Fatalf past this point —
-	// it would skip that).
-	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stopSignals()
-	serveErr := make(chan error, 1)
-	listener, err := net.Listen("tcp", srv.Addr)
-	if err != nil {
-		serveErr <- err
-	} else {
-		go func() { serveErr <- srv.Serve(listener) }()
-		host, _, _ := net.SplitHostPort(srv.Addr)
-		if host == "" || net.ParseIP(host).IsUnspecified() {
-			host = "localhost"
-		}
-		_, port, _ := net.SplitHostPort(listener.Addr().String())
-		url := "http://" + net.JoinHostPort(host, port)
-		log.Printf("AIvalon listening on %s", url)
-		if os.Getenv("AIVALON_OPEN_BROWSER") == "1" {
-			go openBrowser(url)
-		}
+	serveErr := make(chan error, 2)
+	defer srv.Close()
+	go func() { serveErr <- srv.Serve(listener) }()
+	if control != nil {
+		go func() { serveErr <- srv.Serve(control) }()
+	}
+	log.Printf("AIvalon listening on %s", inst.URL)
+	if browserEnabled() {
+		go openBrowser(inst.URL)
 	}
 
-	exitCode := 0
 	select {
 	case err := <-serveErr:
-		log.Printf("server: %v", err)
-		exitCode = 1
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("server: %v", err)
+			return 1
+		}
 	case <-ctx.Done():
 		log.Printf("shutting down")
-		// Bounded: a long-lived chat SSE stream would otherwise hold
-		// Shutdown open indefinitely.
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		srv.Shutdown(shutdownCtx)
-		cancel()
+		// Chat SSE streams may otherwise keep Shutdown open indefinitely.
+		shutdownCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			srv.Close()
+		}
 	}
-	llama.stop()
-	sqlDB.Close()
-	os.Exit(exitCode)
+	return 0
 }
 
 func openBrowser(url string) {
@@ -267,26 +299,6 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	return mux
 }
 
-// newHandler wraps newMux's routes with the app's two layers against a
-// hostile page in the same browser talking to this app behind its back:
-//   - requireLocalHost rejects DNS-rebinding (a domain that resolves
-//     to 127.0.0.1 but is sent as the Host header) and bogus Host
-//     headers generally — checked first since CrossOriginProtection
-//     has nothing to say about Host itself.
-//   - http.NewCrossOriginProtection rejects cross-origin POSTs (CSRF)
-//     via Sec-Fetch-Site/Origin. It explicitly treats GET/HEAD/OPTIONS
-//     as "safe" and always allows them — chat.Stream (a GET that
-//     triggers a paid LLM call and a DB write) is deliberately NOT
-//     "safe" by that definition, so it carries its own same-site
-//     check; see ChatHandlers.Stream.
-//
-// llama.gate (a no-op when llama is nil) sits innermost so the loading
-// screen it serves still gets the security layers and the language.
-func newHandler(sqlDB *sql.DB, llama *sidecar) http.Handler {
-	mux := newMux(sqlDB)
-	return web.WithSecurityHeaders(requireLocalHost(http.NewCrossOriginProtection().Handler(withLanguage(sqlDB)(llama.gate(mux)))))
-}
-
 // withLanguage resolves the request's UI/system-prompt language once
 // per request and stores it on the context every nested templ render
 // call reads from (see internal/i18n.WithLang/FromContext) — closest
@@ -355,9 +367,9 @@ func mustParseCIDRs(cidrs ...string) []*net.IPNet {
 // domain send real requests here with a Host header matching whatever
 // the attacker chose, bypassing same-origin assumptions baked into the
 // rest of the app's threat model (a purely local, single-user tool).
-func requireLocalHost(next http.Handler) http.Handler {
-	_, port, _ := strings.Cut(addr, ":")
-	allowed := map[string]bool{addr: true, "localhost:" + port: true}
+func requireLocalHost(bound string, next http.Handler) http.Handler {
+	_, port, _ := net.SplitHostPort(bound)
+	allowed := map[string]bool{bound: true, addr: true, "localhost:" + port: true}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if allowed[r.Host] {
 			next.ServeHTTP(w, r)
