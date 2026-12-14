@@ -18,6 +18,7 @@ type Session struct {
 	LorebookID          int64
 	IsVaulted           bool
 	BackgroundImagePath string
+	BackgroundFit       string
 	ImagePresetID       int64 // 0 = none chosen (defaultImageParams)
 }
 
@@ -100,8 +101,8 @@ func CountSessions(db *sql.DB) (int, error) {
 
 func GetSession(db *sql.DB, id int64) (Session, error) {
 	var s Session
-	err := db.QueryRow(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted, background_image_path, COALESCE(image_preset_id, 0) FROM sessions WHERE id = ?`, id).
-		Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.ImagePresetID)
+	err := db.QueryRow(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted, background_image_path, background_fit, COALESCE(image_preset_id, 0) FROM sessions WHERE id = ?`, id).
+		Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.BackgroundFit, &s.ImagePresetID)
 	if err != nil {
 		return Session{}, fmt.Errorf("getting session %d: %w", id, err)
 	}
@@ -116,6 +117,14 @@ func UpdateSessionBackground(db *sql.DB, id int64, path string) error {
 	_, err := db.Exec(`UPDATE sessions SET background_image_path = ? WHERE id = ?`, path, id)
 	if err != nil {
 		return fmt.Errorf("updating session %d background: %w", id, err)
+	}
+	return nil
+}
+
+func UpdateSessionBackgroundFit(db *sql.DB, id int64, fit string) error {
+	_, err := db.Exec(`UPDATE sessions SET background_fit = ? WHERE id = ?`, fit, id)
+	if err != nil {
+		return fmt.Errorf("updating session %d background fit: %w", id, err)
 	}
 	return nil
 }

@@ -498,7 +498,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 			if session.BackgroundImagePath != "" {
 				style={ fmt.Sprintf("background-image:url(%s);", imageSrc(session.BackgroundImagePath)) }
 			}
-			class={ "chat-page-bg", templ.KV("has-bg-image", session.BackgroundImagePath != "") }
+			class={ "chat-page-bg", "bg-fit-" + session.BackgroundFit, templ.KV("has-bg-image", session.BackgroundImagePath != "") }
 		>
 			<script>
 				// Applied before #messages parses so a saved Bubble
@@ -1161,6 +1161,15 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 								<option value={ opt.Path } data-image-src={ imageSrc(opt.Path) } selected?={ session.BackgroundImagePath == opt.Path }>{ opt.Label }</option>
 							}
 						</select>
+						<label>
+							{ i18n.T(ctx, "chat.background_fit_label") }
+							<select name="background_fit">
+								<option value="fill" selected?={ session.BackgroundFit == "fill" }>{ i18n.T(ctx, "chat.background_fit_fill") }</option>
+								<option value="fit" selected?={ session.BackgroundFit == "fit" }>{ i18n.T(ctx, "chat.background_fit_fit") }</option>
+								<option value="stretch" selected?={ session.BackgroundFit == "stretch" }>{ i18n.T(ctx, "chat.background_fit_stretch") }</option>
+								<option value="tile" selected?={ session.BackgroundFit == "tile" }>{ i18n.T(ctx, "chat.background_fit_tile") }</option>
+							</select>
+						</label>
 						<small class="background-error" role="status" hidden>{ i18n.T(ctx, "chat.background_save_failed") }</small>
 					</form>
 				}
@@ -1236,34 +1245,43 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 
 				var background = panel.querySelector('[name="background_image_path"]');
 				if (background) {
-					var saved = background.value;
+					var fit = background.form.elements.namedItem("background_fit");
 					var error = background.form.querySelector(".background-error");
 					function paintBackground() {
 						var src = background.selectedOptions[0]?.dataset.imageSrc;
 						chat.style.backgroundImage = src ? "url(" + JSON.stringify(src) + ")" : "";
 						chat.classList.toggle("has-bg-image", Boolean(src));
 					}
-					background.addEventListener("change", async function () {
-						var choice = background.value;
-						paintBackground();
-						background.disabled = true;
-						error.hidden = true;
-						try {
-							var response = await fetch(background.form.action, {
-								method: "POST",
-								headers: { "Accept": "application/json" },
-								body: new URLSearchParams({ background_image_path: choice })
-							});
-							if (response.status !== 204) throw new Error();
-							saved = choice;
-						} catch (_) {
-							background.value = saved;
-							paintBackground();
-							error.hidden = false;
-						} finally {
-							background.disabled = false;
-						}
-					});
+					function paintFit() {
+						chat.classList.remove("bg-fit-fill", "bg-fit-fit", "bg-fit-stretch", "bg-fit-tile");
+						chat.classList.add("bg-fit-" + fit.value);
+					}
+					function saveOnChange(select, paint) {
+						var saved = select.value;
+						select.addEventListener("change", async function () {
+							var choice = select.value;
+							paint();
+							background.disabled = fit.disabled = true;
+							error.hidden = true;
+							try {
+								var response = await fetch(background.form.action, {
+									method: "POST",
+									headers: { "Accept": "application/json" },
+									body: new URLSearchParams({ [select.name]: choice })
+								});
+								if (response.status !== 204) throw new Error();
+								saved = choice;
+							} catch (_) {
+								select.value = saved;
+								paint();
+								error.hidden = false;
+							} finally {
+								background.disabled = fit.disabled = false;
+							}
+						});
+					}
+					saveOnChange(background, paintBackground);
+					saveOnChange(fit, paintFit);
 				}
 
 				toggle.addEventListener("click", function () {

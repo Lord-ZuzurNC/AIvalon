@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 )
@@ -122,9 +123,10 @@ func TestStreamWorldReplyAbortsOnRunawayRepetition(t *testing.T) {
 		t.Fatal("streamWorldReply reported failure for what should be a graceful abort")
 	}
 
+	// The server goroutine sees the cancel a moment after the client returns.
 	select {
 	case <-disconnected:
-	default:
+	case <-time.After(2 * time.Second):
 		t.Fatal("the fake backend never saw its context cancelled — the repetition guard didn't fire")
 	}
 

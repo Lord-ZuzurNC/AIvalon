@@ -1045,3 +1045,25 @@ func TestLegacyCardMacros(t *testing.T) {
 		t.Errorf("unexpected expansion: %q", got)
 	}
 }
+
+func TestAlternateRoles(t *testing.T) {
+	in := []llmclient.Message{
+		{Role: "system", Content: "sys"},
+		{Role: "assistant", Content: "greeting"},
+		{Role: "assistant", Content: "more"},
+		{Role: "user", Content: "hi"},
+		{Role: "user", Content: "again"},
+		{Role: "assistant", Content: "reply"},
+	}
+	want := []llmclient.Message{
+		{Role: "system", Content: "sys"},
+		{Role: "user", Content: sceneStartPlaceholder},
+		{Role: "assistant", Content: "greeting\n\nmore"},
+		{Role: "user", Content: "hi\n\nagain"},
+		{Role: "assistant", Content: "reply"},
+	}
+	got := alternateRoles(in)
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

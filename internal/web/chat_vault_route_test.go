@@ -87,13 +87,27 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 	if w := request(http.MethodPost, chatPath+"/background", form, true, false); w.Header().Get("Location") != vaultPath {
 		t.Fatalf("background POST redirected to %q", w.Header().Get("Location"))
 	}
+	for _, tc := range []struct {
+		fit  string
+		code int
+	}{
+		{"fit", http.StatusNoContent},
+		{"invalid", http.StatusBadRequest},
+		{"", http.StatusBadRequest},
+	} {
+		w := request(http.MethodPost, chatPath+"/background", url.Values{"background_fit": {tc.fit}}, true, true)
+		if w.Code != tc.code {
+			t.Errorf("background_fit %q returned %d, want %d", tc.fit, w.Code, tc.code)
+		}
+	}
 	w := request(http.MethodGet, vaultPath, nil, true, false)
 	body := html.UnescapeString(w.Body.String())
 	src := imageSrc(path)
 	if w.Code != http.StatusOK || !strings.Contains(body, `href="/vault?tab=chats" class="back-link"`) ||
 		!strings.Contains(body, fmt.Sprintf(`background-image:url(%s)`, src)) ||
-		!strings.Contains(body, fmt.Sprintf(`data-image-src="%s"`, src)) {
-		t.Fatalf("vault chat returned %d or is missing its back link or encrypted background", w.Code)
+		!strings.Contains(body, fmt.Sprintf(`data-image-src="%s"`, src)) ||
+		!strings.Contains(body, `bg-fit-fit"`) || !strings.Contains(body, `value="fit" selected`) {
+		t.Fatalf("vault chat returned %d or is missing its back link, encrypted background, or saved layout", w.Code)
 	}
 	if w := request(http.MethodGet, src, nil, true, false); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), png) {
 		t.Fatalf("background URL did not serve the original image: %d", w.Code)
@@ -101,7 +115,7 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 	if w := request(http.MethodPost, chatPath+"/messages", url.Values{"content": {"Continue."}}, true, false); w.Header().Get("Location") != vaultPath+"?reply=1" {
 		t.Fatalf("composer redirected to %q", w.Header().Get("Location"))
 	}
-	if w := request(http.MethodPost, chatPath+"/background", nil, true, true); w.Code != http.StatusNoContent {
+	if w := request(http.MethodPost, chatPath+"/background", url.Values{"background_image_path": {""}}, true, true); w.Code != http.StatusNoContent {
 		t.Fatalf("clearing background returned %d", w.Code)
 	}
 	session, err := db.GetSession(h.DB, id)

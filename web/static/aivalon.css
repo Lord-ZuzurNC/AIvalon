@@ -118,6 +118,20 @@ a[aria-current] {
 	text-decoration: none !important;
 }
 
+/* Buttons app-wide: Pico's form-element spacing reads heavy next to the
+   chat text. Set through the variables on the button itself, so inputs
+   keep their size. Kept above the component rules on purpose: same
+   specificity, so specific buttons (icons, send, arrows) still win. */
+button,
+[type="submit"],
+[type="button"],
+[type="reset"],
+[role="button"] {
+	--pico-form-element-spacing-vertical: 0.45rem;
+	--pico-form-element-spacing-horizontal: 0.9rem;
+	font-size: 0.9375rem;
+}
+
 /* Keyboard focus ring. Pico's own default draws it in
    --pico-primary-focus (gold at 35% alpha) — on #121020/#181527 that
    lands well under WCAG's 3:1 for focus indicators, and several flat
@@ -245,6 +259,16 @@ h1, h2, h3,
    wins the cascade at equal specificity without needing !important. */
 body > main {
 	max-width: 860px;
+}
+
+/* The chat fills the whole content area: the art is the scene. Lines
+   still wrap at 120ch so very wide screens stay readable. */
+body.chat-screen > main {
+	max-width: none;
+}
+
+body.chat-screen .message-header p {
+	max-width: 120ch;
 }
 
 /* --- Sidebar nav (replaces Pico's horizontal top bar) ---
@@ -1287,9 +1311,12 @@ html.sidebar-collapsed #sidebar-toggle {
 	z-index: 10;
 	display: flex;
 	flex-direction: column;
-	min-width: 9rem;
+	min-width: 8rem;
+	width: max-content;
+	max-width: 15rem;
 	margin-top: 0.25rem;
-	padding: 0.35rem;
+	padding: 0.25rem;
+	font-size: 0.875rem;
 	background: var(--pico-card-background-color, #222);
 	border: 1px solid var(--pico-muted-border-color);
 	border-radius: var(--pico-border-radius, 0.5rem);
@@ -1319,6 +1346,8 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .branch-menu-help {
 	display: block;
+	width: min-content;
+	min-width: 100%;
 	padding: 0 0.6rem 0.35rem;
 	color: var(--pico-muted-color);
 }
@@ -1332,14 +1361,14 @@ html.sidebar-collapsed #sidebar-toggle {
 	display: block;
 	width: 100%;
 	margin: 0;
-	padding: 0.35rem 0.6rem;
+	padding: 0.3rem 0.55rem;
 	border: none;
+	font-size: inherit;
 	border-radius: var(--pico-border-radius, 0.5rem);
 	background: transparent;
 	color: var(--aivalon-parchment);
 	text-align: left;
 	text-decoration: none;
-	font-size: 1rem;
 	cursor: pointer;
 }
 
@@ -1826,6 +1855,7 @@ body > main:has(.chat-page-bg) {
    how wide the sidebar is. */
 .has-bg-image {
 	background-size: cover;
+	background-repeat: no-repeat;
 	background-position: center;
 	background-attachment: fixed;
 	border-radius: 0;
@@ -1836,6 +1866,20 @@ body > main:has(.chat-page-bg) {
 	padding-left: 1.5rem;
 	padding-right: 1.5rem;
 	box-sizing: border-box;
+}
+
+.has-bg-image.bg-fit-fit {
+	background-size: contain;
+}
+
+.has-bg-image.bg-fit-stretch {
+	background-size: 100% 100%;
+}
+
+.has-bg-image.bg-fit-tile {
+	background-size: auto;
+	background-repeat: repeat;
+	background-position: top left;
 }
 
 /* Keep the conversation at the top and the composer at the bottom. */
@@ -2510,7 +2554,7 @@ body.chat-screen main {
 }
 
 .chat-bubbles {
-	--chat-bubble-width: min(75%, 34rem);
+	--chat-bubble-width: 75%;
 }
 
 @media (max-width: 640px) {
@@ -2577,9 +2621,9 @@ body.chat-screen main {
 	padding: 0.55rem var(--chat-message-inset);
 	border-bottom: none;
 	border-radius: var(--pico-border-radius, 0.5rem);
-	background: color-mix(in srgb, var(--pico-background-color) 95%, transparent);
-	-webkit-backdrop-filter: blur(8px);
-	backdrop-filter: blur(8px);
+	background: color-mix(in srgb, var(--pico-background-color) 40%, transparent);
+	-webkit-backdrop-filter: blur(14px);
+	backdrop-filter: blur(14px);
 }
 
 .chat-bubbles.has-bg-image .message {
@@ -2592,7 +2636,7 @@ body.chat-screen main {
 
 .chat-bubbles.has-bg-image .message-user {
 	border-bottom-right-radius: var(--bubble-speaker-corner);
-	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 95%, transparent);
+	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 45%, transparent);
 }
 
 /* backdrop-filter makes each .message its own stacking context, which
@@ -2885,3 +2929,4 @@ body.chat-screen main {
 .message-header p:has(> :is(.message-text, #reply-tokens) > .message-voice:first-child) > .message-speaker {
 	display: none;
 }
+

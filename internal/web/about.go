@@ -3,7 +3,7 @@ package web
 import "net/http"
 
 // AppVersion must match the installer tag in both install scripts each release.
-const AppVersion = "v0.3-beta-10"
+const AppVersion = "v0.3-beta-11"
 
 // RepoURL and License back AboutPage's disclosure — kept as named
 // constants (not inlined in the templ) so they're easy to find if

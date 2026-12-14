@@ -457,8 +457,21 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	r.ParseForm()
-	path := r.FormValue("background_image_path")
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	_, hasFit := r.Form["background_fit"]
+	fit := r.Form.Get("background_fit")
+	if hasFit {
+		switch fit {
+		case "fill", "fit", "stretch", "tile":
+		default:
+			http.Error(w, "invalid background fit", http.StatusBadRequest)
+			return
+		}
+	}
+	path := r.Form.Get("background_image_path")
 	if path != "" {
 		opts, err := h.backgroundOptions(r.Context(), session)
 		if err != nil {
@@ -477,9 +490,17 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := db.UpdateSessionBackground(h.DB, id, path); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	if _, hasPath := r.Form["background_image_path"]; hasPath {
+		if err := db.UpdateSessionBackground(h.DB, id, path); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if hasFit {
+		if err := db.UpdateSessionBackgroundFit(h.DB, id, fit); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 	if r.Header.Get("Accept") == "application/json" {
 		w.WriteHeader(http.StatusNoContent)
@@ -1156,6 +1177,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 	if continuing {
 		chatMessages = append(chatMessages, llmclient.Message{Role: "user", Content: instruction})
 	}
+	chatMessages = alternateRoles(chatMessages)
 	if dropped > 0 || stillOverBudget {
 		// Never silent: logged server-side, and shown on the chat page
 		// via an out-of-band swap into its #context-trim-notice live
@@ -1291,6 +1313,31 @@ func buildNarratorMessages(template string, persona db.Persona, characters []db.
 	}
 	kept, dropped, stillOverBudget := truncateHistoryToBudget(mapped, utf8.RuneCountInString(system.Content), budgetChars)
 	return append([]llmclient.Message{system}, kept...), dropped, stillOverBudget
+}
+
+// sceneStartPlaceholder opens the conversation when it would otherwise
+// start with the narrator (the opening greeting, or history trimmed down
+// to an assistant turn).
+const sceneStartPlaceholder = "[Start of the scene]"
+
+// alternateRoles makes the turns after the system prompt strictly
+// user/assistant/user/...: consecutive same-role messages are merged and a
+// placeholder user turn goes before a leading assistant one. Strict chat
+// templates (Mistral-based models like Rocinante) raise otherwise.
+func alternateRoles(msgs []llmclient.Message) []llmclient.Message {
+	out := make([]llmclient.Message, 0, len(msgs)+1)
+	for _, m := range msgs {
+		last := len(out) - 1
+		switch {
+		case m.Role != "system" && (last < 0 || out[last].Role == "system") && m.Role != "user":
+			out = append(out, llmclient.Message{Role: "user", Content: sceneStartPlaceholder}, m)
+		case last >= 0 && out[last].Role == m.Role:
+			out[last].Content += "\n\n" + m.Content
+		default:
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func trimNoticeText(ctx context.Context, dropped int) string {

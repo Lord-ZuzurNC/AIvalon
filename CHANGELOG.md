@@ -2,6 +2,18 @@
 
 Newest release first.
 
+## v0.3-beta-11
+
+A more immersive chat screen, background layouts, and models with strict chat templates.
+
+- **The chat uses the whole screen.** It fills everything right of the sidebar, so the background art does too. Lines still wrap at about 120 characters; bubbles take up to 75% of the width.
+- **See-through messages.** Over a background image, messages and bubbles are much lighter, with a stronger blur behind them so the text stays readable.
+- **Background layout.** Story → Appearance → Image layout: Fill (crop edges, the default), Fit (whole image), Stretch or Tile. Saved per chat.
+- **Smaller buttons** across the app, and a smaller ⋮ menu. "New chat from here" is now **New chat branch**, "Copy" is **Copy text**.
+- **Models with strict chat templates work** (Mistral-based ones like Rocinante): messages sent to the model always alternate between you and the AI, merging back-to-back ones and adding a "[Start of the scene]" turn before an opening greeting.
+
+Database migrations run automatically on start (now at version 25).
+
 ## v0.3-beta-10
 
 Start and stop commands, a guard against the AI writing as you, and card-style placeholders.
