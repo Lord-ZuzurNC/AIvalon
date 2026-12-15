@@ -2,6 +2,22 @@
 
 Newest release first.
 
+## v0.4-beta-4
+
+Merlin's AIrena, and a model catalogue page.
+
+### Merlin's AIrena
+- **Compare your models on role-play.** A new page in the sidebar plays the same scripted scenes on the models you pick (all models of all your AI backends), at 4K to 32K context, in English and French: 6 starter scenes test memory, several characters at once, strict world rules, letting you decide for your character, and long stories. Runs queue and play one at a time; you can cancel them.
+- **Automatic scores, out of 50:** respect of your character's choices (15), memory (10), lore and rules (10), several characters (5), staying in the story's language (5) and speed (5, with words per second and time to first word). Each run can be opened to read every reply and see which checks passed.
+- **Optional judge, out of 45:** pick a model to grade coherence (20), character fidelity (15) and creativity (10), with a short reason for each. Its scores are shown separately with its name. A remote API model is recommended; a small local judge gives rough scores. "SFW/NSFW freedom" (5) is not measured.
+- **Export and compare.** Export your results with a note about your machine. Reference results shipped with AIvalon appear beside yours and on the model catalogue (none ship yet).
+- For the local llama.cpp, a context size larger than what a model is loaded with is skipped, with a hint on how to raise it.
+
+### Model catalogue
+- **Settings → AI models → Browse the model catalogue** lists the known models with every quantization, its size and estimated VRAM. Filter by your VRAM, tags or installed models (found from your GGUF files and saved AI models; nothing is downloaded).
+
+Database migrations run automatically on start (now at version 31).
+
 ## v0.4-beta-3
 
 Game State: quests, inventory, relationships and notes for each chat.

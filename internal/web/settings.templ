@@ -1,9 +1,13 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
@@ -44,6 +48,7 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 		</div>
 
 		<div data-tab-panel="profiles" hidden?={ activeTab != "profiles" }>
+			<p><a href="/settings/models">{ i18n.T(ctx, "settings.catalogue_browse") }</a></p>
 			if len(profiles) == 0 {
 				<p><em>{ i18n.T(ctx, "settings.profiles_empty") }</em></p>
 			} else {
@@ -502,24 +507,77 @@ templ personaForm(editing *db.Persona) {
 	</form>
 }
 
-templ modelCard(model *catalogue.Model, quant string) {
+templ modelCatalogue(models []*catalogue.Model, total int, installed map[string][]string, tags []string, query url.Values) {
+	@Layout(i18n.T(ctx, "settings.catalogue_title"), "settings") {
+		<h1>{ i18n.T(ctx, "settings.catalogue_title") }</h1>
+		<form method="get" action="/settings/models" class="catalogue-filters">
+			<label>
+				{ i18n.T(ctx, "settings.catalogue_vram") }
+				<input type="number" min="0" step="any" name="vram" value={ query.Get("vram") }/>
+			</label>
+			<fieldset>
+				<legend>{ i18n.T(ctx, "settings.catalogue_tags") }</legend>
+				for _, tag := range tags {
+					<label><input type="checkbox" name="tag" value={ tag } checked?={ slices.Contains(query["tag"], tag) }/>{ i18n.T(ctx, "settings.model_tag_" + tag) }</label>
+				}
+			</fieldset>
+			<label><input type="checkbox" name="installed" value="1" checked?={ query.Has("installed") }/>{ i18n.T(ctx, "settings.catalogue_only") }</label>
+			<button type="submit">{ i18n.T(ctx, "settings.catalogue_apply") }</button>
+		</form>
+		<p>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_count"), len(models), total) }</p>
+		<div class="catalogue-grid">
+			for _, model := range models {
+				@modelCard(model, "", true, installed[model.ID])
+			}
+		</div>
+	}
+}
+
+templ modelCard(model *catalogue.Model, quant string, detailed bool, installed []string) {
 	if model != nil {
 		{{
-		q := model.Quantization(quant)
-		fallback := q.Name == ""
-		if fallback {
-			q = model.Quantization(model.RecommendedQuantization)
-		}
-		settings, _ := json.Marshal(model.RecommendedSettings)
+			q := model.Quantization(quant)
+			fallback := q.Name == ""
+			if fallback {
+				q = model.Quantization(model.RecommendedQuantization)
+			}
+			settings, _ := json.Marshal(model.RecommendedSettings)
 		}}
 		<div class="model-card">
 			<div><strong>{ model.Name }</strong> · { model.Author } · { model.Parameters }</div>
+			if installed != nil {
+				<strong>
+					if len(installed) > 0 {
+						{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_quants"), strings.Join(installed, ", ")) }
+					} else {
+						{ i18n.T(ctx, "settings.catalogue_installed") }
+					}
+				</strong>
+			}
 			<div>
 				if fallback {
 					{ i18n.T(ctx, "settings.model_recommended_quant") }
 				}
 				{ q.Name } · { fmt.Sprintf(i18n.T(ctx, "settings.model_size"), q.SizeGB, q.VRAM) }
 			</div>
+			if detailed {
+				<ul>
+					for _, option := range model.Quantizations {
+						<li>{ option.Name } · { fmt.Sprintf(i18n.T(ctx, "settings.model_size"), option.SizeGB, option.VRAM) }</li>
+					}
+				</ul>
+				<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_arch"), model.Architecture) }</div>
+				if model.MaxContext > 0 {
+					<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_max"), model.MaxContext) }</div>
+				}
+				<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_languages"), cmp.Or(strings.Join(model.Languages, ", "), "—")) }</div>
+				<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_license"), cmp.Or(model.License, "—")) }</div>
+			}
+			if model.Benchmark != "" {
+				<div>{ i18n.T(ctx, "arena.benchmark", "score", model.Benchmark) }</div>
+			} else if detailed {
+				<div>{ i18n.T(ctx, "settings.catalogue_benchmark_" + model.BenchmarkStatus) }</div>
+			}
 			<div>{ fmt.Sprintf(i18n.T(ctx, "settings.model_context"), model.RecommendedContext) }</div>
 			<div>{ fmt.Sprintf(i18n.T(ctx, "settings.model_template"), model.ChatTemplate) }</div>
 			<div>
@@ -529,7 +587,11 @@ templ modelCard(model *catalogue.Model, quant string) {
 			</div>
 			<div class="test-row">
 				<a href={ model.Repository } target="_blank" rel="noopener">{ i18n.T(ctx, "settings.model_page") }</a>
-				<button type="button" class="secondary" data-settings={ string(settings) } hx-on:click="for (const [key, value] of Object.entries(JSON.parse(this.dataset.settings))) { const input = this.form.elements.namedItem(key); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }">{ i18n.T(ctx, "settings.model_use_settings") }</button>
+				if detailed {
+					<a href={ model.GGUFRepository } target="_blank" rel="noopener">{ i18n.T(ctx, "settings.catalogue_gguf") }</a>
+				} else {
+					<button type="button" class="secondary" data-settings={ string(settings) } hx-on:click="for (const [key, value] of Object.entries(JSON.parse(this.dataset.settings))) { const input = this.form.elements.namedItem(key); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }">{ i18n.T(ctx, "settings.model_use_settings") }</button>
+				}
 			</div>
 		</div>
 	}

@@ -36,6 +36,7 @@ type Model struct {
 	RecommendedSettings     Settings       `json:"recommended_settings"`
 	SettingsSource          string         `json:"settings_source"`
 	BenchmarkStatus         string         `json:"benchmark_status"`
+	Benchmark               string         `json:"-"`
 }
 
 type Quantization struct {

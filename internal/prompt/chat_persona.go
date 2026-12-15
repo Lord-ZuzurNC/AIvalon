@@ -1,13 +1,13 @@
-package web
+package prompt
 
 import (
 	"strings"
 	"unicode"
 )
 
-// cutAtPersonaLine returns the reply prefix and the matched speaker label.
+// CutAtPersonaLine returns the reply prefix and the matched speaker label.
 // An empty label means the entire reply can be kept.
-func cutAtPersonaLine(text, personaName string) (kept, label string) {
+func CutAtPersonaLine(text, personaName string) (kept, label string) {
 	personaName = strings.TrimSpace(personaName)
 	var firstName string
 	if words := strings.Fields(personaName); len(words) > 1 {

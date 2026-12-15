@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -83,6 +84,10 @@ func hostPort(baseURL string) (host, port string, err error) {
 //     is what BackendProfile.Model/override_settings.sd_model_checkpoint
 //     expects, so that's what gets returned.
 func testBackendConnection(profile db.BackendProfile) (models []string, err error) {
+	return probeModels(profile, testTimeout, nil)
+}
+
+func probeModels(profile db.BackendProfile, timeout time.Duration, limits map[string]int) (models []string, err error) {
 	base := strings.TrimRight(profile.BaseURL, "/")
 	path := "/models"
 	if profile.Kind == "image" {
@@ -95,7 +100,7 @@ func testBackendConnection(profile db.BackendProfile) (models []string, err erro
 	if profile.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+profile.APIKey)
 	}
-	client := &http.Client{Timeout: testTimeout}
+	client := &http.Client{Timeout: timeout}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -123,7 +128,8 @@ func testBackendConnection(profile db.BackendProfile) (models []string, err erro
 
 	var payload struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID     string          `json:"id"`
+			Status json.RawMessage `json:"status"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
@@ -132,7 +138,27 @@ func testBackendConnection(profile db.BackendProfile) (models []string, err erro
 	for _, d := range payload.Data {
 		if d.ID != "" {
 			models = append(models, d.ID)
+			if limits != nil {
+				limits[d.ID] = loadedContext(d.Status)
+			}
 		}
 	}
 	return models, nil
+}
+
+// llama.cpp router reports the actual launch arguments per model.
+// Unknown or malformed metadata must not hide an otherwise usable model.
+func loadedContext(raw json.RawMessage) int {
+	var status struct{ Args []string }
+	if json.Unmarshal(raw, &status) != nil {
+		return 0
+	}
+	for i, arg := range status.Args {
+		if arg == "--ctx-size" && i+1 < len(status.Args) {
+			if n, err := strconv.Atoi(status.Args[i+1]); err == nil && n > 0 {
+				return n
+			}
+		}
+	}
+	return 0
 }

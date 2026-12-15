@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -233,9 +234,26 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	if err != nil {
 		log.Printf("model catalogue: %v (continuing without recommendations)", err)
 	}
-	settings := web.SettingsHandlers{DB: sqlDB, Catalogue: models}
+	modelsDir := llamaModelsDir
+	if modelsDir == "" {
+		modelsDir = filepath.Join(filepath.Dir(dbPath), "models")
+	}
+	settings := web.SettingsHandlers{DB: sqlDB, Catalogue: models, ModelsDir: modelsDir}
+	if err := settings.LoadReference("web/static/models/airena-results.json"); err != nil {
+		log.Printf("AIrena reference results: %v", err)
+	}
+	mux.HandleFunc("GET /settings/models", settings.ModelCatalogue)
 	mux.HandleFunc("GET /settings/model-card", settings.ModelCard)
 	mux.HandleFunc("GET /settings", settings.List)
+	mux.HandleFunc("GET /airena", settings.AIrena)
+	mux.HandleFunc("POST /airena/start", settings.AIrenaStart)
+	mux.HandleFunc("POST /airena/judge", settings.AIrenaJudge)
+	mux.HandleFunc("POST /airena/runs/{id}/judge", settings.AIrenaJudge)
+	mux.HandleFunc("GET /airena/export", settings.AIrenaExport)
+	mux.HandleFunc("GET /airena/progress", settings.AIrenaProgress)
+	mux.HandleFunc("POST /airena/cancel/{id}", settings.AIrenaCancel)
+	mux.HandleFunc("GET /airena/runs/{id}", settings.AIrenaRun)
+	mux.HandleFunc("POST /airena/runs/{id}/delete", settings.AIrenaDelete)
 	mux.HandleFunc("POST /settings/backend-profiles", settings.Create)
 	mux.HandleFunc("GET /settings/backend-profiles/{id}/edit", settings.EditForm)
 	mux.HandleFunc("POST /settings/backend-profiles/{id}", settings.Update)

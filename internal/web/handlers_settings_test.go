@@ -3,6 +3,8 @@ package web
 import (
 	"maps"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -61,5 +63,58 @@ func TestModelCard(t *testing.T) {
 				t.Errorf("missing %s in %s", want, body)
 			}
 		}
+	}
+}
+
+func TestModelCatalogue(t *testing.T) {
+	c, err := catalogue.Load("../../web/static/models/catalogue.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	// Ignore default profiles seeded by migrations.
+	if _, err := sqlDB.Exec("DELETE FROM backend_profiles"); err != nil {
+		t.Fatal(err)
+	}
+	h := SettingsHandlers{DB: sqlDB, Catalogue: c, ModelsDir: t.TempDir()}
+	for _, file := range []string{"rocinante-x-12b-v1-Q5_K_M.gguf", "rocinante-x-12b-v1-Q4_K_M.gguf", "cydonia-24b-v4.1.txt"} {
+		if err := os.WriteFile(filepath.Join(h.ModelsDir, file), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.CreateBackendProfile(sqlDB, db.BackendProfile{Name: "Local", Kind: "llm", BaseURL: "http://backend.test", Model: "stheno-3.4-8b-Q6_K"}); err != nil {
+		t.Fatal(err)
+	}
+	page := func(query string) string {
+		w := httptest.NewRecorder()
+		h.ModelCatalogue(w, httptest.NewRequest("GET", "/settings/models"+query, nil))
+		if w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+		return w.Body.String()
+	}
+	body := page("")
+	for _, m := range c.Models {
+		if !strings.Contains(body, m.Name) || !strings.Contains(body, m.GGUFRepository) {
+			t.Errorf("missing %s", m.Name)
+		}
+	}
+	for _, want := range []string{"Installed: Q4_K_M, Q5_K_M", "Installed: Q6_K"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	for query, want := range map[string]string{"?vram=6.5": "2 of 4 models", "?tag=large": "1 of 4 models", "?installed=1": "2 of 4 models", "?installed=1&tag=small&vram=6.5": "1 of 4 models"} {
+		if !strings.Contains(page(query), want) {
+			t.Errorf("%s: expected %s", query, want)
+		}
+	}
+	h.ModelsDir = filepath.Join(h.ModelsDir, "missing")
+	if !strings.Contains(page("?installed=1"), "Installed: Q6_K") {
+		t.Error("missing profile-only match")
 	}
 }

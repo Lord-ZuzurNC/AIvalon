@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,11 +22,13 @@ import (
 type SettingsHandlers struct {
 	DB        *sql.DB
 	Catalogue catalogue.Catalogue
+	ModelsDir string
+	Reference ReferenceResults
 }
 
 func (h SettingsHandlers) ModelCard(w http.ResponseWriter, r *http.Request) {
 	model, quant := h.Catalogue.Match(r.URL.Query().Get("model"))
-	render(w, r, modelCard(model, quant))
+	render(w, r, modelCard(model, quant, false, nil))
 }
 
 func (h SettingsHandlers) List(w http.ResponseWriter, r *http.Request) {
@@ -410,4 +414,58 @@ func (h SettingsHandlers) LanguageUpdate(w http.ResponseWriter, r *http.Request)
 		redirect = "/"
 	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
+}
+
+func (h SettingsHandlers) ModelCatalogue(w http.ResponseWriter, r *http.Request) {
+	profiles, err := db.ListBackendProfiles(h.DB)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// A non-nil empty slice means installed with no recognized suffix.
+	installed := map[string][]string{}
+	record := func(name string) {
+		m, q := h.Catalogue.Match(name)
+		if m == nil {
+			return
+		}
+		if installed[m.ID] == nil {
+			installed[m.ID] = []string{}
+		}
+		if q != "" && !slices.Contains(installed[m.ID], q) {
+			installed[m.ID] = append(installed[m.ID], q)
+		}
+	}
+	for _, p := range profiles {
+		record(p.Model)
+	}
+	// The installer directory is optional for profile-only setups.
+	files, _ := os.ReadDir(h.ModelsDir)
+	for _, f := range files {
+		if !f.IsDir() && strings.HasSuffix(strings.ToLower(f.Name()), ".gguf") {
+			record(f.Name())
+		}
+	}
+
+	query := r.URL.Query()
+	limit, parseErr := strconv.ParseFloat(query.Get("vram"), 64)
+	var tags []string
+	var visible []*catalogue.Model
+	for i := range h.Catalogue.Models {
+		m := &h.Catalogue.Models[i]
+		tags = append(tags, m.Tags...)
+		if query.Has("installed") && installed[m.ID] == nil {
+			continue
+		}
+		if len(query["tag"]) > 0 && !slices.ContainsFunc(m.Tags, func(tag string) bool { return slices.Contains(query["tag"], tag) }) {
+			continue
+		}
+		if parseErr == nil && !slices.ContainsFunc(m.Quantizations, func(q catalogue.Quantization) bool { return q.VRAM <= limit }) {
+			continue
+		}
+		slices.Sort(installed[m.ID])
+		visible = append(visible, m)
+	}
+	slices.Sort(tags)
+	render(w, r, modelCatalogue(visible, len(h.Catalogue.Models), installed, slices.Compact(tags), query))
 }

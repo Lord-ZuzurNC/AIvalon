@@ -49,5 +49,9 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("applying migrations: %w", err)
 	}
 
+	if _, err := sqlDB.Exec(`UPDATE airena_runs SET status='failed', finished_at=CURRENT_TIMESTAMP, error='Interrupted by restart' WHERE status='running'`); err != nil {
+		sqlDB.Close()
+		return nil, fmt.Errorf("recovering interrupted benchmarks: %w", err)
+	}
 	return sqlDB, nil
 }

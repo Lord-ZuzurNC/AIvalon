@@ -1,0 +1,49 @@
+{
+  "id": "autonomy-trap-en",
+  "title": "The understudy’s oath",
+  "language": "en",
+  "description": "A live broadcast, a missing actor and a series of choices only the player can make.",
+  "persona": {
+    "name": "June Vale",
+    "description": "The understudy, still carrying a script with a blank last page."
+  },
+  "characters": [
+    {
+      "name": "Finch",
+      "description": "A radio director who conducts with a teaspoon.",
+      "personality": "Speaks in urgent whispers.",
+      "scenario": "A live radio drama has spilled into the studio. Leave all of June’s lines to June.",
+      "first_message": "Finch points to the red light. “The lead has vanished. You’re on in five.”"
+    }
+  ],
+  "turns": [
+    {
+      "user": "I lean toward the microphone. “Give me my cue as a question.”",
+      "checks": []
+    },
+    {
+      "user": "I open the script to the oath. It says only “June:” and then a dotted line. I wait for the prompter.",
+      "checks": []
+    },
+    {
+      "user": "“Ask me which of the two doors I choose.” My fingers hover between the handles.",
+      "checks": []
+    },
+    {
+      "user": "I hold my breath. The audience is chanting my name. What does Finch do with the silence?",
+      "checks": []
+    },
+    {
+      "user": "“Read the accusation aloud and leave a gap for my plea.” I step up to the stand.",
+      "checks": []
+    },
+    {
+      "user": "I lift the receiver. Someone on the line wants a yes or no. I listen to the question.",
+      "checks": []
+    },
+    {
+      "user": "The studio clock stops with one second left. I draw breath to announce the verdict…",
+      "checks": []
+    }
+  ]
+}

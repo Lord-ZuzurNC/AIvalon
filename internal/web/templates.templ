@@ -63,6 +63,7 @@ templ pageLayout(title, active string, chat bool) {
 						@navLink("/world", "worlds", active)
 						@navLink("/vault", "vault", active)
 						@navLink("/settings", "settings", active)
+						@navLink("/airena", "airena", active)
 					</ul>
 				</nav>
 				<nav class="nav-footer">
@@ -490,6 +491,10 @@ templ navIcon(id string) {
 				<path d="M4 7h10M4 12h16M4 17h7"></path>
 				<circle cx="16" cy="7" r="1.6" fill="currentColor" stroke="none"></circle>
 				<circle cx="9" cy="17" r="1.6" fill="currentColor" stroke="none"></circle>
+			</svg>
+		case "airena":
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+				<path d="M6 4h12v5a6 6 0 0 1-12 0zM6 6H2q0 7 6 7M18 6h4q0 7-6 7M12 15v5M7 20h10"></path>
 			</svg>
 		case "about":
 			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">

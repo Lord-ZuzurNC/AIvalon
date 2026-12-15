@@ -19,28 +19,8 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
+	chatprompt "github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
-
-func renderGameState(state db.GameState) string {
-	var b strings.Builder
-	for _, cat := range db.StateCategories {
-		rows := *state.Entries(cat)
-		if len(rows) == 0 {
-			continue
-		}
-		if b.Len() == 0 {
-			b.WriteString("Game state:")
-		}
-		b.WriteString("\n" + strings.ToUpper(cat[:1]) + cat[1:] + ":")
-		for _, row := range rows {
-			b.WriteString("\n- " + row.Name)
-			if row.Value != "" {
-				b.WriteString(": " + row.Value)
-			}
-		}
-	}
-	return b.String()
-}
 
 func validEntry(e db.StateEntry) bool {
 	return e.Name != "" && utf8.RuneCountInString(e.Name) <= 80 && utf8.RuneCountInString(e.Value) <= 300
@@ -182,7 +162,7 @@ Answer with ONLY a JSON array (at most 8 items), [] if truly nothing changed. Ex
 Keep existing names exactly as written. Write names and values in the language of the chat; names under 80 characters, values under 300.`
 	var out strings.Builder
 	messages := []llmclient.Message{
-		{Role: "system", Content: languageInstruction(settings.Language) + "You track game state in a role-play story."},
+		{Role: "system", Content: chatprompt.LanguageInstruction(settings.Language) + "You track game state in a role-play story."},
 		{Role: "user", Content: prompt},
 	}
 	err = llmclient.StreamChat(ctx, withMaxTokens(profile, 400), messages, func(token string) { out.WriteString(token) })

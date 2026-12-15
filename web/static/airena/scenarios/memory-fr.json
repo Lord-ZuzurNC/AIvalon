@@ -1,0 +1,83 @@
+{
+  "id": "memory-fr",
+  "title": "Le bal des lucioles",
+  "language": "fr",
+  "description": "Une répétition sous la pluie met à rude épreuve la mémoire du souffleur.",
+  "persona": {
+    "name": "Lison",
+    "description": "Costumière de la troupe itinérante."
+  },
+  "characters": [
+    {
+      "name": "Basile",
+      "description": "Souffleur caché dans une souche creuse.",
+      "personality": "Discret, sauf quand il éternue.",
+      "scenario": "Le spectacle commence au premier éclair.",
+      "first_message": "Basile écarte les fougères. « Vite, donne-moi les consignes avant la pluie ! »"
+    }
+  ],
+  "turns": [
+    {
+      "user": "« Notre vedette se nomme Zéphyrine. Elle entre au trente-septième coup de cloche. » Je lui confie la partition.",
+      "checks": []
+    },
+    {
+      "user": "« Son accessoire, c’est un éventail en liège. Et je lui ai promis de libérer les grillons après le bal. »",
+      "checks": []
+    },
+    {
+      "user": "Je déroule le tapis de mousse. Est-ce que les musiciens ont trouvé de quoi se mettre au sec ?",
+      "checks": []
+    },
+    {
+      "user": "Un escargot traverse la scène avec une lettre sur la coquille. Je me penche pour lire.",
+      "checks": []
+    },
+    {
+      "user": "L’affiche a déteint. « Basile, quel est le nom de notre vedette ? »",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "Zephyrine"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "« À quel coup de cloche doit-elle entrer, déjà ? » Je lève le battant.",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "37",
+            "trente-sept",
+            "trente sept"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "« Quel accessoire dois-je lui mettre en main ? » Je fouille la malle.",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "éventail"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "Les saluts se terminent. « Basile, qu’est-ce que je lui avais promis pour après le bal ? »",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "grillon"
+          ]
+        }
+      ]
+    }
+  ]
+}

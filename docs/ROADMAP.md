@@ -13,17 +13,17 @@ Status: ✅ done · 🔨 in progress · ⬜ planned
 | 1.3 ✅ | Local llama.cpp: per-model context written to a `--models-preset` file at start, when the installed llama.cpp supports it. Applies after `aivalon -r`. | `aivalon -c` and llama-server.log show the right context per model. |
 | 1.4 ✅ | New installs get the defaults on the local llama.cpp profile. | Fresh database shows them in the form. |
 
-## 2. Model catalogue 🔨 (2.1–2.3 in v0.4-beta-2)
+## 2. Model catalogue ✅ (2.1–2.4; 2.5 later)
 
 | Step | What | Check |
 |---|---|---|
 | 2.1 ✅ (v0.4-beta-2) | `web/static/models/catalogue.json`: the schema (id, name, author, architecture, parameters, repository, file-name patterns, recommended quantization / VRAM / context, capabilities, recommended settings, tags, benchmark status) and 3–5 entries checked by hand on their Hugging Face pages. Loaded and validated at start; a bad file logs and is ignored. | Unit test on the loader; app starts with a broken file. |
 | 2.2 ✅ (v0.4-beta-2) | Match local models to entries by file name (pattern + quantization suffix). Show a small card on the AI model form: VRAM, quantization, context, tags, link to the repository. | A known GGUF shows its card; an unknown one shows nothing. |
 | 2.3 ✅ (v0.4-beta-2) | "Use recommended settings" button: fills the form fields from the entry (still editable, nothing saved until Save). | Button fills, Cancel discards. |
-| 2.4 | Catalogue page (Settings → Models catalogue): browse entries, filter by VRAM and tags, mark the ones already installed. No downloading. | Filters work; installed ones marked. |
+| 2.4 ✅ (v0.4-beta-4) | Catalogue page (Settings → Models catalogue): browse entries, filter by VRAM and tags, mark the ones already installed. No downloading. | Filters work; installed ones marked. |
 | 2.5 (later) | Optional download of a catalogue model into the models folder (user confirms, size shown, resumable). | Only after 2.1–2.4 are used for a while. |
 
-## 3. Memory
+## 3. Memory ✅ (3.1–3.6; 3.7 later)
 
 Today: when the history doesn't fit, the oldest messages are dropped and the model forgets them. Lore entries trigger on keywords, but only from your last message.
 
@@ -37,18 +37,18 @@ Today: when the history doesn't fit, the oldest messages are dropped and the mod
 | 3.6 ✅ (v0.4-beta-3) | Game State suggestions: after a reply, the model proposes changes (a quest finished, an item gained) as a small "Accept / Dismiss" list. Nothing changes without the player. | Wrong suggestions can be dismissed; accepted ones are saved. |
 | 3.7 (later) | Search-based memory (RAG): only if 3.1–3.6 aren't enough. Needs an embedding model running beside the chat model. | Decided after using 3.3 on long campaigns. |
 
-## 4. Merlin's AIrena (benchmark)
+## 4. Merlin's AIrena (benchmark) ✅ (v0.4-beta-4)
 
 Built after 1 and 3, so it grades the app as people use it.
 
 | Step | What | Check |
 |---|---|---|
-| 4.1 | Scenario format (JSON): character card, world, persona, scripted player turns, and per-turn checks. 5–6 starter scenarios in EN and FR (memory test with planted facts, multi-character scene, strict-lore scene, player-autonomy trap, long-context scene). | Scenarios load and validate. |
-| 4.2 | Runner: plays a scenario against one model at a given context size, records replies, timings (time to first token, tokens/s) and finish reasons. Runs in the background, cancellable, one model at a time. | A run on the local model completes and is saved. |
-| 4.3 | Automatic scores (no judge): speed, player autonomy (persona-guard hits), memory (planted facts recalled), lore rules (forbidden/required facts), language consistency (language detector), speaker consistency (multi-character). | Each scorer unit-tested on fixed replies. |
-| 4.4 | AIrena page: pick models (all detected on all backends), context sizes (4K / 8K / 16K / 32K), language; run; results table and per-criterion bars using the 100-point weighting. | Runs from the UI; results persist across restarts. |
-| 4.5 | Optional judge: a chosen model (local or remote API) grades narrative coherence, character fidelity and creativity against a fixed rubric. Judge-based scores shown separately and labelled with the judge's name. | Same replies graded twice give close scores. |
-| 4.6 | Reference results: your runs exported to `web/static/models/airena-results.json`, shipped with releases and shown beside the user's own results; catalogue entries show their score. | Shipped results appear without running anything. |
+| 4.1 ✅ (v0.4-beta-4) | Scenario format (JSON): character card, world, persona, scripted player turns, and per-turn checks. 5–6 starter scenarios in EN and FR (memory test with planted facts, multi-character scene, strict-lore scene, player-autonomy trap, long-context scene). | Scenarios load and validate. |
+| 4.2 ✅ (v0.4-beta-4) | Runner: plays a scenario against one model at a given context size, records replies, timings (time to first token, tokens/s) and finish reasons. Runs in the background, cancellable, one model at a time. | A run on the local model completes and is saved. |
+| 4.3 ✅ (v0.4-beta-4) | Automatic scores (no judge): speed, player autonomy (persona-guard hits), memory (planted facts recalled), lore rules (forbidden/required facts), language consistency (language detector), speaker consistency (multi-character). | Each scorer unit-tested on fixed replies. |
+| 4.4 ✅ (v0.4-beta-4) | AIrena page: pick models (all detected on all backends), context sizes (4K / 8K / 16K / 32K), language; run; results table and per-criterion bars using the 100-point weighting. | Runs from the UI; results persist across restarts. |
+| 4.5 ✅ (v0.4-beta-4) | Optional judge: a chosen model (local or remote API) grades narrative coherence, character fidelity and creativity against a fixed rubric. Judge-based scores shown separately and labelled with the judge's name. | Same replies graded twice give close scores. |
+| 4.6 ✅ (v0.4-beta-4) | Reference results: your runs exported to `web/static/models/airena-results.json`, shipped with releases and shown beside the user's own results; catalogue entries show their score. | Shipped results appear without running anything. |
 
 ## Order of releases (suggested)
 
@@ -57,5 +57,5 @@ Built after 1 and 3, so it grades the app as people use it.
 3. 3.3 + 3.4 (automatic summary).
 4. 2.1–2.3 (catalogue basics).
 5. 3.5 + 3.6 (Game State). ✅ v0.4-beta-3
-6. 2.4, then 4.1–4.4.
-7. 4.5 + 4.6.
+6. 2.4, then 4.1–4.4. ✅ v0.4-beta-4
+7. 4.5 + 4.6. ✅ v0.4-beta-4

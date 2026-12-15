@@ -14,6 +14,7 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
 
 // ImageGenForm is what the chat page's image UI needs: the kind="image"
@@ -282,7 +283,7 @@ func (h ChatHandlers) SuggestImagePrompt(w http.ResponseWriter, r *http.Request)
 // the session's own LLM backend — not a chat turn, nothing here gets
 // stored as a message. It asks for a plain comma-separated Stable
 // Diffusion prompt, grounded in the characters' own cards (macros
-// already resolved by renderCharactersBlock, same as the narrator's
+// already resolved by prompt.RenderCharactersBlock, same as the narrator's
 // real context — a {{user}}/{{char}} leak here would be just as wrong
 // as in the chat itself) plus a short tail of the recent conversation
 // so the image matches the scene as it stands right now.
@@ -300,7 +301,7 @@ func buildImagePromptInstruction(persona db.Persona, characters []db.CharacterCa
 		recent = messages[n-6:]
 	}
 	var scene strings.Builder
-	scene.WriteString(renderCharactersBlock(characters, persona.Name))
+	scene.WriteString(prompt.RenderCharactersBlock(characters, persona.Name))
 	var hasRecent bool
 	for _, m := range recent {
 		if m.Role == "image" {
@@ -310,7 +311,7 @@ func buildImagePromptInstruction(persona db.Persona, characters []db.CharacterCa
 			scene.WriteString("\n\nRecent conversation:")
 			hasRecent = true
 		}
-		fmt.Fprintf(&scene, "\n%s", namePrefixed(m, characters))
+		fmt.Fprintf(&scene, "\n%s", prompt.NamePrefixed(m, characters))
 	}
 	scene.WriteString("\n\nWrite the image prompt now.")
 	return []llmclient.Message{

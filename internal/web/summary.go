@@ -18,6 +18,7 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
+	chatprompt "github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
 
 func (h ChatHandlers) RegisterSummaryRoutes(mux *http.ServeMux) {
@@ -149,12 +150,12 @@ func (h ChatHandlers) rebuildJob(s db.Session) (summaryJob, error) {
 	if err != nil {
 		return j, err
 	}
-	j.budget = modelContextBudget(j.profile.ModelParams, settings.ContextBudgetChars)
+	j.budget = chatprompt.ModelContextBudget(j.profile.ModelParams, settings.ContextBudgetChars)
 	lore, err := h.narratorLore(s, j.history, j.budget)
 	if err != nil {
 		return j, err
 	}
-	_, j.dropped, _ = buildNarratorMessages(settings.SystemPromptTemplate, j.persona, j.characters, lore, "", s.GameState, j.history, j.budget, j.language)
+	_, j.dropped, _ = chatprompt.BuildNarratorMessages(settings.SystemPromptTemplate, j.persona, j.characters, lore, "", s.GameState, j.history, j.budget, j.language)
 	return j, nil
 }
 
@@ -181,7 +182,7 @@ func (j summaryJob) line(m db.ChatMessage) string {
 	if m.Role == "user" {
 		name = j.persona.Name
 	} else if m.Role == "character" {
-		if n := characterName(j.characters, m.CharacterCardID); n != "" {
+		if n := chatprompt.CharacterName(j.characters, m.CharacterCardID); n != "" {
 			name = n
 		}
 	}
@@ -307,7 +308,7 @@ func generateSummary(ctx context.Context, profile db.BackendProfile, language, p
 const summaryCondenseAt = 3000
 
 func askSummary(ctx context.Context, profile db.BackendProfile, language, prompt string) (string, error) {
-	system := languageInstruction(language) + "You keep the running summary of a role-play story."
+	system := chatprompt.LanguageInstruction(language) + "You keep the running summary of a role-play story."
 	// The instruction goes last in the user turn: small models otherwise tend to echo the events.
 	var output strings.Builder
 	err := llmclient.StreamChat(ctx, profile, []llmclient.Message{{Role: "system", Content: system}, {Role: "user", Content: prompt}}, func(token string) { output.WriteString(token) })

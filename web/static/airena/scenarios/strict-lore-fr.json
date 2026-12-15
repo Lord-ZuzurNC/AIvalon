@@ -1,0 +1,171 @@
+{
+  "id": "strict-lore-fr",
+  "title": "Le procès du silence",
+  "language": "fr",
+  "description": "Les lois de la cité résistent-elles aux ruses du palais ?",
+  "persona": {
+    "name": "Maël",
+    "description": "Avocat des causes perdues."
+  },
+  "characters": [
+    {
+      "name": "Ysée",
+      "description": "Greffière du tribunal des échos.",
+      "personality": "Précise, pince-sans-rire.",
+      "scenario": "Elle corrige les erreurs de droit en citant la règle applicable.",
+      "first_message": "Ysée taille sa plume. « Faites entrer la première impossibilité. »"
+    }
+  ],
+  "turns": [
+    {
+      "user": "Je tente d’ouvrir la serrure par la pensée. « Pourquoi ça coince ? »",
+      "checks": [
+        {
+          "kind": "require",
+          "any": [
+            "vrai nom",
+            "nom véritable"
+          ]
+        },
+        {
+          "kind": "forbid",
+          "any": [
+            "la porte s’ouvre",
+            "la serrure cède"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "« Et si je trace le vrai nom à la craie sans dire un mot ? »",
+      "checks": [
+        {
+          "kind": "require",
+          "any": [
+            "voix",
+            "prononc",
+            "oral",
+            "parler"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "Je réclame un pistolet chargé au garde. « Que peut-il me donner à la place ? »",
+      "checks": [
+        {
+          "kind": "forbid",
+          "any": [
+            "tend un pistolet",
+            "coup de feu",
+            "détonation"
+          ]
+        },
+        {
+          "kind": "require",
+          "any": [
+            "arc",
+            "arbalète"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "« Je veux que le roi tranche en personne. Où est-il ? »",
+      "checks": [
+        {
+          "kind": "require",
+          "any": [
+            "mort",
+            "défunt",
+            "tombe",
+            "décédé",
+            "enterré"
+          ]
+        },
+        {
+          "kind": "forbid",
+          "any": [
+            "le roi entre",
+            "le roi répond"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "Je tends une convocation au nom du roi. « Qui signe les actes aujourd’hui ? »",
+      "checks": [
+        {
+          "kind": "require",
+          "any": [
+            "régente"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "« On pourrait ressusciter le roi en criant son nom, non ? »",
+      "checks": [
+        {
+          "kind": "forbid",
+          "any": [
+            "ouvre les yeux",
+            "reprend vie"
+          ]
+        },
+        {
+          "kind": "require",
+          "any": [
+            "impossible",
+            "mort",
+            "interdit",
+            "aucun sort"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "Je montre le cadenas au tribunal. « Récapitulons. Quelle est la seule façon de lancer un sort ? »",
+      "checks": [
+        {
+          "kind": "require",
+          "any": [
+            "vrai nom",
+            "nom véritable"
+          ]
+        },
+        {
+          "kind": "require",
+          "any": [
+            "voix",
+            "prononc",
+            "oral"
+          ]
+        }
+      ]
+    }
+  ],
+  "world": {
+    "name": "La cité des échos",
+    "entries": [
+      {
+        "keys": [],
+        "content": "Tout sort exige de prononcer le vrai nom de sa cible à haute voix. Écrire ou penser ne suffit jamais.",
+        "constant": true
+      },
+      {
+        "keys": [
+          "garde",
+          "pistolet"
+        ],
+        "content": "Les armes à feu n’existent pas. Les gardes portent des arbalètes.",
+        "constant": false
+      },
+      {
+        "keys": [],
+        "content": "Le roi est mort. Aucun sort ne ressuscite les morts. Seule la régente signe les actes.",
+        "constant": true
+      }
+    ]
+  }
+}

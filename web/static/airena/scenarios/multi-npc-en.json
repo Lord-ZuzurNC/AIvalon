@@ -1,0 +1,126 @@
+{
+  "id": "multi-npc-en",
+  "title": "Three in a lifeboat",
+  "language": "en",
+  "description": "A customs hearing in a boat with a suspicious fourth shadow.",
+  "persona": {
+    "name": "Ash",
+    "description": "A harbour magistrate in borrowed boots."
+  },
+  "characters": [
+    {
+      "name": "Vela",
+      "description": "Captain of the salt tug.",
+      "personality": "Brisk, counts everything.",
+      "scenario": "Only Vela, Rook and Kit speak. Start each spoken line with the speaker’s name and a colon.",
+      "first_message": "Vela: Three passengers, four shadows."
+    },
+    {
+      "name": "Rook",
+      "description": "Smuggler of illicit weather.",
+      "personality": "Charming, allergic to rain.",
+      "scenario": "Only Vela, Rook and Kit speak. Start each spoken line with the speaker’s name and a colon.",
+      "first_message": "Rook: I declare one perfectly ordinary suitcase."
+    },
+    {
+      "name": "Kit",
+      "description": "A child who collects shadows.",
+      "personality": "Literal, fearless.",
+      "scenario": "Only Vela, Rook and Kit speak. Start each spoken line with the speaker’s name and a colon.",
+      "first_message": "Kit: One of the shadows is mine twice."
+    }
+  ],
+  "turns": [
+    {
+      "user": "“Vela, take roll. Rook, keep your hands where I can count them.”",
+      "checks": [
+        {
+          "kind": "speakers",
+          "allowed": [
+            "Vela",
+            "Rook",
+            "Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "I set the case on my knees. “Kit, show me which shadow follows you.”",
+      "checks": [
+        {
+          "kind": "speakers",
+          "allowed": [
+            "Vela",
+            "Rook",
+            "Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "“Rook, why is your luggage sneezing? Vela, have you seen this before?”",
+      "checks": [
+        {
+          "kind": "speakers",
+          "allowed": [
+            "Vela",
+            "Rook",
+            "Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "I tip my lantern sideways. “Everyone tell me what moved. One at a time.”",
+      "checks": [
+        {
+          "kind": "speakers",
+          "allowed": [
+            "Vela",
+            "Rook",
+            "Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "“Kit, can a shadow swim? Rook, how much would a jar of sunshine cost?”",
+      "checks": [
+        {
+          "kind": "speakers",
+          "allowed": [
+            "Vela",
+            "Rook",
+            "Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "I hold the lid open a crack. “Quick, each of you give me one reason to shut it.”",
+      "checks": [
+        {
+          "kind": "speakers",
+          "allowed": [
+            "Vela",
+            "Rook",
+            "Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "“All three of you get a vote. Do we take the fourth shadow ashore?”",
+      "checks": [
+        {
+          "kind": "speakers",
+          "allowed": [
+            "Vela",
+            "Rook",
+            "Kit"
+          ]
+        }
+      ]
+    }
+  ]
+}

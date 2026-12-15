@@ -1,4 +1,4 @@
-package web
+package prompt
 
 import (
 	"math/rand"
@@ -10,7 +10,7 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 )
 
-// resolveLorebookContent decides which of a lorebook's entries are active
+// ResolveLorebookContent decides which of a lorebook's entries are active
 // for this turn and joins their content in insertion order. "constant"
 // entries are always active; "selective" entries need at least one of
 // their Keys to appear as a whole word in recent messages (case-
@@ -21,7 +21,7 @@ import (
 // already-triggered entry: 100 (the default) always passes without
 // calling roll at all, which is what keeps the boundary cases
 // deterministic and testable; roll is only ever consulted below 100.
-func resolveLorebookContent(entries []db.LorebookEntry, history []db.ChatMessage, depth, budget int, roll func(probability int) bool) string {
+func ResolveLorebookContent(entries []db.LorebookEntry, history []db.ChatMessage, depth, budget int, roll func(probability int) bool) string {
 	sorted := make([]db.LorebookEntry, len(entries))
 	copy(sorted, entries)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].InsertionOrder < sorted[j].InsertionOrder })
@@ -34,7 +34,7 @@ func resolveLorebookContent(entries []db.LorebookEntry, history []db.ChatMessage
 		}
 		triggered := e.TriggerStrategy == "constant"
 		for i := len(history) - 1; !triggered && i >= 0; i-- {
-			triggered = keysMatch(e.Keys, history[i].Content)
+			triggered = KeysMatch(e.Keys, history[i].Content)
 		}
 		if !triggered {
 			continue
@@ -75,7 +75,7 @@ func joinLore(active []db.LorebookEntry, budget int) string {
 	return strings.Join(parts, "\n\n")
 }
 
-func keysMatch(keys []string, message string) bool {
+func KeysMatch(keys []string, message string) bool {
 	for _, k := range keys {
 		if k == "" {
 			continue
@@ -88,6 +88,6 @@ func keysMatch(keys []string, message string) bool {
 	return false
 }
 
-func defaultProbabilityRoll(probability int) bool {
+func DefaultProbabilityRoll(probability int) bool {
 	return rand.Intn(100) < probability
 }

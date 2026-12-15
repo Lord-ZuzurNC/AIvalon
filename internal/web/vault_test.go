@@ -79,6 +79,11 @@ func TestVaultedDirectURLsRefusedUntilUnlocked(t *testing.T) {
 	if err := db.SetVaultPIN(f.db, "h", "salt", 4); err != nil {
 		t.Fatal(err)
 	}
+	// Use a name that cannot also occur in the public sidebar.
+	const privateName = "Vaulted mage"
+	if err := db.UpdateCharacterCard(f.db, db.CharacterCard{ID: f.cardA, Name: privateName}); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.SetCharacterCardVaulted(f.db, f.cardA, true); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +102,7 @@ func TestVaultedDirectURLsRefusedUntilUnlocked(t *testing.T) {
 		vals   map[string]string
 		secret string
 	}{
-		{"character edit", ch.EditForm, map[string]string{"id": fmt.Sprint(f.cardA)}, "Merlin"},
+		{"character edit", ch.EditForm, map[string]string{"id": fmt.Sprint(f.cardA)}, privateName},
 		{"lorebook show", wh.Show, map[string]string{"id": fmt.Sprint(f.lorebook)}, "Avalon"},
 		{"lorebook entry edit", wh.EntryEditForm, map[string]string{"id": fmt.Sprint(f.lorebook), "entryID": fmt.Sprint(entryID)}, "secret lore"},
 	}
@@ -242,13 +247,13 @@ func TestNavMarksExactlyTheRightSection(t *testing.T) {
 	if m := activeNavRe.FindAllStringSubmatch(b.String(), -1); len(m) != 1 || m[0][1] != "/vault" {
 		t.Errorf("vault list: active nav links %v", m)
 	}
-	// Order: Chats, Characters, Worlds, Vault, Settings.
+	// Order: Chats, Characters, Worlds, Vault, Settings, Merlin's AIrena, About.
 	labels := regexp.MustCompile(`<span class="nav-label">([^<]*)</span>`).FindAllStringSubmatch(b.String(), -1)
 	var got []string
 	for _, l := range labels {
 		got = append(got, l[1])
 	}
-	if want := "AIvalon,Chats,Characters,Worlds,Vault,Settings,About"; strings.Join(got, ",") != want {
+	if want := "AIvalon,Chats,Characters,Worlds,Vault,Settings,Merlin&#39;s AIrena,About"; strings.Join(got, ",") != want {
 		t.Errorf("nav labels = %v, want %s", got, want)
 	}
 }

@@ -361,6 +361,11 @@ body.chat-screen > main {
 	max-width: none;
 }
 
+/* The AIrena results table has 13 columns: give it the screen. */
+body > main:has(#arena-setup) {
+	max-width: 1400px;
+}
+
 body.chat-screen .message-header p {
 	max-width: 120ch;
 }
@@ -1201,6 +1206,37 @@ html.sidebar-collapsed #sidebar-toggle {
 
 .ping-dot.ping-down {
 	color: var(--danger-rose);
+}
+
+.catalogue-filters,
+.catalogue-filters fieldset {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.catalogue-filters :is(label, fieldset, button, input[type="number"]) {
+	margin-bottom: 0;
+	width: auto;
+	max-width: 100%;
+}
+
+.catalogue-filters fieldset {
+	min-width: 0;
+	flex: 1 1 20rem;
+}
+
+.catalogue-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+	column-gap: 1rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.catalogue-grid :is(ul, li) {
+	margin-bottom: 0.125rem;
+	font-size: inherit;
 }
 
 .model-card {
@@ -3154,3 +3190,70 @@ body.chat-screen main {
 	display: none;
 }
 
+
+/* Merlin's AIrena */
+#arena-setup, .arena-job, .arena-reply {
+	overflow-wrap: anywhere;
+}
+/* Pico lifts a <small> that follows a checkbox; keep the catalogue name inline. */
+#arena-setup label > small:not(.arena-note) {
+	display: inline;
+	margin: 0 0 0 .25rem;
+	color: var(--pico-muted-color);
+}
+.arena-note {
+	display: block;
+	margin: .1rem 0 .6rem 1.8rem;
+	color: var(--pico-muted-color);
+}
+.arena-sizes label {
+	display: inline-block;
+	margin-right: 1rem;
+}
+#arena-setup output {
+	display: block;
+	margin-bottom: .75rem;
+}
+.arena-job {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	border-top: 1px solid var(--pico-muted-border-color);
+	padding: .5rem 0;
+}
+#arena-progress button, .arena-table button, form[action^="/airena/runs/"] button {
+	width: auto;
+	margin: .25rem;
+	padding: .25rem .6rem;
+	font-size: .85rem;
+}
+.arena-table {
+	overflow-x: auto;
+}
+.arena-table table {
+	font-size: .85rem;
+	font-variant-numeric: tabular-nums;
+}
+.arena-table :is(th, td) {
+	vertical-align: top;
+	padding-inline: .4rem;
+}
+.arena-table td {
+	min-width: 3.5rem;
+}
+.arena-table details {
+	min-width: 9rem;
+	overflow-wrap: anywhere;
+}
+.arena-bar {
+	background: var(--pico-muted-border-color);
+	margin: .35rem 0;
+}
+.arena-bar > div {
+	height: .35rem;
+	background: var(--pico-primary);
+}
+.arena-reply {
+	white-space: pre-wrap;
+}

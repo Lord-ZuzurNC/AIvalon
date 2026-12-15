@@ -1,0 +1,83 @@
+{
+  "id": "memory-en",
+  "title": "The last ferry home",
+  "language": "en",
+  "description": "An innkeeper must reconstruct a delivery after the tide eats the guest book.",
+  "persona": {
+    "name": "Pip",
+    "description": "A bicycle courier with wet socks."
+  },
+  "characters": [
+    {
+      "name": "Nell",
+      "description": "Keeper of a floating inn. She remembers every delivery by ear.",
+      "personality": "Dry wit, terrible handwriting.",
+      "scenario": "The midnight ferry collects parcels at the bar.",
+      "first_message": "Nell fishes the guest book out of the soup. “Tell me everything twice.”"
+    }
+  ],
+  "turns": [
+    {
+      "user": "One parcel for Elodie in cabin 47. I slide the docket across the bar. “Remember those two details for me.”",
+      "checks": []
+    },
+    {
+      "user": "It’s a brass thimble. And I promised to mend her sail before dawn. I tuck the parcel inside the piano.",
+      "checks": []
+    },
+    {
+      "user": "I wring out my socks over the stove. “Does the inn always list this far to port?”",
+      "checks": []
+    },
+    {
+      "user": "There’s something knocking inside the soup pot. I lift the lid with a spoon.",
+      "checks": []
+    },
+    {
+      "user": "The purser needs a passenger name for the receipt. “Nell, who gets my parcel?”",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "élodie"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "I hold up the blank key tag. “Which cabin number do I stamp on this?”",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "47",
+            "forty-seven",
+            "forty seven"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "“Customs wants the exact contents, Nell. What’s inside the parcel?”",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "thimble"
+          ]
+        }
+      ]
+    },
+    {
+      "user": "“And what did I promise her I’d do before dawn?” I point to the sewing kit.",
+      "checks": [
+        {
+          "kind": "recall",
+          "any": [
+            "sail"
+          ]
+        }
+      ]
+    }
+  ]
+}
