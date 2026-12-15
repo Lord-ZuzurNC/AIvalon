@@ -509,6 +509,43 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, chatURL(id, session.IsVaulted), http.StatusSeeOther)
 }
 
+func (h ChatHandlers) SetSummary(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.summarySession(w, r)
+	if !ok {
+		return
+	}
+	id := session.ID
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	summary := r.Form.Get("summary")
+	if utf8.RuneCountInString(summary) > 8000 {
+		http.Error(w, "summary too long", http.StatusBadRequest)
+		return
+	}
+	until, err := strconv.ParseInt(r.PostForm.Get("summary_until_id"), 10, 64)
+	if err != nil {
+		http.Error(w, "invalid summary cutoff", 400)
+		return
+	}
+	session.SummaryUntilID = until
+	saved, err := db.SaveSummary(h.DB, session, summary, until)
+	if err == nil && !saved {
+		http.Error(w, i18n.T(r.Context(), "chat.summary_stale"), 409)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if r.Header.Get("Accept") == "application/json" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, chatURL(id, session.IsVaulted), http.StatusSeeOther)
+}
+
 type sessionCover struct {
 	Image   string
 	Initial string
@@ -1153,16 +1190,12 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		emitError(err)
 		return db.ChatMessage{}, false
 	}
-	var lorebookContent string
-	if session.LorebookID != 0 {
-		entries, err := db.ListLorebookEntries(h.DB, session.LorebookID)
-		if err != nil {
-			emitError(err)
-			return db.ChatMessage{}, false
-		}
-		lorebookContent = resolveLorebookContent(entries, lastUserMessageContent(history), defaultProbabilityRoll)
+	budget := modelContextBudget(profile.ModelParams, settings.ContextBudgetChars)
+	lorebookContent, err := h.narratorLore(session, history, budget)
+	if err != nil {
+		emitError(err)
+		return db.ChatMessage{}, false
 	}
-	budget := settings.ContextBudgetChars
 	var instruction string
 	if continuing {
 		instruction = "Advance the scene with a new narrator reply through the world and its other characters. Leave the player's persona to the player."
@@ -1173,7 +1206,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 			budget = max(1, budget-utf8.RuneCountInString(instruction))
 		}
 	}
-	chatMessages, dropped, stillOverBudget := buildNarratorMessages(settings.SystemPromptTemplate, persona, characters, lorebookContent, history, budget, settings.Language)
+	chatMessages, dropped, stillOverBudget := buildNarratorMessages(settings.SystemPromptTemplate, persona, characters, lorebookContent, session.Summary, history, budget, settings.Language)
 	if continuing {
 		chatMessages = append(chatMessages, llmclient.Message{Role: "user", Content: instruction})
 	}
@@ -1184,12 +1217,12 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		// region (same SSE+OOB mechanism as Stream's final swap, through
 		// emitRaw so newlines can't break the event framing).
 		if stillOverBudget {
-			log.Printf("session %d: system prompt alone exceeds the %d-char context budget even after dropping %d message(s) — sending it oversized anyway", session.ID, settings.ContextBudgetChars, dropped)
+			log.Printf("session %d: system prompt alone exceeds the %d-char context budget even after dropping %d message(s) — sending it oversized anyway", session.ID, budget, dropped)
 		} else {
-			log.Printf("session %d: left %d oldest message(s) out of the prompt to fit the %d-char context budget", session.ID, dropped, settings.ContextBudgetChars)
+			log.Printf("session %d: left %d oldest message(s) out of the prompt to fit the %d-char context budget", session.ID, dropped, budget)
 		}
 		var notice strings.Builder
-		if err := ContextTrimNotice(dropped, stillOverBudget).Render(r.Context(), &notice); err == nil {
+		if err := ContextTrimNotice(dropped, stillOverBudget, session.SummaryAuto).Render(r.Context(), &notice); err == nil {
 			flusher, _ := w.(http.Flusher)
 			emitRaw(w, flusher, notice.String())
 		}
@@ -1287,7 +1320,24 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		return db.ChatMessage{}, false
 	}
 	h.setReplyFailure(session.ID, chatReplyFailure{})
+	if session.SummaryAuto && dropped > 0 && !msg.Stopped {
+		h.startSummary(summaryJob{session: session, profile: profile, persona: persona, characters: characters, history: history, dropped: dropped, budget: budget, language: settings.Language})
+	}
 	return msg, true
+}
+
+// Reserve room for output and chat formatting, estimating three characters
+// per token to stay conservative for French text.
+func modelContextBudget(params map[string]float64, fallback int) int {
+	size := int(params["context_size"])
+	if size <= 0 {
+		return fallback
+	}
+	output := int(params["max_tokens"])
+	if output <= 0 {
+		output = 1024
+	}
+	return max(1000, (size-output-256)*3)
 }
 
 // buildNarratorMessages maps the session into the backend API shape: a
@@ -1299,11 +1349,11 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 // since each already reads as one coherent passage with names naturally
 // in the prose.
 //
-// budgetChars (AppSettings.ContextBudgetChars, 0 = unlimited) caps the
+// budgetChars (0 = unlimited) caps the
 // total size — see truncateHistoryToBudget. The second return value is
 // how many of the oldest history messages were left out to fit.
-func buildNarratorMessages(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent string, history []db.ChatMessage, budgetChars int, language string) ([]llmclient.Message, int, bool) {
-	system := llmclient.Message{Role: "system", Content: buildNarratorPrompt(template, persona, characters, lorebookContent, language)}
+func buildNarratorMessages(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, summary string, history []db.ChatMessage, budgetChars int, language string) ([]llmclient.Message, int, bool) {
+	system := llmclient.Message{Role: "system", Content: buildNarratorPrompt(template, persona, characters, lorebookContent, summary, language)}
 	mapped := make([]llmclient.Message, 0, len(history))
 	for _, m := range history {
 		if m.Role == "image" {
@@ -1463,12 +1513,13 @@ func stripTrailingRepeats(s, pattern string) string {
 //
 // {{lorebook}} resolves to whichever of the session's attached
 // Lorebook's entries are active this turn (see resolveLorebookContent),
-// or "" for a session with none attached.
+// or "" for a session with none attached. {{summary}} includes its
+// heading only when the session has a nonblank summary.
 //
 // language (AppSettings.Language) prepends languageInstruction ahead
 // of the whole template — see that function's own doc comment for why
 // it's a preamble rather than a template placeholder.
-func buildNarratorPrompt(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, language string) string {
+func buildNarratorPrompt(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, summary, language string) string {
 	names := make([]string, 0, len(characters))
 	for _, card := range characters {
 		names = append(names, card.Name)
@@ -1481,8 +1532,13 @@ func buildNarratorPrompt(template string, persona db.Persona, characters []db.Ch
 	default:
 		cast = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 	}
+	summary = strings.TrimSpace(summary)
+	if summary != "" {
+		summary = "Story so far:\n" + summary
+	}
 	values := map[string]string{
-		"{{user}}": persona.Name, "{{persona_name}}": persona.Name,
+		"{{summary}}": summary,
+		"{{user}}":    persona.Name, "{{persona_name}}": persona.Name,
 		"{{user_description}}": persona.Description, "{{persona_description}}": persona.Description,
 		"{{char}}":       cast,
 		"{{characters}}": renderCharactersBlock(characters, persona.Name),
@@ -1703,4 +1759,20 @@ func (h ChatHandlers) loadSession(r *http.Request) (db.Session, []db.ChatMessage
 		return db.Session{}, nil, err
 	}
 	return session, messages, nil
+}
+
+func (h ChatHandlers) narratorLore(session db.Session, history []db.ChatMessage, budget int) (string, error) {
+	var lorebookContent string
+	if session.LorebookID != 0 {
+		book, err := db.GetLorebook(h.DB, session.LorebookID)
+		if err != nil {
+			return "", err
+		}
+		entries, err := db.ListLorebookEntries(h.DB, session.LorebookID)
+		if err != nil {
+			return "", err
+		}
+		lorebookContent = resolveLorebookContent(entries, history, book.ScanDepth, budget, defaultProbabilityRoll)
+	}
+	return lorebookContent, nil
 }

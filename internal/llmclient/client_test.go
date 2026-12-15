@@ -66,3 +66,10 @@ func TestStreamChatCancellationAbortsRequest(t *testing.T) {
 	}
 	<-done // StreamChat must return (ctx.Err-wrapped), not hang
 }
+
+func TestChatRequestOmitsContextSize(t *testing.T) {
+	body := chatRequestBody(db.BackendProfile{ModelParams: map[string]float64{"context_size": 8192, "max_tokens": 512, "top_k": 0}}, nil)
+	if _, ok := body["context_size"]; ok || body["max_tokens"] != float64(512) || body["top_k"] != float64(0) {
+		t.Fatalf("unexpected request: %v", body)
+	}
+}

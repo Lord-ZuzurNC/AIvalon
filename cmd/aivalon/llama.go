@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -85,6 +86,33 @@ func llamaHealthy(health string) bool {
 		json.NewDecoder(resp.Body).Decode(&body) == nil && body.Status == "ok"
 }
 
+// llamaModelsINI builds the router's --models-preset file. The default
+// context goes in [*] rather than on the command line: llama-server lets
+// command-line flags override per-model presets.
+func llamaModelsINI(profiles []db.BackendProfile, baseURL string) string {
+	var ini strings.Builder
+	ini.WriteString("[*]\nctx-size = 8192\n")
+	for _, p := range profiles {
+		if p.Kind != "llm" || strings.TrimRight(p.BaseURL, "/") != strings.TrimRight(baseURL, "/") {
+			continue
+		}
+		model := strings.TrimSpace(p.Model)
+		size := int(p.ModelParams["context_size"])
+		if model == "" || strings.ContainsAny(model, "[]\r\n*") || size <= 0 {
+			continue
+		}
+		fmt.Fprintf(&ini, "[%s]\nctx-size = %d\n", model, size)
+	}
+	return ini.String()
+}
+
+func llamaSupportsPresets(bin string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	help, _ := exec.CommandContext(ctx, bin, "--help").CombinedOutput()
+	return strings.Contains(string(help), "--models-preset")
+}
+
 // startLlama runs the startup checks and, if needed, spawns llama-server.
 // Every misconfiguration is fatal (log.Fatalf → stderr, exit 1): silently
 // carrying on would leave the user staring at a backend that never comes.
@@ -106,7 +134,8 @@ func startLlama(sqlDB *sql.DB) (*sidecar, *llamaInstance, string) {
 
 	baseURL := llamaDefaultBaseURL
 	found := false
-	if profiles, err := db.ListBackendProfiles(sqlDB); err == nil {
+	profiles, err := db.ListBackendProfiles(sqlDB)
+	if err == nil {
 		for _, p := range profiles {
 			if p.Name == llamaProfileName {
 				baseURL, found = p.BaseURL, true
@@ -141,8 +170,18 @@ func startLlama(sqlDB *sql.DB) (*sidecar, *llamaInstance, string) {
 	}
 	defer logFile.Close() // the child holds its own copy of the fd
 
-	cmd := exec.Command(bin, "-cmoe", "-rea", "off", "--sleep-idle-seconds", "15", "-c", "8192",
+	cmd := exec.Command(bin, "-cmoe", "-rea", "off", "--sleep-idle-seconds", "15",
 		"--models-dir", llamaModelsDir, "--port", port)
+	if llamaSupportsPresets(bin) {
+		path := filepath.Join(filepath.Dir(dbPath), "llama-models.ini")
+		if err := os.WriteFile(path, []byte(llamaModelsINI(profiles, baseURL)), 0o600); err != nil {
+			log.Fatalf("FATAL llama sidecar: writing %s: %v", path, err)
+		}
+		cmd.Args = append(cmd.Args, "--models-preset", path)
+	} else {
+		cmd.Args = append(cmd.Args, "-c", "8192")
+		log.Printf("llama sidecar: per-model context sizes require a newer llama.cpp with --models-preset")
+	}
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = sidecarSysProcAttr()
 	if err := cmd.Start(); err != nil {

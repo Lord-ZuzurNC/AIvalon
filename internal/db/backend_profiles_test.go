@@ -1,6 +1,7 @@
 package db
 
 import (
+	"maps"
 	"path/filepath"
 	"testing"
 )
@@ -59,4 +60,26 @@ func TestBackendProfileCRUD(t *testing.T) {
 	if len(list) != 0 {
 		t.Fatalf("expected no profiles after delete, got %+v", list)
 	}
+}
+
+func TestLocalModelDefaults(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	profiles, err := ListBackendProfiles(sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]float64{"temperature": 0.85, "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.05, "context_size": 8192}
+	for _, p := range profiles {
+		if p.Name == "llama.cpp (local)" {
+			if !maps.Equal(p.ModelParams, want) {
+				t.Errorf("seed params: %v", p.ModelParams)
+			}
+			return
+		}
+	}
+	t.Fatal("missing local profile")
 }

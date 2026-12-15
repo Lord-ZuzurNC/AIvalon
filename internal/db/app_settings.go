@@ -60,7 +60,14 @@ const PersonaTurnInstruction = "{{user}} is played by the user, never by you. Ne
 
 const legacyPersonaRule = "- Never write {{user}}'s actions, words, or decisions — only react to what they actually said.\n"
 
-var DefaultSystemPromptTemplate = strings.Replace(legacySystemPromptTemplate, legacyPersonaRule, "", 1) + "\n\n" + PersonaTurnInstruction
+var defaultBeforeSummary = strings.Replace(legacySystemPromptTemplate, legacyPersonaRule, "", 1) + "\n\n" + PersonaTurnInstruction
+var DefaultSystemPromptTemplate = strings.Replace(defaultBeforeSummary, "{{lorebook}}", "{{lorebook}}\n\n{{summary}}", 1)
+
+// Migration 28 appends the placeholder to both seeded and previously saved defaults.
+func isDefaultPrompt(template string) bool {
+	base := strings.TrimSuffix(template, "\n\n{{summary}}")
+	return base == legacySystemPromptTemplate || base == defaultBeforeSummary
+}
 
 var personaPlaceholderAliases = strings.NewReplacer(
 	"{{persona_name}}", "{{user}}",
@@ -71,7 +78,7 @@ var personaPlaceholderAliases = strings.NewReplacer(
 // at the end of both default and customized prompts.
 func SystemPromptWithPersonaRule(template string) string {
 	normalized := personaPlaceholderAliases.Replace(template)
-	if normalized == legacySystemPromptTemplate {
+	if isDefaultPrompt(normalized) {
 		return DefaultSystemPromptTemplate
 	}
 	template = strings.TrimRight(template, " \t\r\n")
@@ -89,7 +96,7 @@ func GetAppSettings(db *sql.DB) (AppSettings, error) {
 	if err != nil {
 		return AppSettings{}, fmt.Errorf("getting app settings: %w", err)
 	}
-	if personaPlaceholderAliases.Replace(s.SystemPromptTemplate) == legacySystemPromptTemplate {
+	if isDefaultPrompt(personaPlaceholderAliases.Replace(s.SystemPromptTemplate)) {
 		s.SystemPromptTemplate = DefaultSystemPromptTemplate
 	}
 	s.PNGImportWhitelist = SplitHostList(whitelist)

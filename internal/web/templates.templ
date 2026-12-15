@@ -18,6 +18,7 @@ templ pageLayout(title, active string, chat bool) {
 	<!DOCTYPE html>
 	<html lang={ i18n.FromContext(ctx) } data-theme="dark">
 		<head>
+			@themePreference()
 			<!-- Sidebar-collapsed state must be known before the very
 			     first paint — reading it later (even "DOMContentLoaded"-
 			     early) means the header paints expanded for one frame
@@ -65,7 +66,10 @@ templ pageLayout(title, active string, chat bool) {
 					</ul>
 				</nav>
 				<nav class="nav-footer">
-					@languageSwitcher()
+					<div class="sidebar-preferences">
+						@languageSwitcher()
+						@themeToggle()
+					</div>
 					<ul>
 						@navLink("/about", "about", active)
 					</ul>
@@ -194,6 +198,7 @@ templ pageLayout(title, active string, chat bool) {
 			</script>
 			@a11yScript()
 			@languageSwitcherScript()
+			@themeToggleScript()
 		</body>
 	</html>
 }
@@ -351,6 +356,50 @@ templ navLink(href, id, active string) {
 			<span class="nav-initial" aria-hidden="true">@navIcon(id)</span>
 		</a>
 	</li>
+}
+
+// themePreference runs before either stylesheet loads on every full page.
+templ themePreference() {
+	<script>
+		try {
+			const theme = localStorage.getItem("aivalon-theme");
+			if (theme === "light" || theme === "dark") {
+				document.documentElement.dataset.theme = theme;
+			}
+		} catch (e) {}
+	</script>
+}
+
+templ themeToggle() {
+	<button id="theme-toggle" class="theme-toggle" type="button" aria-label={ i18n.T(ctx, "theme_toggle_light") } title={ i18n.T(ctx, "theme_toggle_light") } aria-pressed="false" hidden>
+		<svg class="theme-sun" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+			<circle cx="12" cy="12" r="4"/>
+			<path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/>
+		</svg>
+		<svg class="theme-moon" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
+			<path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/>
+		</svg>
+	</button>
+}
+
+templ themeToggleScript() {
+	<script>
+		(function () {
+			const button = document.getElementById("theme-toggle");
+			const root = document.documentElement;
+			button.setAttribute("aria-pressed", root.dataset.theme === "light");
+			button.hidden = false;
+			button.addEventListener("click", function () {
+				const light = root.dataset.theme !== "light";
+				const theme = light ? "light" : "dark";
+				root.dataset.theme = theme;
+				button.setAttribute("aria-pressed", light);
+				try {
+					localStorage.setItem("aivalon-theme", theme);
+				} catch (e) {}
+			});
+		})();
+	</script>
 }
 
 // languageSwitcher is the small language-code badge Lord asked for,

@@ -47,6 +47,7 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 	mux.HandleFunc("GET /vault/chat/{id}", h.ShowVault)
 	mux.HandleFunc("GET /vault/image/{path...}", vault.Image)
 	mux.HandleFunc("GET /chat/{id}", h.Show)
+	h.RegisterSummaryRoutes(mux)
 	mux.HandleFunc("POST /chat/{id}/background", h.SetBackground)
 	mux.HandleFunc("POST /chat/{id}/messages", h.PostMessage)
 
@@ -76,6 +77,26 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 	}
 	if w := request(http.MethodGet, vaultPath, nil, false, false); w.Code != http.StatusForbidden {
 		t.Fatalf("locked vault chat returned %d", w.Code)
+	}
+	for path, method := range map[string]string{"auto": "POST", "rebuild": "POST", "status": "GET"} {
+		if w := request(method, chatPath+"/summary/"+path, nil, false, true); w.Code != http.StatusForbidden {
+			t.Fatalf("locked summary %s returned %d", path, w.Code)
+		}
+	}
+	for _, tc := range []struct {
+		size     int
+		unlocked bool
+		code     int
+	}{{1, false, 403}, {8001, true, 400}, {8000, true, 204}} {
+		if w := request(http.MethodPost, chatPath+"/summary", url.Values{"summary_until_id": {"0"}, "summary": {strings.Repeat("é", tc.size)}}, tc.unlocked, true); w.Code != tc.code {
+			t.Fatalf("summary %+v returned %d", tc, w.Code)
+		}
+	}
+	if s, err := db.GetSession(h.DB, id); err != nil || s.Summary != strings.Repeat("é", 8000) {
+		t.Fatalf("summary persistence: %v", err)
+	}
+	if w := request(http.MethodPost, chatPath+"/summary", url.Values{"summary_until_id": {"0"}, "summary": {"A storm"}}, true, false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != vaultPath {
+		t.Fatalf("summary redirect: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	form := url.Values{"background_image_path": {path}}
 	if w := request(http.MethodPost, chatPath+"/background", form, false, true); w.Code != http.StatusForbidden {

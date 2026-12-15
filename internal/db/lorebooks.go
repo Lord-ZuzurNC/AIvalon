@@ -11,8 +11,9 @@ import (
 // LorebookEntry for how an entry decides whether it's active on a given
 // turn.
 type Lorebook struct {
-	ID   int64
-	Name string
+	ID        int64
+	Name      string
+	ScanDepth int
 	// ImagePath mirrors CharacterCard.ImagePath — relative to
 	// web/static, "" means no image uploaded.
 	ImagePath string
@@ -65,12 +66,12 @@ func ListVaultedLorebooks(db *sql.DB) ([]Lorebook, error) {
 
 func listLorebooks(db *sql.DB, vaulted bool, limit, offset int) ([]Lorebook, error) {
 	rows, err := db.Query(`
-		SELECT l.id, l.name, l.image_path, COUNT(e.id), (SELECT COUNT(*) FROM sessions s WHERE s.lorebook_id = l.id),
+		SELECT l.id, l.name, l.scan_depth, l.image_path, COUNT(e.id), (SELECT COUNT(*) FROM sessions s WHERE s.lorebook_id = l.id),
 			(SELECT COUNT(*) FROM sessions s WHERE s.lorebook_id = l.id AND s.is_vaulted = 1), l.is_vaulted
 		FROM lorebooks l
 		LEFT JOIN lorebook_entries e ON e.lorebook_id = l.id
 		WHERE l.is_vaulted = ?
-		GROUP BY l.id, l.name, l.image_path
+		GROUP BY l.id, l.name, l.scan_depth, l.image_path
 		ORDER BY l.name, l.id
 		LIMIT ? OFFSET ?`, vaulted, limit, offset)
 	if err != nil {
@@ -81,7 +82,7 @@ func listLorebooks(db *sql.DB, vaulted bool, limit, offset int) ([]Lorebook, err
 	var books []Lorebook
 	for rows.Next() {
 		var l Lorebook
-		if err := rows.Scan(&l.ID, &l.Name, &l.ImagePath, &l.EntryCount, &l.ChatCount, &l.VaultedChatCount, &l.IsVaulted); err != nil {
+		if err := rows.Scan(&l.ID, &l.Name, &l.ScanDepth, &l.ImagePath, &l.EntryCount, &l.ChatCount, &l.VaultedChatCount, &l.IsVaulted); err != nil {
 			return nil, fmt.Errorf("scanning lorebook: %w", err)
 		}
 		books = append(books, l)
@@ -99,7 +100,7 @@ func CountLorebooks(db *sql.DB) (int, error) {
 
 func GetLorebook(db *sql.DB, id int64) (Lorebook, error) {
 	var l Lorebook
-	err := db.QueryRow(`SELECT id, name, image_path, is_vaulted FROM lorebooks WHERE id = ?`, id).Scan(&l.ID, &l.Name, &l.ImagePath, &l.IsVaulted)
+	err := db.QueryRow(`SELECT id, name, scan_depth, image_path, is_vaulted FROM lorebooks WHERE id = ?`, id).Scan(&l.ID, &l.Name, &l.ScanDepth, &l.ImagePath, &l.IsVaulted)
 	if err != nil {
 		return Lorebook{}, fmt.Errorf("getting lorebook %d: %w", id, err)
 	}
@@ -107,7 +108,10 @@ func GetLorebook(db *sql.DB, id int64) (Lorebook, error) {
 }
 
 func CreateLorebook(db *sql.DB, l Lorebook) (int64, error) {
-	res, err := db.Exec(`INSERT INTO lorebooks (name, is_vaulted) VALUES (?, ?)`, l.Name, l.IsVaulted)
+	if l.ScanDepth == 0 {
+		l.ScanDepth = 4
+	}
+	res, err := db.Exec(`INSERT INTO lorebooks (name, is_vaulted, scan_depth) VALUES (?, ?, ?)`, l.Name, l.IsVaulted, l.ScanDepth)
 	if err != nil {
 		return 0, fmt.Errorf("creating lorebook: %w", err)
 	}
@@ -116,8 +120,8 @@ func CreateLorebook(db *sql.DB, l Lorebook) (int64, error) {
 
 func UpdateLorebook(db *sql.DB, l Lorebook) error {
 	_, err := db.Exec(
-		`UPDATE lorebooks SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
-		l.Name, l.ID,
+		`UPDATE lorebooks SET name = ?, scan_depth = COALESCE(NULLIF(?, 0), scan_depth), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+		l.Name, l.ScanDepth, l.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("updating lorebook %d: %w", l.ID, err)

@@ -343,11 +343,15 @@ func profileFromForm(r *http.Request, base db.BackendProfile) db.BackendProfile 
 		base.APIKey = apiKey
 	}
 	base.ModelParams = map[string]float64{}
-	if v, err := strconv.ParseFloat(r.FormValue("temperature"), 64); err == nil {
-		base.ModelParams["temperature"] = v
+	for key, upper := range map[string]float64{"temperature": 2, "top_p": 1, "min_p": 1, "repeat_penalty": 2} {
+		if v, err := strconv.ParseFloat(r.FormValue(key), 64); err == nil && v >= 0 && v <= upper {
+			base.ModelParams[key] = v
+		}
 	}
-	if v, err := strconv.ParseFloat(r.FormValue("top_p"), 64); err == nil {
-		base.ModelParams["top_p"] = v
+	for key, lower := range map[string]int{"top_k": 0, "max_tokens": 1, "context_size": 512} {
+		if v, err := strconv.Atoi(r.FormValue(key)); err == nil && v >= lower {
+			base.ModelParams[key] = float64(v)
+		}
 	}
 	return base
 }

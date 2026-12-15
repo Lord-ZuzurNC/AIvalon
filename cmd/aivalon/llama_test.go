@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -68,5 +69,21 @@ func TestLlamaHealthy(t *testing.T) {
 	body, code = `{"error":{"message":"Loading model"}}`, 503
 	if llamaHealthy(srv.URL) {
 		t.Error("503 loading must not count as healthy")
+	}
+}
+
+func TestLlamaModelsINI(t *testing.T) {
+	params := map[string]float64{"context_size": 8192}
+	profiles := []db.BackendProfile{
+		{Kind: "llm", BaseURL: "local", Model: "first", ModelParams: params},
+		{Kind: "llm", BaseURL: "remote", Model: "remote", ModelParams: params},
+		{Kind: "image", BaseURL: "local", Model: "image", ModelParams: params},
+		{Kind: "llm", BaseURL: "local", ModelParams: params},
+		{Kind: "llm", BaseURL: "local", Model: "empty"},
+		{Kind: "llm", BaseURL: "local", Model: "bad]\n[*", ModelParams: params},
+		{Kind: "llm", BaseURL: "local/", Model: "second", ModelParams: map[string]float64{"context_size": 16384}},
+	}
+	if got := llamaModelsINI(profiles, "local"); got != "[*]\nctx-size = 8192\n[first]\nctx-size = 8192\n[second]\nctx-size = 16384\n" {
+		t.Errorf("unexpected presets: %q", got)
 	}
 }

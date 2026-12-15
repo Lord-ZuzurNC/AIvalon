@@ -275,19 +275,25 @@ templ backendProfileForm(editing *db.BackendProfile) {
 	idStr, name, baseURL, model := "", "", "", ""
 	kind := "llm"
 	hasKey := false
-	temperature, topP := "", ""
+	params := map[string]float64{"temperature": 0.85, "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.05}
 	if editing != nil {
 		action = fmt.Sprintf("/settings/backend-profiles/%d", editing.ID)
 		idStr = fmt.Sprintf("%d", editing.ID)
 		name, baseURL, model = editing.Name, editing.BaseURL, editing.Model
 		kind = editing.Kind
 		hasKey = editing.APIKey != ""
-		if v, ok := editing.ModelParams["temperature"]; ok {
-			temperature = strconv.FormatFloat(v, 'f', -1, 64)
+		params = editing.ModelParams
+	}
+	param := func(key string) string {
+		if v, ok := params[key]; ok {
+			return strconv.FormatFloat(v, 'f', -1, 64)
 		}
-		if v, ok := editing.ModelParams["top_p"]; ok {
-			topP = strconv.FormatFloat(v, 'f', -1, 64)
-		}
+		return ""
+	}
+	// HTML bases step validation on min. Allow 512 plus multiples of 1024.
+	contextMin := "512"
+	if params["context_size"] >= 1024 {
+		contextMin = "1024"
 	}
 	}}
 	<form method="post" action={ templ.URL(action) }>
@@ -320,13 +326,43 @@ templ backendProfileForm(editing *db.BackendProfile) {
 			}
 		</label>
 		<label>
-			{ i18n.T(ctx, "settings.field_temperature") }
-			<input type="number" name="temperature" value={ temperature } step="0.01" min="0" max="2"/>
+			{ i18n.T(ctx, "settings.field_context_size") }
+			<input type="number" name="context_size" value={ param("context_size") } placeholder="8192" min={ contextMin } step="1024" hx-on:input="this.min = this.valueAsNumber >= 1024 ? '1024' : '512'"/>
+			<small>{ i18n.T(ctx, "settings.context_size_help") }</small>
 		</label>
-		<label>
-			{ i18n.T(ctx, "settings.field_top_p") }
-			<input type="number" name="top_p" value={ topP } step="0.01" min="0" max="1"/>
-		</label>
+		<details open?={ editing == nil }>
+			<summary>{ i18n.T(ctx, "settings.generation_settings") }</summary>
+				<label>
+					{ i18n.T(ctx, "settings.field_temperature") }
+					<input type="number" name="temperature" value={ param("temperature") } step="0.01" min="0" max="2"/>
+					<small>{ i18n.T(ctx, "settings.temperature_help") }</small>
+				</label>
+				<label>
+					{ i18n.T(ctx, "settings.field_top_p") }
+					<input type="number" name="top_p" value={ param("top_p") } step="0.01" min="0" max="1"/>
+					<small>{ i18n.T(ctx, "settings.top_p_help") }</small>
+				</label>
+				<label>
+					{ i18n.T(ctx, "settings.field_top_k") }
+					<input type="number" name="top_k" value={ param("top_k") } step="1" min="0"/>
+					<small>{ i18n.T(ctx, "settings.top_k_help") }</small>
+				</label>
+				<label>
+					{ i18n.T(ctx, "settings.field_min_p") }
+					<input type="number" name="min_p" value={ param("min_p") } step="0.01" min="0" max="1"/>
+					<small>{ i18n.T(ctx, "settings.min_p_help") }</small>
+				</label>
+				<label>
+					{ i18n.T(ctx, "settings.field_repeat_penalty") }
+					<input type="number" name="repeat_penalty" value={ param("repeat_penalty") } step="0.01" min="0" max="2"/>
+					<small>{ i18n.T(ctx, "settings.repeat_penalty_help") }</small>
+				</label>
+				<label>
+					{ i18n.T(ctx, "settings.field_max_tokens") }
+					<input type="number" name="max_tokens" value={ param("max_tokens") } step="1" min="1" placeholder="8192"/>
+					<small>{ i18n.T(ctx, "settings.max_tokens_help") }</small>
+				</label>
+		</details>
 		<div class="test-row">
 			<button type="button" class="secondary" hx-post="/settings/backend-profiles/test" hx-include="closest form" hx-target="#test-result" hx-swap="innerHTML" hx-indicator="#test-spinner">{ i18n.T(ctx, "settings.test_connection") }</button>
 			<span id="test-spinner" class="htmx-indicator">{ i18n.T(ctx, "settings.testing") }</span>

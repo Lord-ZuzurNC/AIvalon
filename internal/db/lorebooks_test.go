@@ -22,10 +22,11 @@ func TestLorebookCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if got.Name != "The Tower of Avalon" {
+	if got.ScanDepth != 4 || got.Name != "The Tower of Avalon" {
 		t.Fatalf("got %+v", got)
 	}
 
+	got.ScanDepth = 12
 	got.Name = "The Tower of Avalon, Renamed"
 	if err := UpdateLorebook(sqlDB, got); err != nil {
 		t.Fatalf("Update: %v", err)
@@ -34,7 +35,7 @@ func TestLorebookCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(books) != 1 || books[0].Name != "The Tower of Avalon, Renamed" {
+	if len(books) != 1 || books[0].ScanDepth != 12 || books[0].Name != "The Tower of Avalon, Renamed" {
 		t.Fatalf("List after update returned %+v", books)
 	}
 

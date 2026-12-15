@@ -2,6 +2,29 @@
 
 Newest release first.
 
+## v0.4-beta-1
+
+Light theme, more model settings, and story memory. First step towards Merlin's AIrena (see docs/ROADMAP.md).
+
+### Look
+- **Light theme.** The sun/moon button beside EN switches between the dark isle and a light parchment version. The browser remembers the choice.
+- **Readable on light backgrounds.** Messages over a chat background use a darker glass, and the writing tips under the message box have a soft shadow.
+- **Language menu fixes.** Its note stays inside the menu, and in a chat it opens above the conversation instead of behind it.
+
+### Models
+- **More generation settings** for each AI model: Top K, Min P, Repeat penalty and Max output tokens, beside Temperature and Top P. New models start with 0.85 / 0.95 / 40 / 0.05 / 1.05.
+- **Context size per model.** It decides how much of the chat fits in each reply (the old character budget now only applies to models without one). For the local llama.cpp, each model loads with its own context size after `aivalon -r`.
+
+### Memory
+- **Lore looks further back.** World entries trigger on keywords from the last few messages, the AI's included (4 by default, "Messages to scan" on each world), and lore takes at most a quarter of the room.
+- **Story so far.** Story → Summary has a summary sent to the AI with every reply (`{{summary}}` in the system prompt, added to yours automatically).
+- **Automatic summary.** When older messages no longer fit, the AI adds a short summary of them to "Story so far" in the background, after your reply. It is condensed when it grows long, and never overwrites your own edits. "Update automatically" turns it off per chat; "Rebuild summary" starts it over. A branch keeps the summary only when it doesn't cover anything after the branch point.
+
+### Commands
+- **`aivalon -u` / `--uninstall`** removes the app and keeps your database, models and uploaded images; re-running the installer brings everything back. `--all` deletes the whole install folder. It lists what it will delete and asks for "yes" (`-y` skips the question), and only stops the AIvalon running from its own folder.
+
+Database migrations run automatically on start (now at version 29). Small local models write rougher summaries; you can edit them by hand at any time.
+
 ## v0.3-beta-11
 
 A more immersive chat screen, background layouts, and models with strict chat templates.

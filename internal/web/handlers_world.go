@@ -87,7 +87,15 @@ func (h WorldHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
 	r.ParseMultipartForm(maxUploadSize)
-	if err := db.UpdateLorebook(h.DB, db.Lorebook{ID: id, Name: r.FormValue("name")}); err != nil {
+	existing.Name = r.FormValue("name")
+	if raw := r.FormValue("scan_depth"); raw != "" {
+		existing.ScanDepth, err = strconv.Atoi(raw)
+		if err != nil || existing.ScanDepth < 1 || existing.ScanDepth > 20 {
+			http.Error(w, "invalid scan depth", http.StatusBadRequest)
+			return
+		}
+	}
+	if err := db.UpdateLorebook(h.DB, existing); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -346,11 +346,18 @@ templ RunawayRepetitionNotice() {
 // World:" repetition loop that only stops when the backend is killed.
 // innerHTML (not a full replace) so #context-trim-notice stays the
 // same live-region node and screen readers announce the new text.
-templ ContextTrimNotice(dropped int, stillOverBudget bool) {
+templ ContextTrimNotice(dropped int, stillOverBudget, auto bool) {
 	<div id="context-trim-notice" hx-swap-oob="innerHTML">
+		if auto && dropped > 0 {
+			if dropped == 1 {
+				<small>{ i18n.T(ctx, "chat.summary_one") }</small>
+			} else {
+				<small>{ fmt.Sprintf(i18n.T(ctx, "chat.summary_many"), dropped) }</small>
+			}
+		}
 		if stillOverBudget {
 			@templ.Raw(fmt.Sprintf(i18n.T(ctx, "chat.context_trim_over_budget"), dropped))
-		} else {
+		} else if !auto {
 			<small>{ trimNoticeText(ctx, dropped) } <a href="/settings">{ i18n.T(ctx, "chat.adjust_in_settings") }</a>{ " " + i18n.T(ctx, "chat.if_needed") }</small>
 		}
 	</div>
@@ -1075,6 +1082,18 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 				}
 			</div>
 			<div id="session-tabpanel-story" role="tabpanel" aria-labelledby="session-tab-story" tabindex="0">
+				<form id="story-summary" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/summary", session.ID)) }>
+					<label for="story-so-far" class="appearance-heading">{ i18n.T(ctx, "chat.story_so_far") }</label>
+					<input type="hidden" name="summary_until_id" value={ fmt.Sprint(session.SummaryUntilID) }/>
+					<textarea id="story-so-far" name="summary" rows="6" maxlength="8000">{ session.Summary }</textarea>
+					<small>{ i18n.T(ctx, "chat.summary_help") }</small>
+					<label><input type="checkbox" name="summary_auto" checked?={ session.SummaryAuto }/>{ i18n.T(ctx, "chat.summary_auto") }</label>
+					<div>
+						<button type="submit" class="secondary">{ i18n.T(ctx, "common.action_save") }</button>
+						<button type="button" class="secondary" id="rebuild-summary">{ i18n.T(ctx, "chat.summary_rebuild") }</button>
+						<small role="status" data-running={ i18n.T(ctx, "chat.summary_running") } data-saved={ i18n.T(ctx, "chat.summary_saved") } data-failed={ i18n.T(ctx, "chat.summary_failed") }></small>
+					</div>
+				</form>
 				<dl class="session-summary">
 					<dt class="session-summary-title">{ i18n.T(ctx, "chat.field_title") }</dt>
 					<dd class="session-summary-title">{ session.Title }</dd>
@@ -1243,6 +1262,122 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					try { localStorage.setItem("aivalon-coloured-narration", narration.checked ? "on" : "off"); } catch (_) {}
 				});
 
+				var summary = panel.querySelector("#story-summary");
+				var summaryStatus = summary.querySelector('[role="status"]');
+				var auto = summary.elements.summary_auto;
+				var until = summary.elements.summary_until_id;
+				var rebuild = summary.querySelector("#rebuild-summary");
+				var rebuilding = false;
+				var pollTimer;
+				var statusRequest;
+				function cancelStatus() {
+					clearTimeout(pollTimer);
+					if (statusRequest) statusRequest.abort();
+				}
+				auto.addEventListener("change", async function () {
+					auto.disabled = true;
+					try {
+						var response = await fetch(summary.action + "/auto", {
+							method: "POST", body: new URLSearchParams({ summary_auto: auto.checked })
+						});
+						if (!response.ok) throw new Error();
+						summaryStatus.textContent = summaryStatus.dataset.saved;
+					} catch (_) {
+						auto.checked = !auto.checked;
+						summaryStatus.textContent = summaryStatus.dataset.failed;
+					} finally {
+						auto.disabled = false;
+					}
+				});
+				function setRebuilding(active) {
+					rebuilding = active;
+					rebuild.disabled = active;
+					summary.elements.summary.readOnly = active;
+					summary.querySelector('[type="submit"]').disabled = active;
+				}
+				async function checkSummary() {
+					cancelStatus();
+					if (!panel.open) return;
+					statusRequest = new AbortController();
+					var signal = statusRequest.signal;
+					try {
+						var response = await fetch(summary.action + "/status", { signal });
+						if (!response.ok) throw new Error();
+						var state = await response.json();
+						if (!panel.open || signal.aborted) return;
+						rebuild.disabled = state.running;
+						if (!rebuilding) {
+							if (state.running) {
+								await fetch(summary.action + "/status?wait=1", { signal });
+								if (!signal.aborted) rebuild.disabled = false;
+							}
+							return;
+						}
+						if (state.running) {
+							pollTimer = setTimeout(checkSummary, 3000);
+							return;
+						}
+						summary.elements.summary.value = state.summary;
+						until.value = state.until;
+						summaryStatus.textContent = "";
+					} catch (_) {
+						if (signal.aborted) return;
+						summaryStatus.textContent = summaryStatus.dataset.failed;
+					}
+					setRebuilding(false);
+				}
+				document.addEventListener("htmx:sseMessage", function (event) {
+					if (panel.open && !rebuilding && event.detail.type === "message") checkSummary();
+				});
+				rebuild.addEventListener("click", async function () {
+					cancelStatus();
+					setRebuilding(true);
+					summaryStatus.textContent = summaryStatus.dataset.running;
+					try {
+						var response = await fetch(summary.action + "/rebuild", { method: "POST" });
+						if (response.status === 409) {
+							setRebuilding(false);
+							checkSummary();
+							return;
+						}
+						if (response.status === 202) {
+							if (panel.open) pollTimer = setTimeout(checkSummary, 3000);
+							return;
+						}
+						if (!response.ok) throw new Error();
+						summaryStatus.textContent = await response.text();
+					} catch (_) {
+						summaryStatus.textContent = summaryStatus.dataset.failed;
+					}
+					setRebuilding(false);
+				});
+				summary.addEventListener("input", function () { summaryStatus.textContent = ""; });
+				summary.addEventListener("submit", async function (event) {
+					event.preventDefault();
+					var button = summary.querySelector("button");
+					var field = summary.elements.namedItem("summary");
+					var text = field.value;
+					button.disabled = true;
+					summaryStatus.textContent = "";
+					try {
+						var response = await fetch(summary.action, {
+							method: "POST",
+							headers: { Accept: "application/json" },
+							body: new URLSearchParams({ summary: text, summary_until_id: until.value })
+						});
+						if (response.status === 409) {
+							summaryStatus.textContent = await response.text();
+							return;
+						}
+						if (response.status !== 204) throw new Error();
+						if (field.value === text) summaryStatus.textContent = summaryStatus.dataset.saved;
+					} catch (_) {
+						summaryStatus.textContent = summaryStatus.dataset.failed;
+					} finally {
+						button.disabled = false;
+					}
+				});
+
 				var background = panel.querySelector('[name="background_image_path"]');
 				if (background) {
 					var fit = background.form.elements.namedItem("background_fit");
@@ -1287,11 +1422,13 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 				toggle.addEventListener("click", function () {
 					closeOptionsMenus();
 					panel.showModal();
+					checkSummary();
 					toggle.setAttribute("aria-expanded", "true");
 					heading.focus();
 				});
 				close.addEventListener("click", function () { panel.close(); });
 				panel.addEventListener("close", function () {
+					cancelStatus();
 					toggle.setAttribute("aria-expanded", "false");
 					toggle.focus({ preventScroll: true });
 				});

@@ -204,6 +204,27 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 
 **The Vault Is Violet Rule.** Vault Violet means "hidden in the Vault" and nothing else; never use it as decoration or as a second accent.
 
+## Light theme
+
+The Isle at Dawn uses warm paper, violet ink, and aged gold. Dark is the default.
+The sun/moon button beside the language badge toggles Light theme (Thème clair)
+in the expanded sidebar, icon rail, and phone drawer. The browser saves the choice
+in `aivalon-theme` and applies it before loading styles on every page, including
+the startup screen.
+
+| Role | Light values |
+| --- | --- |
+| Paper and ink | Canvas `#f4efe4`, card `#fbf8f1`, raised card and code background `#efe8da`, ink `#2a2238`, muted and placeholder `#5e5569`, hairline `#e0d7c6` |
+| Fields | Paper `#fffdf8`, border `#d8cfbd` |
+| Primary | Gold text and focus `#745017`, hover text `#62400e`, fill `#c0923a`, hover fill `#ab7e2c`, fill text `#1c1526` |
+| Secondary | Lilac text and code `#5d5480`, hover text `#4c436b`, fill `#e3ddf0`, hover fill `#d6cfe8`, ink on fills |
+| Vault | Violet `#3b1f5e` and badge gold `#cea052` |
+| Headings | h1 `#744f16`, h2 `#754f20`, h3 `#765124`, h4–h5 ink, h6 muted |
+| Chat prose | Narration `#2f578d`, dialogue `#6c5218` |
+| Status | Danger `#a82c3a`, danger hover `#852130`, danger fill text `#fffdf8`, success `#28643a`, PIN validation fill `#72b58c` |
+| Atmosphere | Lilac haze `rgba(187, 165, 218, 0.19)`, peach top glow `rgba(230, 177, 127, 0.18)`, gold edge glow `rgba(225, 179, 105, 0.12)`, gold specks `#a98b59` at 35–50% |
+| Scrims and glass | Canvas scrim at 72%, paper glass `#f7f3ea` at 93%, raised glass `#efe8da` at 96%, paper composer hint halo, paper labels on the dark image scrim |
+
 ## Typography
 
 **Display Font:** Georgia, with Iowan Old Style, Palatino Linotype, Book Antiqua, serif fallbacks. Old-style and bookish; used for h1–h3 and the brand, with slight tracking (0.01em, 0.03em on the brand).
@@ -299,12 +320,12 @@ A modal numeric keypad with a row of PIN shapes that fill gold (with the gold gl
 ## Do's and Don'ts
 
 ### Do:
-- **Do** set every color through a Pico custom property or the tokens above; theme changes happen in the `:root[data-theme="dark"]` block.
+- **Do** set every color through a Pico custom property or the tokens above; define theme values in the corresponding `:root[data-theme]` block.
 - **Do** keep Lantern Gold (#cc9f45) for actionable and current-location elements only.
 - **Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.
 - **Do** keep chat prose inside the 860px column and use tabular numerals for counts.
 - **Do** check a new screen at phone width (under 640px, 48px icon rail) and with French strings, which run longer.
-- **Do** put text over images on a dark layer (Image Scrim or the chat message layers above), never a light one.
+- **Do** use Image Scrim for labels on imagery and the theme’s glass surfaces for chat over a background image.
 
 ### Don't:
 - **Don't** add a second accent color, or use Vault Violet (#3b1f5e) for anything outside the Vault.

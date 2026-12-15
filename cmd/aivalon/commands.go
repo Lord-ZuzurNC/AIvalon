@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -26,6 +27,7 @@ const (
 	open
 	version
 	help
+	uninstall
 )
 
 const usage = `Usage: aivalon [command]
@@ -34,6 +36,9 @@ const usage = `Usage: aivalon [command]
   -s, --stop       Stop AIvalon
   -r, --restart    Stop AIvalon and start it again
   -o, --open       Open the running instance or start AIvalon
+  -u, --uninstall [--all] [-y|--yes]
+                   Remove the app, keeping data. --all deletes the entire
+                   install folder. -y or --yes skips confirmation.
   -v, --version    Print the version
   -h, --help       Show this help
 `
@@ -41,6 +46,20 @@ const usage = `Usage: aivalon [command]
 func parseCommand(args []string) command {
 	if len(args) == 0 {
 		return start
+	}
+	if args[0] == "-u" || args[0] == "--uninstall" {
+		var all, yes bool
+		for _, arg := range args[1:] {
+			switch {
+			case arg == "--all" && !all:
+				all = true
+			case (arg == "-y" || arg == "--yes") && !yes:
+				yes = true
+			default:
+				return invalid
+			}
+		}
+		return uninstall
 	}
 	if len(args) != 1 {
 		return invalid
@@ -86,6 +105,11 @@ func handleRunning(cmd command, currentVersion string, i *instance, stopRunning 
 func run(args []string) int {
 	cmd := parseCommand(args)
 	switch cmd {
+	case uninstall:
+		if err := runUninstall(slices.Contains(args, "--all"), slices.Contains(args, "-y") || slices.Contains(args, "--yes")); err != nil {
+			return commandError(err)
+		}
+		return 0
 	case invalid:
 		fmt.Fprint(os.Stderr, usage)
 		return 2
@@ -97,7 +121,10 @@ func run(args []string) int {
 		return 0
 	}
 
-	path := instancePath()
+	return runInstanceCommand(cmd, instancePath())
+}
+
+func runInstanceCommand(cmd command, path string) int {
 	fileInfo, _ := os.Lstat(path)
 	i, err := readInstance(path)
 	if cmd == check && errors.Is(err, errInvalidInstance) {

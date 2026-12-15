@@ -93,8 +93,8 @@ func TestVignetteBadgeSplitsVisibleAndVaultedChats(t *testing.T) {
 		t.Fatal(err)
 	}
 	for sel, want := range map[string][2]string{
-		".chat-count-visible": {"var(--pico-primary)", "var(--pico-tertiary)"},
-		".chat-count-vaulted": {"var(--pico-tertiary)", "var(--pico-primary)"},
+		".chat-count-visible": {"var(--vault-badge-gold)", "var(--pico-tertiary)"},
+		".chat-count-vaulted": {"var(--pico-tertiary)", "var(--vault-badge-gold)"},
 	} {
 		rule := regexp.MustCompile(regexp.QuoteMeta(sel) + ` \{([^}]*)\}`).FindSubmatch(css)
 		if rule == nil || !strings.Contains(string(rule[1]), "background: "+want[0]) || !strings.Contains(string(rule[1]), "color: "+want[1]) {

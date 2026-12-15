@@ -76,7 +76,101 @@
 	--pin-scrim: rgba(0, 0, 0, 0.6);
 	--image-label-shadow: rgba(0, 0, 0, 0.8);
 	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
+	/* Glass over chat background images: darker than the canvas so text
+	   holds on light pictures while the art still shows through. */
+	--glass-ink: #08070f;
+	--glass-ink-raised: #17142a;
 	--pico-button-hover-box-shadow: none;
+	--image-label-color: var(--pico-color);
+	--image-control-color: var(--aivalon-parchment);
+	--vault-badge-gold: var(--pico-primary);
+	--danger-inverse: var(--pico-primary-inverse);
+	--pin-validate-fill: #4caf7d;
+	--gold-speaker-rule: color-mix(in srgb, var(--pico-primary) 45%, transparent);
+	--pin-glow: color-mix(in srgb, var(--pico-primary) 55%, transparent);
+	--sky-gold-top: rgba(204, 159, 69, 0.22);
+	--sky-gold-edge: rgba(204, 159, 69, 0.16);
+	--skydust: var(--aivalon-parchment);
+	--glass-opacity: 65%;
+	--glass-raised-opacity: 70%;
+}
+
+:root[data-theme="light"] {
+	--pico-background-color: #f4efe4;
+	--aivalon-parchment: #2a2238;
+	--pico-color: var(--aivalon-parchment);
+	--pico-text-selection-color: color-mix(in srgb, var(--pico-primary) 20%, transparent);
+	--pico-muted-color: #5e5569;
+	--pico-muted-border-color: #e0d7c6;
+	--aivalon-dusk-blue: #2f578d;
+	--aivalon-lantern-yellow: #6c5218;
+
+	--pico-primary: #745017;
+	--pico-primary-background: #c0923a;
+	--pico-primary-border: var(--pico-primary-background);
+	--pico-primary-underline: color-mix(in srgb, var(--pico-primary) 50%, transparent);
+	--pico-primary-hover: #62400e;
+	--pico-primary-hover-background: #ab7e2c;
+	--pico-primary-hover-border: var(--pico-primary-hover-background);
+	--pico-primary-focus: color-mix(in srgb, var(--pico-primary) 35%, transparent);
+	--pico-primary-inverse: #1c1526;
+
+	--pico-secondary: #5d5480;
+	--pico-secondary-background: #e3ddf0;
+	--pico-secondary-border: var(--pico-secondary-background);
+	--pico-secondary-hover: #4c436b;
+	--pico-secondary-hover-background: #d6cfe8;
+	--pico-secondary-inverse: var(--pico-color);
+
+	--pico-tertiary: #3b1f5e;
+
+	--pico-h1-color: #744f16;
+	--pico-h2-color: #754f20;
+	--pico-h3-color: #765124;
+	--pico-h4-color: var(--pico-color);
+	--pico-h5-color: var(--pico-color);
+	--pico-h6-color: var(--pico-muted-color);
+
+	--pico-card-background-color: #fbf8f1;
+	--pico-card-sectioning-background-color: #efe8da;
+	--pico-card-border-color: var(--pico-muted-border-color);
+
+	--pico-form-element-background-color: #fffdf8;
+	--pico-form-element-border-color: #d8cfbd;
+	--pico-form-element-color: var(--pico-color);
+	--pico-form-element-placeholder-color: var(--pico-muted-color);
+	--pico-form-element-active-border-color: var(--pico-primary);
+	--pico-form-element-focus-color: var(--pico-primary-focus);
+
+	--pico-code-background-color: var(--pico-card-sectioning-background-color);
+	--pico-code-color: var(--pico-secondary);
+
+	--pico-border-radius: 0.5rem;
+	--bubble-speaker-corner: 0.25rem;
+	--danger-rose: #a82c3a;
+	--danger-rose-bright: #852130;
+	--success-green: #28643a;
+	--sky-violet-haze: rgba(187, 165, 218, 0.19);
+	--image-scrim: rgba(0, 0, 0, 0.85);
+	--pin-scrim: rgba(0, 0, 0, 0.6);
+	--image-label-shadow: rgba(0, 0, 0, 0.8);
+	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
+	--glass-ink: #f7f3ea;
+	--glass-ink-raised: #efe8da;
+	--pico-button-hover-box-shadow: none;
+	--pico-form-element-active-background-color: var(--pico-form-element-background-color);
+	--image-label-color: #f7f3ea;
+	--image-control-color: var(--image-label-color);
+	--vault-badge-gold: #cea052;
+	--danger-inverse: #fffdf8;
+	--pin-validate-fill: #72b58c;
+	--gold-speaker-rule: color-mix(in srgb, var(--pico-primary) 45%, transparent);
+	--pin-glow: color-mix(in srgb, var(--pico-primary) 22%, transparent);
+	--sky-gold-top: rgba(230, 177, 127, 0.18);
+	--sky-gold-edge: rgba(225, 179, 105, 0.12);
+	--skydust: #a98b59;
+	--glass-opacity: 93%;
+	--glass-raised-opacity: 96%;
 }
 
 .visually-hidden,
@@ -210,13 +304,13 @@ th {
    specifically so it's felt more than seen. */
 body {
 	background-image:
-		radial-gradient(1px 1px at 20% 30%, rgba(232, 226, 212, 0.5), transparent),
-		radial-gradient(1px 1px at 65% 70%, rgba(232, 226, 212, 0.4), transparent),
-		radial-gradient(1px 1px at 85% 15%, rgba(232, 226, 212, 0.45), transparent),
-		radial-gradient(1px 1px at 40% 85%, rgba(232, 226, 212, 0.35), transparent),
-		radial-gradient(ellipse 70rem 40rem at 50% -15%, rgba(204, 159, 69, 0.22), transparent 70%),
+		radial-gradient(1px 1px at 20% 30%, color-mix(in srgb, var(--skydust) 50%, transparent), transparent),
+		radial-gradient(1px 1px at 65% 70%, color-mix(in srgb, var(--skydust) 40%, transparent), transparent),
+		radial-gradient(1px 1px at 85% 15%, color-mix(in srgb, var(--skydust) 45%, transparent), transparent),
+		radial-gradient(1px 1px at 40% 85%, color-mix(in srgb, var(--skydust) 35%, transparent), transparent),
+		radial-gradient(ellipse 70rem 40rem at 50% -15%, var(--sky-gold-top), transparent 70%),
 		radial-gradient(ellipse 55rem 45rem at -10% 105%, var(--sky-violet-haze), transparent 65%),
-		radial-gradient(ellipse 50rem 40rem at 110% 95%, rgba(204, 159, 69, 0.16), transparent 65%);
+		radial-gradient(ellipse 50rem 40rem at 110% 95%, var(--sky-gold-edge), transparent 65%);
 	background-attachment: fixed;
 	background-size: 180px 180px, 220px 220px, 160px 160px, 200px 200px, auto, auto, auto;
 }
@@ -300,6 +394,9 @@ body > header {
 	   against. */
 	position: sticky;
 	top: 0;
+	/* Above the chat's sticky header and composer: the language menu
+	   opens out of the rail over the page. */
+	z-index: 13;
 	align-self: flex-start;
 	height: 100vh;
 	/* Same mobile-toolbar mismatch as .chat-page-bg (see its comment)
@@ -454,7 +551,7 @@ html.sidebar-collapsed #sidebar-toggle {
    bubbles, since AIvalon's messages read as flowing prose, not short
    back-and-forth lines. */
 :is(.message-narrator, .message-character) {
-	border-left-color: rgba(204, 159, 69, 0.45);
+	border-left-color: var(--gold-speaker-rule);
 }
 
 .message-user {
@@ -903,7 +1000,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	bottom: 0;
 	padding: 0.6rem 0.75rem;
 	font-weight: 700;
-	color: var(--pico-color);
+	color: var(--image-label-color);
 	background: var(--image-scrim);
 	text-shadow: 0 1px 3px var(--image-label-shadow);
 	/* The link sits underneath at inset:0 — let clicks on the label
@@ -926,7 +1023,7 @@ html.sidebar-collapsed #sidebar-toggle {
 .vignette-card > .options-menu > .options-trigger {
 	background: var(--image-scrim);
 	border-radius: var(--pico-border-radius);
-	color: var(--aivalon-parchment);
+	color: var(--image-control-color);
 }
 
 /* "x y" chat-count pills (visible / vaulted), mirroring .vignette-delete
@@ -953,13 +1050,13 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .chat-count-visible {
-	background: var(--pico-primary);
+	background: var(--vault-badge-gold);
 	color: var(--pico-tertiary);
 }
 
 .chat-count-vaulted {
 	background: var(--pico-tertiary);
-	color: var(--pico-primary);
+	color: var(--vault-badge-gold);
 }
 
 .vault-marker svg {
@@ -978,7 +1075,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	padding: 0.2rem;
 	border-radius: 50%;
 	background: var(--pico-tertiary);
-	color: var(--pico-primary);
+	color: var(--vault-badge-gold);
 	pointer-events: none;
 }
 
@@ -1021,7 +1118,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	margin: 0;
 	background: var(--danger-rose);
 	border-color: var(--danger-rose);
-	color: var(--pico-primary-inverse);
+	color: var(--danger-inverse);
 }
 
 .create-button {
@@ -1317,7 +1414,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	margin-top: 0.25rem;
 	padding: 0.25rem;
 	font-size: 0.875rem;
-	background: var(--pico-card-background-color, #222);
+	background: var(--pico-card-background-color);
 	border: 1px solid var(--pico-muted-border-color);
 	border-radius: var(--pico-border-radius, 0.5rem);
 	box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.4);
@@ -1381,6 +1478,47 @@ html.sidebar-collapsed #sidebar-toggle {
 	color: var(--aivalon-parchment);
 }
 
+/* Sidebar preferences share a row when the rail has room. */
+.sidebar-preferences {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin-bottom: 0.5rem;
+}
+
+html.sidebar-collapsed .sidebar-preferences {
+	flex-direction: column-reverse;
+}
+
+.theme-toggle {
+	display: inline-grid;
+	place-items: center;
+	/* Same footprint as the EN badge beside it. */
+	width: 1.75rem;
+	height: 1.65rem;
+	margin: 0;
+	padding: 0;
+	background: transparent;
+	border: 1px solid var(--pico-muted-border-color);
+	border-radius: var(--pico-border-radius, 0.5rem);
+	/* Not var(--pico-color): inside a button Pico points it at the gold-fill ink. */
+	color: var(--aivalon-parchment);
+	box-shadow: none;
+	transition: none;
+}
+
+.theme-toggle:is(:hover, :focus-visible) {
+	background: var(--pico-secondary-background);
+	border-color: var(--pico-muted-border-color);
+	color: var(--aivalon-parchment);
+}
+
+.theme-toggle[hidden],
+[data-theme="dark"] .theme-moon,
+[data-theme="light"] .theme-sun {
+	display: none;
+}
+
 /* --- Language switcher (nav footer, above About) ---
    Reuses .options-menu/.options-trigger/.options-dropdown's own
    open/close behavior (same toggleOptionsMenu script in Layout) —
@@ -1390,7 +1528,6 @@ html.sidebar-collapsed #sidebar-toggle {
    differ. See templates.templ's languageSwitcher. */
 .lang-switcher {
 	align-self: center;
-	margin-bottom: 0.5rem;
 }
 
 .lang-switcher-trigger {
@@ -1404,6 +1541,7 @@ html.sidebar-collapsed #sidebar-toggle {
 }
 
 .lang-switcher-dropdown {
+	max-width: none;
 	/* Position outside the rail's clipping area so both languages and
 	   the story-language note fit in either sidebar mode. */
 	position: fixed;
@@ -1445,16 +1583,7 @@ html.sidebar-collapsed .lang-switcher {
 	display: flex;
 }
 
-/* .nav-footer has no display rule of its own in the expanded case
-   (a plain block <nav>, stacking its two block-level children
-   top-to-bottom with no help needed) — but once .lang-switcher
-   actually renders here too (see above), relying on default block
-   flow stopped reliably stacking it above the About link below it.
-   An explicit flex column, centered, is what the collapsed rail's
-   icon-only items already look like visually (each navLink icon is
-   centered within its own link) — scoped to collapsed only so the
-   expanded layout (already shipped, already correct) stays
-   untouched. */
+/* Center the preferences and About link in the collapsed rail. */
 html.sidebar-collapsed .nav-footer {
 	display: flex;
 	flex-direction: column;
@@ -1551,15 +1680,15 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	min-height: 1.6rem;
 	margin-top: -0.4rem;
 	padding: 0.5rem 1rem;
-	border: 1px solid var(--pico-primary, #cc9f45);
+	border: 1px solid var(--pico-primary);
 	border-radius: var(--pico-border-radius, 0.5rem);
-	box-shadow: 0 0 0.9rem rgba(204, 159, 69, 0.55);
+	box-shadow: 0 0 0.9rem var(--pin-glow);
 }
 
 .pin-shape {
 	width: 1.1rem;
 	height: 1.1rem;
-	color: var(--pico-primary, #cc9f45);
+	color: var(--pico-primary);
 }
 
 .pin-pad-grid {
@@ -1585,8 +1714,8 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .pin-pad-validate {
-	--pico-background-color: #4caf7d;
-	--pico-border-color: #4caf7d;
+	--pico-background-color: var(--pin-validate-fill);
+	--pico-border-color: var(--pin-validate-fill);
 }
 
 .pin-pad-cancel {
@@ -1724,6 +1853,12 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 
 .session-panel .tab-btn:focus-visible {
 	outline-offset: -2px;
+}
+
+#story-summary button {
+	width: auto;
+	padding: 0.3rem 0.75rem;
+	font-size: 0.85rem;
 }
 
 .session-summary {
@@ -1935,7 +2070,7 @@ body.chat-screen main {
 .options-dropdown button.danger:hover,
 .options-dropdown button.danger:focus {
 	background: var(--danger-rose);
-	color: var(--pico-primary-inverse);
+	color: var(--danger-inverse);
 }
 
 /* --- Settings tabs ---
@@ -2255,6 +2390,7 @@ body.chat-screen main {
 	.session-panel .panel-list a,
 	.session-panel .session-summary a,
 	.lang-switcher-trigger,
+	.theme-toggle,
 	.session-panel-header button,
 	.session-panel .tab-btn {
 		min-width: 44px;
@@ -2285,7 +2421,11 @@ body.chat-screen main {
 		left: 64px;
 	}
 
-	.lang-switcher-trigger:focus-visible {
+	.sidebar-preferences {
+		flex-direction: column-reverse;
+	}
+
+	:is(.lang-switcher-trigger, .theme-toggle):focus-visible {
 		outline-offset: -2px;
 	}
 
@@ -2485,6 +2625,10 @@ body.chat-screen main {
 	font-weight: 700;
 }
 
+:root[data-theme="light"] .character-pick-check {
+	background: var(--pico-primary-background);
+}
+
 .character-pick[aria-pressed="true"] .character-pick-check {
 	display: grid;
 }
@@ -2613,15 +2757,14 @@ body.chat-screen main {
 }
 
 /* Glass backdrop, both layouts, only on sessions with a background
-   image (.has-bg-image is set server-side in ChatPage). Dark, not
-   light: a dark translucent layer stays readable over both an
-   all-white and an all-black image; a light one fails on white.
+   image (.has-bg-image is set server-side in ChatPage). Each theme
+   sets the surface and opacity to keep prose readable over the art.
    The streaming preview uses the same message layer. */
 .has-bg-image .message {
 	padding: 0.55rem var(--chat-message-inset);
 	border-bottom: none;
 	border-radius: var(--pico-border-radius, 0.5rem);
-	background: color-mix(in srgb, var(--pico-background-color) 40%, transparent);
+	background: color-mix(in srgb, var(--glass-ink) var(--glass-opacity), transparent);
 	-webkit-backdrop-filter: blur(14px);
 	backdrop-filter: blur(14px);
 }
@@ -2636,12 +2779,25 @@ body.chat-screen main {
 
 .chat-bubbles.has-bg-image .message-user {
 	border-bottom-right-radius: var(--bubble-speaker-corner);
-	background: color-mix(in srgb, var(--pico-card-sectioning-background-color) 45%, transparent);
+	background: color-mix(in srgb, var(--glass-ink-raised) var(--glass-raised-opacity), transparent);
 }
 
-/* backdrop-filter makes each .message its own stacking context, which
-   would trap an open "⋮" dropdown under the next message — lift the
-   one whose menu is open. */
+/* The hint line sits straight on the picture: a soft halo keeps it legible. */
+.has-bg-image .composer-hint small {
+	color: var(--pico-color);
+	text-shadow: 0 0 2px var(--glass-ink), 0 0 6px var(--glass-ink), 0 0 10px var(--glass-ink);
+}
+
+:root[data-theme="light"] .has-bg-image .chat-composer {
+	background-color: color-mix(in srgb, var(--glass-ink) var(--glass-opacity), transparent);
+	border-radius: var(--pico-border-radius);
+}
+
+.has-bg-image #chat-content {
+	background-color: color-mix(in srgb, var(--glass-ink) var(--glass-opacity), transparent);
+}
+
+/* Lift open menus above adjacent messages' backdrop-filter layers. */
 .has-bg-image .message:has(.options-dropdown:not([hidden])) {
 	position: relative;
 	z-index: 11;
@@ -2679,10 +2835,6 @@ body.chat-screen main {
 	inset: 0 auto auto 0;
 	opacity: 0;
 	pointer-events: none;
-}
-
-.delete-confirm-footer .button-danger {
-	color: var(--pico-primary-inverse);
 }
 
 #reply-preview[aria-busy="true"] {

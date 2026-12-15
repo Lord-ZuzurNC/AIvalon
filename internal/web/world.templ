@@ -155,8 +155,13 @@ templ lorebookDetails(book db.Lorebook, entries []db.LorebookEntry, pager Pager,
 			{ i18n.T(ctx, "world.field_name") }
 			<input type="text" name="name" value={ book.Name } required="required"/>
 		</label>
+		<label>
+			{ i18n.T(ctx, "world.scan_depth") }
+			<input type="number" name="scan_depth" min="1" max="20" required value={ fmt.Sprint(book.ScanDepth) }/>
+			<small>{ i18n.T(ctx, "world.scan_depth_help") }</small>
+		</label>
 		@ImageField(book.ImagePath, book.Name)
-		<button type="submit">{ i18n.T(ctx, "world.rename") }</button>
+		<button type="submit">{ i18n.T(ctx, "common.action_save") }</button>
 	</form>
 
 	<!-- Collapsible so a big imported book (hundreds of entries)

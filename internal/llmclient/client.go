@@ -34,17 +34,24 @@ func StreamChat(ctx context.Context, profile db.BackendProfile, messages []Messa
 	return err
 }
 
-// StreamChatWithFinishReason also reports the backend's final finish_reason,
-// when provided. OpenAI-compatible backends use "length" for a token limit.
-func StreamChatWithFinishReason(ctx context.Context, profile db.BackendProfile, messages []Message, onToken func(string)) (string, error) {
+func chatRequestBody(profile db.BackendProfile, messages []Message) map[string]any {
 	body := map[string]any{"messages": messages, "stream": true}
 	if profile.Model != "" {
 		body["model"] = profile.Model
 	}
 	for k, v := range profile.ModelParams {
+		if k == "context_size" { // Local history and llama.cpp configuration only.
+			continue
+		}
 		body[k] = v
 	}
-	payload, err := json.Marshal(body)
+	return body
+}
+
+// StreamChatWithFinishReason also reports the backend's final finish_reason,
+// when provided. OpenAI-compatible backends use "length" for a token limit.
+func StreamChatWithFinishReason(ctx context.Context, profile db.BackendProfile, messages []Message, onToken func(string)) (string, error) {
+	payload, err := json.Marshal(chatRequestBody(profile, messages))
 	if err != nil {
 		return "", fmt.Errorf("encoding request: %w", err)
 	}

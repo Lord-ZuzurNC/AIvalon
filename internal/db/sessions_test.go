@@ -166,6 +166,9 @@ func TestBranchSessionCopiesUpToMessage(t *testing.T) {
 	midID, _ := CreateMessage(sqlDB, ChatMessage{SessionID: originalID, Role: "narrator", Content: "msg2"})
 	_, _ = CreateMessage(sqlDB, ChatMessage{SessionID: originalID, Role: "user", Content: "msg3 (should not be copied)"})
 
+	if err := UpdateSessionSummary(sqlDB, originalID, "A storm"); err != nil {
+		t.Fatal(err)
+	}
 	branchID, err := BranchSession(sqlDB, originalID, midID, "branch")
 	if err != nil {
 		t.Fatalf("BranchSession: %v", err)
@@ -178,7 +181,7 @@ func TestBranchSessionCopiesUpToMessage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSession(branch): %v", err)
 	}
-	if branch.Title != "original (branch)" || branch.BackendProfileID != profileID {
+	if branch.Summary != "A storm" || branch.Title != "original (branch)" || branch.BackendProfileID != profileID {
 		t.Fatalf("branch session carries wrong metadata: %+v", branch)
 	}
 
@@ -243,5 +246,59 @@ func TestDuplicateSessionCopiesEverything(t *testing.T) {
 	}
 	if len(originalMessages) != 2 {
 		t.Fatalf("duplicating mutated the original session: %+v", originalMessages)
+	}
+}
+
+func TestBranchSummaryCutoff(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	pid, err := CreateBackendProfile(database, BackendProfile{Name: "p", Kind: "llm", BaseURL: "http://x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := CreateSession(database, Session{Title: "original", BackendProfileID: pid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSummaryAuto(database, id, false); err != nil {
+		t.Fatal(err)
+	}
+	s, err := GetSession(database, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, text := range []string{"one", "two", "three"} {
+		mid, err := CreateMessage(database, ChatMessage{SessionID: id, Role: "user", Content: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, mid)
+	}
+	if ok, err := SaveSummary(database, s, "events", ids[1]); err != nil || !ok {
+		t.Fatal(err)
+	}
+	for _, mid := range ids {
+		branch, err := BranchSession(database, id, mid, "branch")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := GetSession(database, branch)
+		if err != nil || got.SummaryAuto {
+			t.Fatal(got, err)
+		}
+		if mid <= ids[1] {
+			if got.Summary != "" || got.SummaryUntilID != 0 {
+				t.Fatal(got)
+			}
+		} else {
+			messages, err := ListMessages(database, branch)
+			if err != nil || len(messages) != 3 || got.Summary != "events" || got.SummaryUntilID != messages[1].ID {
+				t.Fatal(got, err)
+			}
+		}
 	}
 }

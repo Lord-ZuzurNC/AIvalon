@@ -11,6 +11,9 @@ import (
 // ListCharacterCardsForSession / AttachCharacterToSession in
 // character_cards.go.
 type Session struct {
+	Summary             string
+	SummaryUntilID      int64
+	SummaryAuto         bool
 	ID                  int64
 	Title               string
 	BackendProfileID    int64
@@ -101,12 +104,19 @@ func CountSessions(db *sql.DB) (int, error) {
 
 func GetSession(db *sql.DB, id int64) (Session, error) {
 	var s Session
-	err := db.QueryRow(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted, background_image_path, background_fit, COALESCE(image_preset_id, 0) FROM sessions WHERE id = ?`, id).
-		Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.BackgroundFit, &s.ImagePresetID)
+	err := db.QueryRow(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted, background_image_path, background_fit, COALESCE(image_preset_id, 0), summary, summary_until_id, summary_auto FROM sessions WHERE id = ?`, id).
+		Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.BackgroundFit, &s.ImagePresetID, &s.Summary, &s.SummaryUntilID, &s.SummaryAuto)
 	if err != nil {
 		return Session{}, fmt.Errorf("getting session %d: %w", id, err)
 	}
 	return s, nil
+}
+
+func UpdateSessionSummary(db *sql.DB, id int64, text string) error {
+	if _, err := db.Exec(`UPDATE sessions SET summary = ? WHERE id = ?`, text, id); err != nil {
+		return fmt.Errorf("updating session %d summary: %w", id, err)
+	}
+	return nil
 }
 
 // UpdateSessionBackground sets (or clears, with "") the wallpaper shown
@@ -156,8 +166,8 @@ func CreateSession(db *sql.DB, s Session) (int64, error) {
 		lorebookID = s.LorebookID
 	}
 	res, err := db.Exec(
-		`INSERT INTO sessions (title, backend_profile_id, persona_id, lorebook_id, is_vaulted, image_preset_id) VALUES (?, ?, ?, ?, ?, ?)`,
-		s.Title, s.BackendProfileID, personaID, lorebookID, s.IsVaulted, nullID(s.ImagePresetID),
+		`INSERT INTO sessions (title, backend_profile_id, persona_id, lorebook_id, is_vaulted, image_preset_id, summary) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		s.Title, s.BackendProfileID, personaID, lorebookID, s.IsVaulted, nullID(s.ImagePresetID), s.Summary,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("creating session: %w", err)
@@ -346,7 +356,15 @@ func DeleteMessagesFrom(db *sql.DB, sessionID, fromMessageID int64) error {
 // in either session must not leak into the other. Returns the new
 // session's id so the handler can redirect straight into it.
 func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (int64, error) {
-	newSessionID, err := copySessionShell(db, sessionID, suffix)
+	original, err := GetSession(db, sessionID)
+	if err != nil {
+		return 0, err
+	}
+	if uptoMessageID != 0 && original.SummaryUntilID >= uptoMessageID {
+		original.Summary = ""
+		original.SummaryUntilID = 0
+	}
+	newSessionID, err := copySessionShell(db, original, suffix)
 	if err != nil {
 		return 0, err
 	}
@@ -355,8 +373,9 @@ func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (i
 	if err != nil {
 		return 0, fmt.Errorf("listing messages to branch: %w", err)
 	}
+	var until int64
 	for _, m := range messages {
-		if _, err := CreateMessage(db, ChatMessage{
+		copiedID, err := CreateMessage(db, ChatMessage{
 			SessionID:       newSessionID,
 			Role:            m.Role,
 			CharacterCardID: m.CharacterCardID,
@@ -364,14 +383,21 @@ func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (i
 			ImagePath:       m.ImagePath,
 			Stopped:         m.Stopped,
 			FinishReason:    m.FinishReason,
-		}); err != nil {
+		})
+		if err != nil {
 			return 0, fmt.Errorf("copying message %d into branch: %w", m.ID, err)
+		}
+		if m.ID <= original.SummaryUntilID {
+			until = copiedID
 		}
 		if m.ID == uptoMessageID {
 			break
 		}
 	}
 
+	if _, err := db.Exec("UPDATE sessions SET summary_until_id=?, summary_auto=? WHERE id=?", until, original.SummaryAuto, newSessionID); err != nil {
+		return 0, err
+	}
 	return newSessionID, nil
 }
 
@@ -381,44 +407,13 @@ func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (i
 // trying something risky in the original) rather than a specific-point
 // fork.
 func DuplicateSession(db *sql.DB, sessionID int64, suffix string) (int64, error) {
-	newSessionID, err := copySessionShell(db, sessionID, suffix)
-	if err != nil {
-		return 0, err
-	}
-
-	messages, err := ListMessages(db, sessionID)
-	if err != nil {
-		return 0, fmt.Errorf("listing messages to duplicate: %w", err)
-	}
-	for _, m := range messages {
-		if _, err := CreateMessage(db, ChatMessage{
-			SessionID:       newSessionID,
-			Role:            m.Role,
-			CharacterCardID: m.CharacterCardID,
-			Content:         m.Content,
-			ImagePath:       m.ImagePath,
-			Stopped:         m.Stopped,
-			FinishReason:    m.FinishReason,
-		}); err != nil {
-			return 0, fmt.Errorf("copying message %d into duplicate: %w", m.ID, err)
-		}
-	}
-
-	return newSessionID, nil
+	return BranchSession(db, sessionID, 0, suffix)
 }
 
-// copySessionShell is the part Branch and Duplicate share: a new
-// session with the original's backend profile/persona/lorebook and
-// attached characters, titled "<original> (suffix)". Neither caller's
-// message-copying logic lives here, since that's the one thing they do
-// differently (a cutoff vs. everything).
-func copySessionShell(db *sql.DB, sessionID int64, suffix string) (int64, error) {
-	original, err := GetSession(db, sessionID)
-	if err != nil {
-		return 0, err
-	}
-
+func copySessionShell(db *sql.DB, original Session, suffix string) (int64, error) {
+	sessionID := original.ID
 	newSessionID, err := CreateSession(db, Session{
+		Summary:          original.Summary,
 		Title:            fmt.Sprintf("%s (%s)", original.Title, suffix),
 		BackendProfileID: original.BackendProfileID,
 		PersonaID:        original.PersonaID,
@@ -441,4 +436,19 @@ func copySessionShell(db *sql.DB, sessionID int64, suffix string) (int64, error)
 	}
 
 	return newSessionID, nil
+}
+
+// SaveSummary checks both fields because a manual edit keeps the same cutoff.
+func SaveSummary(db *sql.DB, previous Session, text string, until int64) (bool, error) {
+	result, err := db.Exec("UPDATE sessions SET summary=?, summary_until_id=? WHERE id=? AND summary=? AND summary_until_id=?", text, until, previous.ID, previous.Summary, previous.SummaryUntilID)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+func SetSummaryAuto(db *sql.DB, id int64, auto bool) error {
+	_, err := db.Exec("UPDATE sessions SET summary_auto=? WHERE id=?", auto, id)
+	return err
 }

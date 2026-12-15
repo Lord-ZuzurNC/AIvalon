@@ -115,3 +115,29 @@ func TestSystemPromptPlaceholderMigration(t *testing.T) {
 	}
 	checkTemplate(oldTemplate)
 }
+
+func TestSummaryMigration(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	for _, prompt := range []string{"custom", "custom {{summary}} here"} {
+		if err := goose.DownTo(sqlDB, "migrations", 27); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec("UPDATE app_settings SET system_prompt_template = ?", prompt); err != nil {
+			t.Fatal(err)
+		}
+		if err := goose.Up(sqlDB, "migrations"); err != nil {
+			t.Fatal(err)
+		}
+		settings, err := GetAppSettings(sqlDB)
+		if !strings.Contains(prompt, "{{summary}}") {
+			prompt += "\n\n{{summary}}"
+		}
+		if err != nil || settings.SystemPromptTemplate != prompt {
+			t.Fatalf("got %q, %v", settings.SystemPromptTemplate, err)
+		}
+	}
+}
