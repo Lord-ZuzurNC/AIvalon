@@ -176,7 +176,7 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 			if !strings.Contains(body, `aria-label="Greeting 3/3"`) || !strings.Contains(body, `id="alt-next" type="button" aria-disabled="true"`) {
 				t.Fatal("incorrect controls on the final greeting")
 			}
-			prompt, _, _ := buildNarratorMessages("", db.DefaultPersona, listed, "", "", []db.ChatMessage{message}, 0, "en")
+			prompt, _, _ := buildNarratorMessages("", db.DefaultPersona, listed, "", "", db.GameState{}, []db.ChatMessage{message}, 0, "en")
 			if len(prompt) != 2 || prompt[1].Content != card.Name+": "+final {
 				t.Fatalf("prompt after selection: %+v", prompt)
 			}

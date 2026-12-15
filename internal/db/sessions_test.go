@@ -22,6 +22,14 @@ func TestSessionAndMessageCRUD(t *testing.T) {
 		t.Fatalf("CreateSession: %v", err)
 	}
 
+	state := GameState{Notes: []StateEntry{{Name: "key", Value: "value"}}}
+	if err := SetGameState(sqlDB, sessionID, state); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := GetSession(sqlDB, sessionID)
+	if err != nil || len(loaded.GameState.Notes) != 1 || loaded.GameState.Notes[0] != state.Notes[0] || loaded.GameStateSuggest {
+		t.Fatal(loaded, err)
+	}
 	if _, err := CreateMessage(sqlDB, ChatMessage{SessionID: sessionID, Role: "user", Content: "hi"}); err != nil {
 		t.Fatalf("CreateMessage (user): %v", err)
 	}
@@ -281,13 +289,16 @@ func TestBranchSummaryCutoff(t *testing.T) {
 	if ok, err := SaveSummary(database, s, "events", ids[1]); err != nil || !ok {
 		t.Fatal(err)
 	}
+	if err := SetGameState(database, id, GameState{Inventory: []StateEntry{{Name: "ring"}}}); err != nil {
+		t.Fatal(err)
+	}
 	for _, mid := range ids {
 		branch, err := BranchSession(database, id, mid, "branch")
 		if err != nil {
 			t.Fatal(err)
 		}
 		got, err := GetSession(database, branch)
-		if err != nil || got.SummaryAuto {
+		if err != nil || got.SummaryAuto || len(got.GameState.Inventory) != 1 || got.GameState.Inventory[0].Name != "ring" {
 			t.Fatal(got, err)
 		}
 		if mid <= ids[1] {

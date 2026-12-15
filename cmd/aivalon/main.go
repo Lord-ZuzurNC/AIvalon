@@ -282,6 +282,7 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	mux.HandleFunc("POST /chat/{id}/messages/{messageID}/delete", chat.DeleteMessage)
 	mux.HandleFunc("POST /chat/{id}/background", chat.SetBackground)
 	chat.RegisterSummaryRoutes(mux)
+	chat.RegisterGameStateRoutes(mux)
 	mux.HandleFunc("POST /chat/{id}/messages/{messageID}/alternative", chat.SelectAlternative)
 	mux.HandleFunc("POST /chat/{id}/stop", chat.StopReply)
 	mux.HandleFunc("GET /chat/{id}/stream", chat.Stream)

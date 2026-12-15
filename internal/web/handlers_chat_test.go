@@ -60,7 +60,7 @@ func TestBuildNarratorPrompt(t *testing.T) {
 	persona := db.Persona{Name: "Asteroid Destroyer", Description: "a curious engineer"}
 	merlin := db.CharacterCard{Name: "Merlin", Description: "An ancient wizard."}
 	merlinette := db.CharacterCard{Name: "Merlinette", Description: "His apprentice."}
-	prompt := buildNarratorPrompt(db.DefaultSystemPromptTemplate, persona, []db.CharacterCard{merlin, merlinette}, "", "", "en")
+	prompt := buildNarratorPrompt(db.DefaultSystemPromptTemplate, persona, []db.CharacterCard{merlin, merlinette}, "", "", db.GameState{}, "en")
 
 	// This is the whole point of the narrator redesign: the prompt must
 	// explicitly allow narrating MULTIPLE characters and MUST forbid
@@ -81,7 +81,7 @@ func TestBuildNarratorPromptWithNoCharacters(t *testing.T) {
 	// the world/narrator, acting as a free-form GM that invents whoever
 	// the scene needs instead of being told about fixed cards.
 	persona := db.Persona{Name: "Asteroid Destroyer"}
-	prompt := buildNarratorPrompt(db.DefaultSystemPromptTemplate, persona, nil, "", "", "en")
+	prompt := buildNarratorPrompt(db.DefaultSystemPromptTemplate, persona, nil, "", "", db.GameState{}, "en")
 	for _, want := range []string{"game master", "inventing names", "consistent"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("narrator prompt (no characters) missing %q:\n%s", want, prompt)
@@ -99,7 +99,7 @@ func TestBuildNarratorPromptWithCustomTemplate(t *testing.T) {
 	custom := "Narrator mode. Player: {{persona_name}}. Cast: {{characters}}. Lore: {{lorebook}}."
 	persona := db.Persona{Name: "Z"}
 	merlin := db.CharacterCard{Name: "Merlin", Description: "A wizard."}
-	got := buildNarratorPrompt(custom, persona, []db.CharacterCard{merlin}, "The tower is warded", "", "en")
+	got := buildNarratorPrompt(custom, persona, []db.CharacterCard{merlin}, "The tower is warded", "", db.GameState{}, "en")
 	want := "Narrator mode. Player: Z. Cast: These are the fixed characters who live in this world, as described by their character cards:\nMerlin: A wizard.. Lore: The tower is warded."
 	want += "\n\n" + strings.ReplaceAll(db.PersonaTurnInstruction, "{{user}}", "Z")
 	if got != want {
@@ -129,7 +129,7 @@ func TestLanguageInstruction(t *testing.T) {
 
 	custom := "Narrator mode. Player: {{persona_name}}."
 	persona := db.Persona{Name: "Z"}
-	got := buildNarratorPrompt(custom, persona, nil, "", "", "fr")
+	got := buildNarratorPrompt(custom, persona, nil, "", "", db.GameState{}, "fr")
 	if !strings.HasPrefix(got, instr) {
 		t.Fatalf("buildNarratorPrompt with language=fr didn't prepend the instruction:\n%s", got)
 	}
@@ -229,7 +229,7 @@ func TestTruncateHistoryToBudget(t *testing.T) {
 
 func TestBuildNarratorMessagesKeepsSystemPromptOverBudget(t *testing.T) {
 	history := []db.ChatMessage{{Role: "user", Content: "old"}, {Role: "narrator", Content: "reply"}, {Role: "user", Content: "latest"}}
-	msgs, dropped, over := buildNarratorMessages("a very long system prompt that is over budget by itself", db.DefaultPersona, nil, "", "", history, 10, "en")
+	msgs, dropped, over := buildNarratorMessages("a very long system prompt that is over budget by itself", db.DefaultPersona, nil, "", "", db.GameState{}, history, 10, "en")
 	if msgs[0].Role != "system" || !strings.Contains(msgs[0].Content, "very long system prompt") {
 		t.Fatalf("system message must be first and untouched, got %+v", msgs[0])
 	}
@@ -1032,7 +1032,7 @@ func TestNarratorCardPlaceholders(t *testing.T) {
 	persona := db.Persona{Name: "Z", Description: "a pilot"}
 	cards := []db.CharacterCard{{Name: "Lily and Ember"}, {Name: "Veyra"}, {Name: "Tam"}}
 	for count, want := range []string{"", "Lily and Ember", "Lily and Ember and Veyra", "Lily and Ember, Veyra and Tam"} {
-		prompt := buildNarratorPrompt("{{User}}/{{persona_name}}; {{user_description}}/{{persona_description}}; [{{CHAR}}]", persona, cards[:count], "", "", "en")
+		prompt := buildNarratorPrompt("{{User}}/{{persona_name}}; {{user_description}}/{{persona_description}}; [{{CHAR}}]", persona, cards[:count], "", "", db.GameState{}, "en")
 		if !strings.HasPrefix(prompt, "Z/Z; a pilot/a pilot; ["+want+"]\n\n") {
 			t.Errorf("unexpected prompt with %d cards: %q", count, prompt)
 		}
@@ -1085,14 +1085,14 @@ func TestModelContextBudget(t *testing.T) {
 }
 
 func TestNarratorSummaryBudget(t *testing.T) {
-	empty := buildNarratorPrompt(db.DefaultSystemPromptTemplate, db.DefaultPersona, nil, "lore", "", "en")
+	empty := buildNarratorPrompt(db.DefaultSystemPromptTemplate, db.DefaultPersona, nil, "lore", "", db.GameState{}, "en")
 	if strings.Contains(empty, "Story so far:") || strings.Contains(empty, "{{summary}}") {
 		t.Fatal(empty)
 	}
 	history := []db.ChatMessage{{Role: "user", Content: "old"}, {Role: "user", Content: "go"}}
 	budget := len([]rune(empty)) + 5
 	for _, summary := range []string{"", "The queen returned."} {
-		msgs, dropped, _ := buildNarratorMessages(db.DefaultSystemPromptTemplate, db.DefaultPersona, nil, "lore", summary, history, budget, "en")
+		msgs, dropped, _ := buildNarratorMessages(db.DefaultSystemPromptTemplate, db.DefaultPersona, nil, "lore", summary, db.GameState{}, history, budget, "en")
 		if summary == "" && dropped != 0 || summary != "" && (dropped != 1 || !strings.Contains(msgs[0].Content, "lore\n\nStory so far:\n"+summary)) {
 			t.Fatalf("dropped %d, prompt %q", dropped, msgs[0].Content)
 		}

@@ -61,12 +61,14 @@ const PersonaTurnInstruction = "{{user}} is played by the user, never by you. Ne
 const legacyPersonaRule = "- Never write {{user}}'s actions, words, or decisions — only react to what they actually said.\n"
 
 var defaultBeforeSummary = strings.Replace(legacySystemPromptTemplate, legacyPersonaRule, "", 1) + "\n\n" + PersonaTurnInstruction
-var DefaultSystemPromptTemplate = strings.Replace(defaultBeforeSummary, "{{lorebook}}", "{{lorebook}}\n\n{{summary}}", 1)
+var defaultBeforeGameState = strings.Replace(defaultBeforeSummary, "{{lorebook}}", "{{lorebook}}\n\n{{summary}}", 1)
+var DefaultSystemPromptTemplate = strings.Replace(defaultBeforeGameState, "{{summary}}", "{{summary}}\n\n{{game_state}}", 1)
 
-// Migration 28 appends the placeholder to both seeded and previously saved defaults.
+// Migrations 28 and 30 append placeholders to both seeded and previously saved defaults.
 func isDefaultPrompt(template string) bool {
+	template = strings.TrimSuffix(template, "\n\n{{game_state}}")
 	base := strings.TrimSuffix(template, "\n\n{{summary}}")
-	return base == legacySystemPromptTemplate || base == defaultBeforeSummary
+	return template == defaultBeforeGameState || base == legacySystemPromptTemplate || base == defaultBeforeSummary
 }
 
 var personaPlaceholderAliases = strings.NewReplacer(

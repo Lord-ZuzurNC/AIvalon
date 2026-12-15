@@ -33,8 +33,8 @@ Today: when the history doesn't fit, the oldest messages are dropped and the mod
 | 3.2 ✅ (v0.4-beta-1) | Story summary, storage and display: `sessions.summary` + "Summary" box in Story → Summary, editable by hand, sent in the system prompt through a new `{{summary}}` placeholder (added to the default prompt; existing prompts get it appended by a migration). | Editing the summary changes the next reply's prompt. |
 | 3.3 ✅ (v0.4-beta-1) | Automatic summary: when the trim would drop messages, the model first summarises them into the summary (after the reply finishes, never blocking it; one at a time per chat). The summary's own size is capped; when it grows past the cap it is condensed. | Long chat: the trim notice says "summarised" instead of "forgotten"; summary stays under its cap. |
 | 3.4 ✅ (v0.4-beta-1) | Summary controls: "Regenerate summary" and "Pause automatic summary" per chat; branch chats copy the summary up to the branch point. | Branch keeps the right summary. |
-| 3.5 | Game State, storage and display: per-chat key/value lists (Quests, Inventory, Relationships, Notes) in a new Story tab, edited by hand, sent through `{{game_state}}`. | Edits show up in the next prompt. |
-| 3.6 | Game State suggestions: after a reply, the model proposes changes (a quest finished, an item gained) as a small "Accept / Dismiss" list. Nothing changes without the player. | Wrong suggestions can be dismissed; accepted ones are saved. |
+| 3.5 ✅ (v0.4-beta-3) | Game State, storage and display: per-chat key/value lists (Quests, Inventory, Relationships, Notes) in a new Story tab, edited by hand, sent through `{{game_state}}`. | Edits show up in the next prompt. |
+| 3.6 ✅ (v0.4-beta-3) | Game State suggestions: after a reply, the model proposes changes (a quest finished, an item gained) as a small "Accept / Dismiss" list. Nothing changes without the player. | Wrong suggestions can be dismissed; accepted ones are saved. |
 | 3.7 (later) | Search-based memory (RAG): only if 3.1–3.6 aren't enough. Needs an embedding model running beside the chat model. | Decided after using 3.3 on long campaigns. |
 
 ## 4. Merlin's AIrena (benchmark)
@@ -56,6 +56,6 @@ Built after 1 and 3, so it grades the app as people use it.
 2. 3.1 + 3.2 (quick memory wins, no automation).
 3. 3.3 + 3.4 (automatic summary).
 4. 2.1–2.3 (catalogue basics).
-5. 3.5 + 3.6 (Game State).
+5. 3.5 + 3.6 (Game State). ✅ v0.4-beta-3
 6. 2.4, then 4.1–4.4.
 7. 4.5 + 4.6.

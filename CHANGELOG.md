@@ -2,6 +2,13 @@
 
 Newest release first.
 
+## v0.4-beta-3
+
+Game State: quests, inventory, relationships and notes for each chat.
+
+- **Story → Game state** keeps quests, inventory, relationships and notes for each chat. The narrator sees your saved entries with every reply. Branches start with the latest game state, even when you branch from an earlier message. Database migrations run automatically on start (now at version 30).
+- **Suggest now** asks the model to propose changes from the last four messages. Accept or dismiss them individually or all at once. Nothing changes until you accept. "Suggest updates after each reply" does it automatically; it is off by default because it adds one model call per reply. Small local models make rougher suggestions, so check them before accepting.
+
 ## v0.4-beta-2
 
 Model catalogue, first part.

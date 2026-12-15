@@ -122,7 +122,10 @@ func TestSummaryMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sqlDB.Close()
-	for _, prompt := range []string{"custom", "custom {{summary}} here"} {
+	if settings, err := GetAppSettings(sqlDB); err != nil || !strings.Contains(settings.SystemPromptTemplate, "{{game_state}}") {
+		t.Fatal(settings, err)
+	}
+	for _, prompt := range []string{"custom", "custom {{summary}} here", "custom {{GAME_STATE}} here"} {
 		if err := goose.DownTo(sqlDB, "migrations", 27); err != nil {
 			t.Fatal(err)
 		}
@@ -135,6 +138,9 @@ func TestSummaryMigration(t *testing.T) {
 		settings, err := GetAppSettings(sqlDB)
 		if !strings.Contains(prompt, "{{summary}}") {
 			prompt += "\n\n{{summary}}"
+		}
+		if !strings.Contains(strings.ToLower(prompt), "{{game_state}}") {
+			prompt += "\n\n{{game_state}}"
 		}
 		if err != nil || settings.SystemPromptTemplate != prompt {
 			t.Fatalf("got %q, %v", settings.SystemPromptTemplate, err)

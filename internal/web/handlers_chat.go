@@ -1206,7 +1206,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 			budget = max(1, budget-utf8.RuneCountInString(instruction))
 		}
 	}
-	chatMessages, dropped, stillOverBudget := buildNarratorMessages(settings.SystemPromptTemplate, persona, characters, lorebookContent, session.Summary, history, budget, settings.Language)
+	chatMessages, dropped, stillOverBudget := buildNarratorMessages(settings.SystemPromptTemplate, persona, characters, lorebookContent, session.Summary, session.GameState, history, budget, settings.Language)
 	if continuing {
 		chatMessages = append(chatMessages, llmclient.Message{Role: "user", Content: instruction})
 	}
@@ -1320,6 +1320,9 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		return db.ChatMessage{}, false
 	}
 	h.setReplyFailure(session.ID, chatReplyFailure{})
+	if session.GameStateSuggest && !msg.Stopped {
+		h.startSuggestions(session.ID)
+	}
 	if session.SummaryAuto && dropped > 0 && !msg.Stopped {
 		h.startSummary(summaryJob{session: session, profile: profile, persona: persona, characters: characters, history: history, dropped: dropped, budget: budget, language: settings.Language})
 	}
@@ -1352,8 +1355,8 @@ func modelContextBudget(params map[string]float64, fallback int) int {
 // budgetChars (0 = unlimited) caps the
 // total size — see truncateHistoryToBudget. The second return value is
 // how many of the oldest history messages were left out to fit.
-func buildNarratorMessages(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, summary string, history []db.ChatMessage, budgetChars int, language string) ([]llmclient.Message, int, bool) {
-	system := llmclient.Message{Role: "system", Content: buildNarratorPrompt(template, persona, characters, lorebookContent, summary, language)}
+func buildNarratorMessages(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, summary string, state db.GameState, history []db.ChatMessage, budgetChars int, language string) ([]llmclient.Message, int, bool) {
+	system := llmclient.Message{Role: "system", Content: buildNarratorPrompt(template, persona, characters, lorebookContent, summary, state, language)}
 	mapped := make([]llmclient.Message, 0, len(history))
 	for _, m := range history {
 		if m.Role == "image" {
@@ -1513,13 +1516,13 @@ func stripTrailingRepeats(s, pattern string) string {
 //
 // {{lorebook}} resolves to whichever of the session's attached
 // Lorebook's entries are active this turn (see resolveLorebookContent),
-// or "" for a session with none attached. {{summary}} includes its
-// heading only when the session has a nonblank summary.
+// or "" for a session with none attached. {{summary}} and {{game_state}}
+// include their headings only when they have content.
 //
 // language (AppSettings.Language) prepends languageInstruction ahead
 // of the whole template — see that function's own doc comment for why
 // it's a preamble rather than a template placeholder.
-func buildNarratorPrompt(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, summary, language string) string {
+func buildNarratorPrompt(template string, persona db.Persona, characters []db.CharacterCard, lorebookContent, summary string, state db.GameState, language string) string {
 	names := make([]string, 0, len(characters))
 	for _, card := range characters {
 		names = append(names, card.Name)
@@ -1537,8 +1540,9 @@ func buildNarratorPrompt(template string, persona db.Persona, characters []db.Ch
 		summary = "Story so far:\n" + summary
 	}
 	values := map[string]string{
-		"{{summary}}": summary,
-		"{{user}}":    persona.Name, "{{persona_name}}": persona.Name,
+		"{{summary}}":    summary,
+		"{{game_state}}": renderGameState(state),
+		"{{user}}":       persona.Name, "{{persona_name}}": persona.Name,
 		"{{user_description}}": persona.Description, "{{persona_description}}": persona.Description,
 		"{{char}}":       cast,
 		"{{characters}}": renderCharactersBlock(characters, persona.Name),

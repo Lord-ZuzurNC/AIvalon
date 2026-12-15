@@ -154,7 +154,7 @@ func (h ChatHandlers) rebuildJob(s db.Session) (summaryJob, error) {
 	if err != nil {
 		return j, err
 	}
-	_, j.dropped, _ = buildNarratorMessages(settings.SystemPromptTemplate, j.persona, j.characters, lore, "", j.history, j.budget, j.language)
+	_, j.dropped, _ = buildNarratorMessages(settings.SystemPromptTemplate, j.persona, j.characters, lore, "", s.GameState, j.history, j.budget, j.language)
 	return j, nil
 }
 

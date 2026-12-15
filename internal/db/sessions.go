@@ -11,6 +11,14 @@ import (
 // ListCharacterCardsForSession / AttachCharacterToSession in
 // character_cards.go.
 type Session struct {
+	GameState            GameState
+	GameStateSuggest     bool
+	GameStateSuggestions []StateChange
+
+	// Keep the exact stored JSON for optimistic updates during review.
+	gameStateJSON   string
+	suggestionsJSON string
+
 	Summary             string
 	SummaryUntilID      int64
 	SummaryAuto         bool
@@ -104,8 +112,11 @@ func CountSessions(db *sql.DB) (int, error) {
 
 func GetSession(db *sql.DB, id int64) (Session, error) {
 	var s Session
-	err := db.QueryRow(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted, background_image_path, background_fit, COALESCE(image_preset_id, 0), summary, summary_until_id, summary_auto FROM sessions WHERE id = ?`, id).
-		Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.BackgroundFit, &s.ImagePresetID, &s.Summary, &s.SummaryUntilID, &s.SummaryAuto)
+	err := db.QueryRow(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted, background_image_path, background_fit, COALESCE(image_preset_id, 0), summary, summary_until_id, summary_auto, game_state, game_state_suggest, game_state_suggestions FROM sessions WHERE id = ?`, id).
+		Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.BackgroundFit, &s.ImagePresetID, &s.Summary, &s.SummaryUntilID, &s.SummaryAuto, &s.gameStateJSON, &s.GameStateSuggest, &s.suggestionsJSON)
+	if err == nil {
+		err = s.parseGameState()
+	}
 	if err != nil {
 		return Session{}, fmt.Errorf("getting session %d: %w", id, err)
 	}
@@ -166,8 +177,8 @@ func CreateSession(db *sql.DB, s Session) (int64, error) {
 		lorebookID = s.LorebookID
 	}
 	res, err := db.Exec(
-		`INSERT INTO sessions (title, backend_profile_id, persona_id, lorebook_id, is_vaulted, image_preset_id, summary) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		s.Title, s.BackendProfileID, personaID, lorebookID, s.IsVaulted, nullID(s.ImagePresetID), s.Summary,
+		`INSERT INTO sessions (title, backend_profile_id, persona_id, lorebook_id, is_vaulted, image_preset_id, summary, game_state, game_state_suggest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.Title, s.BackendProfileID, personaID, lorebookID, s.IsVaulted, nullID(s.ImagePresetID), s.Summary, s.GameState.stored(), s.GameStateSuggest,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("creating session: %w", err)
@@ -413,6 +424,9 @@ func DuplicateSession(db *sql.DB, sessionID int64, suffix string) (int64, error)
 func copySessionShell(db *sql.DB, original Session, suffix string) (int64, error) {
 	sessionID := original.ID
 	newSessionID, err := CreateSession(db, Session{
+		// Even an earlier branch gets the latest state. There is no per-message state history.
+		GameState:        original.GameState,
+		GameStateSuggest: original.GameStateSuggest,
 		Summary:          original.Summary,
 		Title:            fmt.Sprintf("%s (%s)", original.Title, suffix),
 		BackendProfileID: original.BackendProfileID,
