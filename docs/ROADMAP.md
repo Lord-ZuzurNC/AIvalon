@@ -13,13 +13,13 @@ Status: ✅ done · 🔨 in progress · ⬜ planned
 | 1.3 ✅ | Local llama.cpp: per-model context written to a `--models-preset` file at start, when the installed llama.cpp supports it. Applies after `aivalon -r`. | `aivalon -c` and llama-server.log show the right context per model. |
 | 1.4 ✅ | New installs get the defaults on the local llama.cpp profile. | Fresh database shows them in the form. |
 
-## 2. Model catalogue
+## 2. Model catalogue 🔨 (2.1–2.3 in v0.4-beta-2)
 
 | Step | What | Check |
 |---|---|---|
-| 2.1 | `web/static/models/catalogue.json`: the schema (id, name, author, architecture, parameters, repository, file-name patterns, recommended quantization / VRAM / context, capabilities, recommended settings, tags, benchmark status) and 3–5 entries checked by hand on their Hugging Face pages. Loaded and validated at start; a bad file logs and is ignored. | Unit test on the loader; app starts with a broken file. |
-| 2.2 | Match local models to entries by file name (pattern + quantization suffix). Show a small card on the AI model form: VRAM, quantization, context, tags, link to the repository. | A known GGUF shows its card; an unknown one shows nothing. |
-| 2.3 | "Use recommended settings" button: fills the form fields from the entry (still editable, nothing saved until Save). | Button fills, Cancel discards. |
+| 2.1 ✅ (v0.4-beta-2) | `web/static/models/catalogue.json`: the schema (id, name, author, architecture, parameters, repository, file-name patterns, recommended quantization / VRAM / context, capabilities, recommended settings, tags, benchmark status) and 3–5 entries checked by hand on their Hugging Face pages. Loaded and validated at start; a bad file logs and is ignored. | Unit test on the loader; app starts with a broken file. |
+| 2.2 ✅ (v0.4-beta-2) | Match local models to entries by file name (pattern + quantization suffix). Show a small card on the AI model form: VRAM, quantization, context, tags, link to the repository. | A known GGUF shows its card; an unknown one shows nothing. |
+| 2.3 ✅ (v0.4-beta-2) | "Use recommended settings" button: fills the form fields from the entry (still editable, nothing saved until Save). | Button fills, Cancel discards. |
 | 2.4 | Catalogue page (Settings → Models catalogue): browse entries, filter by VRAM and tags, mark the ones already installed. No downloading. | Filters work; installed ones marked. |
 | 2.5 (later) | Optional download of a catalogue model into the models folder (user confirms, size shown, resumable). | Only after 2.1–2.4 are used for a while. |
 

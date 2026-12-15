@@ -9,6 +9,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
@@ -17,7 +18,13 @@ import (
 // *sql.DB, so a small receiver is less repetition than threading it through
 // every function signature.
 type SettingsHandlers struct {
-	DB *sql.DB
+	DB        *sql.DB
+	Catalogue catalogue.Catalogue
+}
+
+func (h SettingsHandlers) ModelCard(w http.ResponseWriter, r *http.Request) {
+	model, quant := h.Catalogue.Match(r.URL.Query().Get("model"))
+	render(w, r, modelCard(model, quant))
 }
 
 func (h SettingsHandlers) List(w http.ResponseWriter, r *http.Request) {

@@ -1203,6 +1203,26 @@ html.sidebar-collapsed #sidebar-toggle {
 	color: var(--danger-rose);
 }
 
+.model-card {
+	margin-bottom: 1rem;
+	padding: 0.75rem;
+	background: var(--pico-card-background-color);
+	border: 1px solid var(--pico-muted-border-color);
+	border-radius: var(--pico-border-radius);
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
+}
+
+.model-card small {
+	margin-right: 0.6rem;
+	color: var(--pico-muted-color);
+}
+
+.model-card .test-row {
+	flex-wrap: wrap;
+	margin-bottom: 0;
+}
+
 .test-row {
 	display: flex;
 	align-items: center;

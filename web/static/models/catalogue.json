@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "rocinante-x-12b-v1",
+      "name": "Rocinante X 12B v1",
+      "author": "TheDrummer",
+      "architecture": "Mistral Nemo 12B finetune",
+      "parameters": "12B",
+      "repository": "https://huggingface.co/TheDrummer/Rocinante-X-12B-v1",
+      "gguf_repository": "https://huggingface.co/TheDrummer/Rocinante-X-12B-v1-GGUF",
+      "file_patterns": [
+        "Rocinante-X-12B-v1"
+      ],
+      "quantizations": [
+        {
+          "name": "Q4_K_M",
+          "size_gb": 7.48,
+          "vram_gb_estimate": 10.0
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 8.73,
+          "vram_gb_estimate": 11.0
+        },
+        {
+          "name": "Q6_K",
+          "size_gb": 10.1,
+          "vram_gb_estimate": 12.5
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 13,
+          "vram_gb_estimate": 15.5
+        }
+      ],
+      "recommended_quantization": "Q4_K_M",
+      "recommended_context": 16384,
+      "max_context": 0,
+      "chat_template": "Mistral v3 Tekken or Metharme",
+      "languages": [],
+      "license": "",
+      "capabilities": [
+        "roleplay"
+      ],
+      "tags": [
+        "roleplay",
+        "creative"
+      ],
+      "recommended_settings": {
+        "temperature": 0.85,
+        "top_p": 0.95,
+        "top_k": 40,
+        "min_p": 0.05,
+        "repeat_penalty": 1.05,
+        "max_tokens": 1024,
+        "context_size": 16384
+      },
+      "settings_source": "aivalon-default",
+      "benchmark_status": "not-run"
+    },
+    {
+      "id": "stheno-3.4-8b",
+      "name": "Llama 3.1 8B Stheno v3.4",
+      "author": "Sao10K",
+      "architecture": "Llama 3.1",
+      "parameters": "8B",
+      "repository": "https://huggingface.co/Sao10K/Llama-3.1-8B-Stheno-v3.4",
+      "gguf_repository": "https://huggingface.co/bartowski/Llama-3.1-8B-Stheno-v3.4-GGUF",
+      "file_patterns": [
+        "Stheno-v3.4"
+      ],
+      "quantizations": [
+        {
+          "name": "Q4_K_M",
+          "size_gb": 4.92,
+          "vram_gb_estimate": 6.5
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 5.73,
+          "vram_gb_estimate": 7.0
+        },
+        {
+          "name": "Q6_K",
+          "size_gb": 6.6,
+          "vram_gb_estimate": 8.0
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 8.54,
+          "vram_gb_estimate": 10.0
+        }
+      ],
+      "recommended_quantization": "Q6_K",
+      "recommended_context": 8192,
+      "max_context": 0,
+      "chat_template": "Llama 3",
+      "languages": [
+        "en"
+      ],
+      "license": "cc-by-nc-4.0",
+      "capabilities": [],
+      "tags": [
+        "roleplay",
+        "small"
+      ],
+      "recommended_settings": {
+        "temperature": 0.85,
+        "top_p": 0.95,
+        "top_k": 40,
+        "min_p": 0.05,
+        "repeat_penalty": 1.05,
+        "max_tokens": 1024,
+        "context_size": 8192
+      },
+      "settings_source": "aivalon-default",
+      "benchmark_status": "not-run"
+    },
+    {
+      "id": "qwen2.5-3b-instruct",
+      "name": "Qwen2.5 3B Instruct",
+      "author": "Qwen",
+      "architecture": "Qwen2.5",
+      "parameters": "3B",
+      "repository": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct",
+      "gguf_repository": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
+      "file_patterns": [
+        "Qwen2.5-3B-Instruct"
+      ],
+      "quantizations": [
+        {
+          "name": "Q4_K_M",
+          "size_gb": 2.1,
+          "vram_gb_estimate": 3.5
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 2.44,
+          "vram_gb_estimate": 4.0
+        },
+        {
+          "name": "Q6_K",
+          "size_gb": 2.79,
+          "vram_gb_estimate": 4.5
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 3.62,
+          "vram_gb_estimate": 5.0
+        }
+      ],
+      "recommended_quantization": "Q4_K_M",
+      "recommended_context": 8192,
+      "max_context": 32768,
+      "chat_template": "ChatML",
+      "languages": [
+        "en",
+        "fr",
+        "zh",
+        "es",
+        "de",
+        "it",
+        "pt",
+        "ru",
+        "ja",
+        "ko"
+      ],
+      "license": "qwen-research",
+      "capabilities": [],
+      "tags": [
+        "general",
+        "small",
+        "multilingual"
+      ],
+      "recommended_settings": {
+        "temperature": 0.85,
+        "top_p": 0.95,
+        "top_k": 40,
+        "min_p": 0.05,
+        "repeat_penalty": 1.05,
+        "max_tokens": 1024,
+        "context_size": 8192
+      },
+      "settings_source": "aivalon-default",
+      "benchmark_status": "not-run"
+    },
+    {
+      "id": "cydonia-24b-v4.1",
+      "name": "Cydonia 24B v4.1",
+      "author": "TheDrummer",
+      "architecture": "Mistral Small 24B",
+      "parameters": "24B",
+      "repository": "https://huggingface.co/TheDrummer/Cydonia-24B-v4.1",
+      "gguf_repository": "https://huggingface.co/bartowski/TheDrummer_Cydonia-24B-v4.1-GGUF",
+      "file_patterns": [
+        "Cydonia-24B-v4.1"
+      ],
+      "quantizations": [
+        {
+          "name": "Q4_K_M",
+          "size_gb": 14.33,
+          "vram_gb_estimate": 18.0
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 16.76,
+          "vram_gb_estimate": 20.5
+        },
+        {
+          "name": "Q6_K",
+          "size_gb": 19.35,
+          "vram_gb_estimate": 23.0
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 25.05,
+          "vram_gb_estimate": 28.5
+        }
+      ],
+      "recommended_quantization": "Q4_K_M",
+      "recommended_context": 16384,
+      "max_context": 0,
+      "chat_template": "Mistral v7 Tekken",
+      "languages": [],
+      "license": "",
+      "capabilities": [],
+      "tags": [
+        "roleplay",
+        "creative",
+        "large"
+      ],
+      "recommended_settings": {
+        "temperature": 0.85,
+        "top_p": 0.95,
+        "top_k": 40,
+        "min_p": 0.05,
+        "repeat_penalty": 1.05,
+        "max_tokens": 1024,
+        "context_size": 16384
+      },
+      "settings_source": "aivalon-default",
+      "benchmark_status": "not-run"
+    }
+  ]
+}

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/web"
@@ -228,7 +229,12 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 
 	mux.HandleFunc("GET /about", web.About)
 
-	settings := web.SettingsHandlers{DB: sqlDB}
+	models, err := catalogue.Load("web/static/models/catalogue.json")
+	if err != nil {
+		log.Printf("model catalogue: %v (continuing without recommendations)", err)
+	}
+	settings := web.SettingsHandlers{DB: sqlDB, Catalogue: models}
+	mux.HandleFunc("GET /settings/model-card", settings.ModelCard)
 	mux.HandleFunc("GET /settings", settings.List)
 	mux.HandleFunc("POST /settings/backend-profiles", settings.Create)
 	mux.HandleFunc("GET /settings/backend-profiles/{id}/edit", settings.EditForm)

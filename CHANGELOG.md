@@ -2,6 +2,14 @@
 
 Newest release first.
 
+## v0.4-beta-2
+
+Model catalogue, first part.
+
+- **Known models get a card.** On the AI model form, a model AIvalon knows (Rocinante X 12B, Stheno v3.4 8B, Qwen2.5 3B Instruct, Cydonia 24B v4.1) shows a small card under its name: the quantization read from the file name and its size, an estimate of the VRAM it needs, the recommended context, the chat template, tags and a link to its Hugging Face page. Unknown models show nothing.
+- **Use recommended settings.** A button on the card fills the generation settings and context size. You can still change them, and nothing is saved until you press Save. The model pages give no sampler settings, so for now these are AIvalon's defaults.
+- **Fix:** the Settings page no longer raises a script error when it opens.
+
 ## v0.4-beta-1
 
 Light theme, more model settings, and story memory. First step towards Merlin's AIrena (see docs/ROADMAP.md).

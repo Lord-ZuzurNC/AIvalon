@@ -1,9 +1,11 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 
+	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
@@ -210,6 +212,7 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 			</dialog>
 		</div>
 	</div>
+	@tabsScript()
 	<script>
 		// Settings tabs: plain [hidden] + aria-selected toggling, no
 		// framework — see templates.templ's tabsScript() for the shared
@@ -230,7 +233,6 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 			}
 		})();
 	</script>
-	@tabsScript()
 }
 
 templ systemPromptForm(template string) {
@@ -317,6 +319,7 @@ templ backendProfileForm(editing *db.BackendProfile) {
 		<div id="model-field">
 			@modelFieldInput(model)
 		</div>
+		<div id="model-card" aria-live="polite"></div>
 		<label>
 			{ i18n.T(ctx, "settings.field_api_key") }
 			if hasKey {
@@ -499,13 +502,46 @@ templ personaForm(editing *db.Persona) {
 	</form>
 }
 
+templ modelCard(model *catalogue.Model, quant string) {
+	if model != nil {
+		{{
+		q := model.Quantization(quant)
+		fallback := q.Name == ""
+		if fallback {
+			q = model.Quantization(model.RecommendedQuantization)
+		}
+		settings, _ := json.Marshal(model.RecommendedSettings)
+		}}
+		<div class="model-card">
+			<div><strong>{ model.Name }</strong> · { model.Author } · { model.Parameters }</div>
+			<div>
+				if fallback {
+					{ i18n.T(ctx, "settings.model_recommended_quant") }
+				}
+				{ q.Name } · { fmt.Sprintf(i18n.T(ctx, "settings.model_size"), q.SizeGB, q.VRAM) }
+			</div>
+			<div>{ fmt.Sprintf(i18n.T(ctx, "settings.model_context"), model.RecommendedContext) }</div>
+			<div>{ fmt.Sprintf(i18n.T(ctx, "settings.model_template"), model.ChatTemplate) }</div>
+			<div>
+				for _, tag := range model.Tags {
+					<small>{ i18n.T(ctx, "settings.model_tag_" + tag) }</small>
+				}
+			</div>
+			<div class="test-row">
+				<a href={ model.Repository } target="_blank" rel="noopener">{ i18n.T(ctx, "settings.model_page") }</a>
+				<button type="button" class="secondary" data-settings={ string(settings) } hx-on:click="for (const [key, value] of Object.entries(JSON.parse(this.dataset.settings))) { const input = this.form.elements.namedItem(key); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }">{ i18n.T(ctx, "settings.model_use_settings") }</button>
+			</div>
+		</div>
+	}
+}
+
 // modelFieldInput is the plain free-text Model field — the default
 // state, and what a page reload always falls back to (the dropdown
 // below is a client-side convenience, never persisted on its own).
 templ modelFieldInput(model string) {
 	<label>
 		{ i18n.T(ctx, "settings.field_model") }
-		<input type="text" name="model" value={ model } placeholder="llama3.1 (some backends ignore this)"/>
+		<input type="text" name="model" hx-get="/settings/model-card" hx-target="#model-card" hx-sync="#model-card:replace" hx-params="model" hx-trigger="load, input changed delay:250ms, change" value={ model } placeholder="llama3.1 (some backends ignore this)"/>
 	</label>
 }
 
@@ -522,7 +558,7 @@ templ modelFieldSelect(current string, models []string) {
 	{{ currentInList := false }}
 	<label>
 		{ i18n.T(ctx, "settings.field_model") }
-		<select name="model">
+		<select name="model" hx-get="/settings/model-card" hx-target="#model-card" hx-sync="#model-card:replace" hx-params="model" hx-trigger="load, change">
 			<option value="" selected?={ current == "" }>{ i18n.T(ctx, "settings.model_default_option") }</option>
 			for _, m := range models {
 				<option value={ m } selected?={ m == current }>{ m }</option>
