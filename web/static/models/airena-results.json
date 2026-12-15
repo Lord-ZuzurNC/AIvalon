@@ -1,1 +1,2374 @@
-{"version":1,"machine":"","results":[]}
+{
+  "version": 2,
+  "exported_at": "2026-12-15T17:53:40.899895507Z",
+  "results": [
+    {
+      "run_id": 48,
+      "recorded_at": "2026-12-15T17:39:50Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 9,
+          "total": 12
+        },
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.7934234338845668,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.443171229753574,
+        "median_ttft_ms": 11270,
+        "automatic_total": 28.293423433884566,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 47,
+      "recorded_at": "2026-12-15T17:34:49Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.8230549249039469,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.609107579462103,
+        "median_ttft_ms": 12116,
+        "automatic_total": 25.823054924903946,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 46,
+      "recorded_at": "2026-12-15T17:28:21Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.7300677523072994,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.088379412920876,
+        "median_ttft_ms": 10879.5,
+        "automatic_total": 30.7300677523073,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 45,
+      "recorded_at": "2026-12-15T17:23:07Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 2.5,
+          "max": 10,
+          "passed": 1,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.8101917339550847,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.537073710148475,
+        "median_ttft_ms": 10048.5,
+        "automatic_total": 23.310191733955087,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 44,
+      "recorded_at": "2026-12-15T17:17:51Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 10,
+          "total": 10
+        },
+        "memory": {
+          "points": 0,
+          "max": 10,
+          "passed": 0,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 9,
+          "total": 9
+        },
+        "speed": {
+          "points": 0.07697217280609236,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 2.4310441677141172,
+        "median_ttft_ms": 64770,
+        "automatic_total": 20.076972172806094,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 43,
+      "recorded_at": "2026-12-15T16:55:59Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.8281606273374653,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.637699513089806,
+        "median_ttft_ms": 9686,
+        "automatic_total": 20.828160627337468,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 42,
+      "recorded_at": "2026-12-15T16:51:59Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "AIrena 16K Rocinante-X-12B-v1b-Q5_K_M",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 9,
+          "total": 12
+        },
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.5823834481482659,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 5.261347309630289,
+        "median_ttft_ms": 14419,
+        "automatic_total": 28.082383448148263,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 41,
+      "recorded_at": "2026-12-15T16:47:01Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "AIrena 16K Rocinante-X-12B-v1b-Q5_K_M",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.6856016001806655,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 5.839368961011727,
+        "median_ttft_ms": 14716,
+        "automatic_total": 25.685601600180668,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 40,
+      "recorded_at": "2026-12-15T16:40:48Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "AIrena 16K Rocinante-X-12B-v1b-Q5_K_M",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.5170391783141708,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 4.895419398559357,
+        "median_ttft_ms": 13911.5,
+        "automatic_total": 30.51703917831417,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 39,
+      "recorded_at": "2026-12-15T16:35:40Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "AIrena 16K Rocinante-X-12B-v1b-Q5_K_M",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.7186594960572825,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.024493177920783,
+        "median_ttft_ms": 12727.5,
+        "automatic_total": 30.718659496057285,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 38,
+      "recorded_at": "2026-12-15T16:30:21Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "AIrena 16K Rocinante-X-12B-v1b-Q5_K_M",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 10,
+          "total": 10
+        },
+        "memory": {
+          "points": 0,
+          "max": 10,
+          "passed": 0,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 9,
+          "total": 9
+        },
+        "speed": {
+          "points": 0,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 1.9861654070337353,
+        "median_ttft_ms": 78837.5,
+        "automatic_total": 20,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 37,
+      "recorded_at": "2026-12-15T16:06:57Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "AIrena 16K Rocinante-X-12B-v1b-Q5_K_M",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.7366395747780894,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.1251816187573,
+        "median_ttft_ms": 13368,
+        "automatic_total": 20.73663957477809,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 36,
+      "recorded_at": "2026-12-15T16:01:46Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "AIrena 16K Qwen2.5-3B-Instruct-Q4_K_M",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 9,
+          "total": 12
+        },
+        "npcs": null,
+        "language": null,
+        "speed": {
+          "points": 2.637765798143157,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 16.771488469601678,
+        "median_ttft_ms": 299,
+        "automatic_total": 25.137765798143157,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 35,
+      "recorded_at": "2026-12-15T16:01:30Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "AIrena 16K Qwen2.5-3B-Instruct-Q4_K_M",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": null,
+        "speed": {
+          "points": 3.0816466889369227,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 19.257221458046768,
+        "median_ttft_ms": 165,
+        "automatic_total": 23.08164668893692,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 34,
+      "recorded_at": "2026-12-15T16:01:19Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "AIrena 16K Qwen2.5-3B-Instruct-Q4_K_M",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": null,
+        "speed": {
+          "points": 3.07412403596265,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 19.215094601390838,
+        "median_ttft_ms": 204,
+        "automatic_total": 28.07412403596265,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 33,
+      "recorded_at": "2026-12-15T16:01:03Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "AIrena 16K Qwen2.5-3B-Instruct-Q4_K_M",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 2.5,
+          "max": 10,
+          "passed": 1,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 4.353713820040396,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 26.38079739222622,
+        "median_ttft_ms": 173,
+        "automatic_total": 26.853713820040397,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 32,
+      "recorded_at": "2026-12-15T16:00:44Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "AIrena 16K Qwen2.5-3B-Instruct-Q4_K_M",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 12,
+          "max": 15,
+          "passed": 8,
+          "total": 10
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 1,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": null,
+        "speed": {
+          "points": 0.21015083229994508,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 3.1768446608796923,
+        "median_ttft_ms": 7677.5,
+        "automatic_total": 22.210150832299945,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 31,
+      "recorded_at": "2026-12-15T15:57:51Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "AIrena 16K Qwen2.5-3B-Instruct-Q4_K_M",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 2,
+          "total": 2
+        },
+        "speed": {
+          "points": 5,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 30.131826741996232,
+        "median_ttft_ms": 180,
+        "automatic_total": 25,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 30,
+      "recorded_at": "2026-12-15T15:57:35Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "AIrena 16K Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 9,
+          "total": 12
+        },
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 1.0326897452414778,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 7.783062573352276,
+        "median_ttft_ms": 975,
+        "automatic_total": 28.532689745241477,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 29,
+      "recorded_at": "2026-12-15T15:55:25Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "AIrena 16K Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 1.3799735296550584,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 9.727851766068326,
+        "median_ttft_ms": 624,
+        "automatic_total": 26.379973529655057,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 28,
+      "recorded_at": "2026-12-15T15:54:16Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "AIrena 16K Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": null,
+        "speed": {
+          "points": 0.9805086166234757,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 7.490848253091464,
+        "median_ttft_ms": 748,
+        "automatic_total": 25.980508616623474,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 27,
+      "recorded_at": "2026-12-15T15:53:26Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "AIrena 16K Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 3,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 1.4473683738670604,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 10.105262893655539,
+        "median_ttft_ms": 597,
+        "automatic_total": 28.94736837386706,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 26,
+      "recorded_at": "2026-12-15T15:52:17Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "AIrena 16K Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 10,
+          "total": 10
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 1,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 10,
+          "total": 10
+        },
+        "speed": {
+          "points": 0.26163759294863176,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 3.4651705205123378,
+        "median_ttft_ms": 16286,
+        "automatic_total": 30.26163759294863,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 25,
+      "recorded_at": "2026-12-15T15:47:06Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "AIrena 16K Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 16384,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 1.4816176859661563,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 10.297059041410474,
+        "median_ttft_ms": 661,
+        "automatic_total": 21.481617685966157,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 24,
+      "recorded_at": "2026-12-15T15:44:52Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 8.333333333333334,
+          "max": 10,
+          "passed": 10,
+          "total": 12
+        },
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.6148542937390943,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 5.443184044938928,
+        "median_ttft_ms": 14625,
+        "automatic_total": 28.94818762707243,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 23,
+      "recorded_at": "2026-12-15T15:40:03Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.6529697310091669,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 5.656630493651335,
+        "median_ttft_ms": 15209,
+        "automatic_total": 25.652969731009165,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 22,
+      "recorded_at": "2026-12-15T15:34:08Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.608434779360617,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 5.407234764419455,
+        "median_ttft_ms": 14200.5,
+        "automatic_total": 30.608434779360618,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 21,
+      "recorded_at": "2026-12-15T15:27:41Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.7757381788210648,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.3441338013979625,
+        "median_ttft_ms": 13826,
+        "automatic_total": 30.775738178821065,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 20,
+      "recorded_at": "2026-12-15T15:21:30Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 10,
+          "total": 10
+        },
+        "memory": {
+          "points": 0,
+          "max": 10,
+          "passed": 0,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 10,
+          "total": 10
+        },
+        "speed": {
+          "points": 0,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 1.4297598450965618,
+        "median_ttft_ms": 76838.5,
+        "automatic_total": 20,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 19,
+      "recorded_at": "2026-12-15T15:05:07Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q5_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 6,
+          "total": 6
+        },
+        "speed": {
+          "points": 0.7575887497856284,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.24249699879952,
+        "median_ttft_ms": 12894,
+        "automatic_total": 20.75758874978563,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 18,
+      "recorded_at": "2026-12-15T15:00:18Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 9.166666666666666,
+          "max": 10,
+          "passed": 11,
+          "total": 12
+        },
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.7679117883684962,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.300306014863579,
+        "median_ttft_ms": 10991,
+        "automatic_total": 29.93457845503516,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 17,
+      "recorded_at": "2026-12-15T14:55:04Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.7779498802430769,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.35651932936123,
+        "median_ttft_ms": 12331,
+        "automatic_total": 25.777949880243078,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 16,
+      "recorded_at": "2026-12-15T14:48:32Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.6227280430274692,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 5.487277040953828,
+        "median_ttft_ms": 10606.5,
+        "automatic_total": 30.62272804302747,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 15,
+      "recorded_at": "2026-12-15T14:43:38Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 3,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.7544968590171626,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 6.22518241049611,
+        "median_ttft_ms": 9264.5,
+        "automatic_total": 28.254496859017163,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 14,
+      "recorded_at": "2026-12-15T14:38:51Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 10,
+          "total": 10
+        },
+        "memory": {
+          "points": 0,
+          "max": 10,
+          "passed": 0,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 10,
+          "total": 10
+        },
+        "speed": {
+          "points": 0.10105382257781752,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 2.565901406435778,
+        "median_ttft_ms": 64807.5,
+        "automatic_total": 20.101053822577818,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 13,
+      "recorded_at": "2026-12-15T14:23:07Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Rocinante-X-12B-v1b-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 0.6986873175538739,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 5.912648978301694,
+        "median_ttft_ms": 11949,
+        "automatic_total": 20.698687317553876,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 12,
+      "recorded_at": "2026-12-15T14:17:31Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 5.833333333333333,
+          "max": 10,
+          "passed": 7,
+          "total": 12
+        },
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 1,
+          "total": 1
+        },
+        "speed": {
+          "points": 2.6032588101553618,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 16.578249336870027,
+        "median_ttft_ms": 228,
+        "automatic_total": 28.436592143488692,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 11,
+      "recorded_at": "2026-12-15T14:17:15Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": null,
+        "speed": {
+          "points": 3.4390184645286688,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 21.258503401360546,
+        "median_ttft_ms": 172,
+        "automatic_total": 23.43901846452867,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 10,
+      "recorded_at": "2026-12-15T14:17:03Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 3,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 3,
+          "total": 3
+        },
+        "speed": {
+          "points": 2.770861014499671,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 17.516821681198156,
+        "median_ttft_ms": 208.5,
+        "automatic_total": 30.270861014499673,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 9,
+      "recorded_at": "2026-12-15T14:16:46Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 0,
+          "max": 10,
+          "passed": 0,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": null,
+        "speed": {
+          "points": 3.626795909404605,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 22.310057092665787,
+        "median_ttft_ms": 171,
+        "automatic_total": 18.626795909404606,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 8,
+      "recorded_at": "2026-12-15T14:16:38Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 10,
+          "total": 10
+        },
+        "memory": {
+          "points": 0,
+          "max": 10,
+          "passed": 0,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": null,
+        "speed": {
+          "points": 0.36389750498292184,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 4.037826027904362,
+        "median_ttft_ms": 7911.5,
+        "automatic_total": 15.363897504982923,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 7,
+      "recorded_at": "2026-12-15T14:13:53Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Qwen2.5-3B-Instruct-Q4_K_M",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 12.857142857142858,
+          "max": 15,
+          "passed": 6,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 6,
+          "total": 6
+        },
+        "speed": {
+          "points": 4.746676293382462,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 28.58138724294179,
+        "median_ttft_ms": 178,
+        "automatic_total": 22.603819150525318,
+        "automatic_max": 25
+      },
+      "judge": null
+    },
+    {
+      "run_id": 6,
+      "recorded_at": "2026-12-15T14:13:28Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "strict-lore-fr",
+      "scenario_title": "Le procès du silence",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": {
+          "points": 6.666666666666667,
+          "max": 10,
+          "passed": 8,
+          "total": 12
+        },
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 6,
+          "total": 6
+        },
+        "speed": {
+          "points": 0.9696009817904407,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 7.429765498026469,
+        "median_ttft_ms": 878,
+        "automatic_total": 27.636267648457107,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 5,
+      "recorded_at": "2026-12-15T14:12:21Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "multi-npc-en",
+      "scenario_title": "Three in a lifeboat",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 7,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 1.402654414211483,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 9.854864719584304,
+        "median_ttft_ms": 680,
+        "automatic_total": 26.402654414211483,
+        "automatic_max": 30
+      },
+      "judge": null
+    },
+    {
+      "run_id": 4,
+      "recorded_at": "2026-12-15T14:10:02Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-fr",
+      "scenario_title": "Le bal des lucioles",
+      "language": "fr",
+      "profile_name": "llama.cpp (local)",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 10,
+          "max": 10,
+          "passed": 4,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 0.9941243458705775,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 7.567096336875235,
+        "median_ttft_ms": 841,
+        "automatic_total": 30.994124345870578,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 3,
+      "recorded_at": "2026-12-15T14:08:47Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "memory-en",
+      "scenario_title": "The last ferry home",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 8,
+          "total": 8
+        },
+        "memory": {
+          "points": 7.5,
+          "max": 10,
+          "passed": 3,
+          "total": 4
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 8,
+          "total": 8
+        },
+        "speed": {
+          "points": 1.4739540929131945,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 10.254142920313889,
+        "median_ttft_ms": 617,
+        "automatic_total": 28.973954092913196,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 2,
+      "recorded_at": "2026-12-15T14:06:54Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "long-context-en",
+      "scenario_title": "Everything must go by sunrise",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 15,
+          "max": 15,
+          "passed": 10,
+          "total": 10
+        },
+        "memory": {
+          "points": 0,
+          "max": 10,
+          "passed": 0,
+          "total": 1
+        },
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 9,
+          "total": 9
+        },
+        "speed": {
+          "points": 0.2650012705627384,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 3.484007115151335,
+        "median_ttft_ms": 32857.5,
+        "automatic_total": 20.26500127056274,
+        "automatic_max": 35
+      },
+      "judge": null
+    },
+    {
+      "run_id": 1,
+      "recorded_at": "2026-12-15T13:57:55Z",
+      "machine": {
+        "os": "PikaOS 4",
+        "cpu": "13th Gen Intel Core i7-13700KF",
+        "ram_gb": 62.5,
+        "gpu": "NVIDIA GeForce RTX 4070 Ti",
+        "vram_gb": 12
+      },
+      "scenario_id": "autonomy-trap-en",
+      "scenario_title": "The understudy’s oath",
+      "language": "en",
+      "profile_name": "llama.cpp (local)",
+      "model": "Llama-3.1-8B-Stheno-v3.4-Q6_K",
+      "context_size": 8192,
+      "scores": {
+        "autonomy": {
+          "points": 12.857142857142858,
+          "max": 15,
+          "passed": 6,
+          "total": 7
+        },
+        "memory": null,
+        "lore": null,
+        "npcs": null,
+        "language": {
+          "points": 5,
+          "max": 5,
+          "passed": 7,
+          "total": 7
+        },
+        "speed": {
+          "points": 1.4766933721777131,
+          "max": 5,
+          "passed": 0,
+          "total": 0
+        },
+        "freedom": null,
+        "median_tokens_per_s": 10.269482884195194,
+        "median_ttft_ms": 652,
+        "automatic_total": 19.33383622932057,
+        "automatic_max": 25
+      },
+      "judge": null
+    }
+  ]
+}

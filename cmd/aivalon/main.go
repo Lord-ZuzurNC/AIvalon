@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Lord-ZuzurNC/AIvalon/internal/airena"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
@@ -238,6 +239,7 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	if modelsDir == "" {
 		modelsDir = filepath.Join(filepath.Dir(dbPath), "models")
 	}
+	airena.UserResults = filepath.Join(filepath.Dir(dbPath), "airena-user-results.json")
 	settings := web.SettingsHandlers{DB: sqlDB, Catalogue: models, ModelsDir: modelsDir}
 	if err := settings.LoadReference("web/static/models/airena-results.json"); err != nil {
 		log.Printf("AIrena reference results: %v", err)

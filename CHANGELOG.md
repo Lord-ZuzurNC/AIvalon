@@ -2,6 +2,16 @@
 
 Newest release first.
 
+## v0.4-beta-5
+
+Machine specs with AIrena results, your results file, and our reference results.
+
+### Merlin's AIrena
+- **Machine specs with every result.** AIvalon reads your OS, CPU, RAM, GPU and VRAM (Linux and Windows) and records them with each result.
+- **Your results are saved to a file.** Every finished run is added to `airena-user-results.json` next to your database; judging a run updates its entry. "Download your results" exports all your runs with your machine's specs.
+- **Two tables:** "Your results", measured on your machine, and "Our results": 48 reference runs (4 models × 6 scenes at 8K and 16K) measured on an RTX 4070 Ti 12 GB, i7-13700KF, 64 GB RAM. The model catalogue cards show the best reference score.
+- The results file format is now version 2 (one entry per run, with its machine); version 1 files are no longer read.
+
 ## v0.4-beta-4
 
 Merlin's AIrena, and a model catalogue page.

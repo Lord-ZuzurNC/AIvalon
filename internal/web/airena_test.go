@@ -15,6 +15,7 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/airena"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/machine"
 )
 
 func TestLoadedContext(t *testing.T) {
@@ -166,7 +167,7 @@ func TestAIrenaJudgeAndReference(t *testing.T) {
 	first, second, failed := add("done"), add("done"), add("failed")
 	unjudged := httptest.NewRecorder()
 	h.AIrenaExport(unjudged, httptest.NewRequest("GET", "/airena/export", nil))
-	if !strings.Contains(unjudged.Body.String(), `"judge":null`) || !strings.Contains(unjudged.Body.String(), `"total_95":null`) {
+	if !strings.Contains(unjudged.Body.String(), `"judge": null`) {
 		t.Fatal(unjudged.Body.String())
 	}
 	const grades = `{"coherence":{"score":8,"reason":"logical"},"fidelity":{"score":6,"reason":"consistent"},"creativity":{"score":9,"reason":"fresh"}}`
@@ -227,18 +228,27 @@ func TestAIrenaJudgeAndReference(t *testing.T) {
 		t.Fatal(calls, run, err)
 	}
 	w := httptest.NewRecorder()
-	h.AIrenaExport(w, httptest.NewRequest("GET", "/airena/export?machine=Test+GPU", nil))
+	h.AIrenaExport(w, httptest.NewRequest("GET", "/airena/export", nil))
 	data := w.Body.String()
-	for _, want := range []string{`"version":1`, `"exported_at":`, `"machine":"Test GPU"`, `"catalogue_id":"bard"`, `"quantization":"Q4_K_M"`, `"context_size":4096`, `"language":"en"`, `"runs":2`, `"memory":{"points":10,"max":10,"passed":2,"total":2}`, `"automatic_total":10`, `"automatic_max":10`, `"median_tokens_per_s":0`, `"median_ttft_ms":0`, `"coherence":16`, `"total_95":44`} {
+	for _, want := range []string{`"version": 2`, `"exported_at":`, `"machine": {`, `"model": "Bard-Q4_K_M.gguf"`, `"context_size": 4096`, `"language": "en"`, `"coherence"`} {
 		if !strings.Contains(data, want) {
 			t.Fatalf("missing %s in %s", want, data)
 		}
 	}
-	if strings.Contains(data, "SECRET") || !strings.Contains(w.Header().Get("Content-Disposition"), "airena-results.json") {
+	if strings.Contains(data, "SECRET") || strings.Count(data, `"run_id"`) != 2 || !strings.Contains(w.Header().Get("Content-Disposition"), "airena-results.json") {
 		t.Fatal(data)
 	}
+	// Our reference file is an export with a known machine.
+	var file airena.ResultsFile
+	if err = json.Unmarshal(w.Body.Bytes(), &file); err != nil {
+		t.Fatal(err)
+	}
+	for i := range file.Results {
+		file.Results[i].Machine = machine.Specs{GPU: "Test GPU", VRAMGB: 12}
+	}
+	ref, _ := json.Marshal(file)
 	path := t.TempDir() + "/reference.json"
-	if err = os.WriteFile(path, w.Body.Bytes(), 0600); err != nil {
+	if err = os.WriteFile(path, ref, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err = h.LoadReference(path); err != nil {
@@ -251,14 +261,21 @@ func TestAIrenaJudgeAndReference(t *testing.T) {
 			t.Errorf("%s visibility of %q, status %d", path, want, w.Code)
 		}
 	}
-	check(h.AIrena, "/airena", "Reference results — measured on Test GPU", true)
+	check(h.AIrena, "/airena", "Measured on Test GPU 12 GB", true)
 	check(h.ModelCard, "/settings/model-card?model=Bard", "44.0 / 95 · 4K · en", true)
 	check(h.ModelCatalogue, "/settings/models", "44.0 / 95 · 4K · en", true)
-	if err = os.WriteFile(path, []byte(`{"version":1,"machine":"","results":[]}`), 0600); err != nil {
+	if err = os.WriteFile(path, []byte(`{"version":2,"results":[]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err = h.LoadReference(path); err != nil {
 		t.Fatal(err)
 	}
-	check(h.AIrena, "/airena", "Reference results", false)
+	check(h.AIrena, "/airena", "Test GPU", false)
+	check(h.AIrena, "/airena", "No reference results yet.", true)
+	if err = os.WriteFile(path, []byte(`{"version":1,"machine":"","results":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if h.LoadReference(path) == nil {
+		t.Fatal("version 1 accepted")
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/airena"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/machine"
 )
 
 templ arenaPage(backends []arenaBackend, scenarios []airena.Scenario, current airena.Job, pending []airena.Job, groups []arenaGroup, reference ReferenceResults) {
@@ -95,17 +96,18 @@ templ arenaPage(backends []arenaBackend, scenarios []airena.Scenario, current ai
 		</script>
 		@arenaJudgeForm(backends, 0)
 		@arenaProgress(current, pending, "")
-		if len(reference.Results) > 0 {
-			<section>
-				<h2>{ i18n.T(ctx, "arena.reference", "machine", reference.Machine) }</h2>
-				@arenaTable(reference.groups())
-			</section>
-		}
-		<form method="get" action="/airena/export">
-			<label>{ i18n.T(ctx, "arena.machine") }<input name="machine" placeholder={ i18n.T(ctx, "arena.machineExample") }/></label>
-			<button class="secondary" type="submit">{ i18n.T(ctx, "arena.export") }</button>
-		</form>
 		@arenaResults(groups, false)
+		<section id="reference">
+			<h2>{ i18n.T(ctx, "arena.reference") }</h2>
+			for _, m := range reference.Machines {
+				<p class="arena-machine">{ i18n.T(ctx, "arena.measuredOn") } { m }</p>
+			}
+			if len(reference.Groups) == 0 {
+				<p>{ i18n.T(ctx, "arena.noReference") }</p>
+			} else {
+				@arenaTable(reference.Groups)
+			}
+		</section>
 	}
 }
 
@@ -162,10 +164,14 @@ templ arenaResults(groups []arenaGroup, oob bool) {
 		}
 	>
 		<h2>{ i18n.T(ctx, "arena.results") }</h2>
+		if m := machine.Detect().String(); m != "" {
+			<p class="arena-machine">{ i18n.T(ctx, "arena.measuredOn") } { m }</p>
+		}
 		if len(groups) == 0 {
 			<p>{ i18n.T(ctx, "arena.noResults") }</p>
 		} else {
 			@arenaTable(groups)
+			<p><a href="/airena/export" download>{ i18n.T(ctx, "arena.export") }</a> · <small>{ i18n.T(ctx, "arena.userFile") }</small></p>
 		}
 	</section>
 }

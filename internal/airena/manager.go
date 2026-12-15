@@ -146,6 +146,9 @@ func startLocked(q queued) (int64, error) {
 		if err := db.FinishRun(d, id, status, message, result.Scores); err != nil {
 			log.Printf("finishing benchmark %d: %v", id, err)
 		}
+		if status == "done" {
+			go record(d, id)
+		}
 		advanceLocked()
 	}()
 	return id, nil
@@ -223,6 +226,9 @@ func startJudgeLocked(q queued) (int64, error) {
 			j.At = time.Now().UTC()
 			if ctx.Err() == nil {
 				err = db.SaveJudgement(q.d, r.ID, j)
+				if err == nil {
+					go record(q.d, r.ID)
+				}
 			}
 		}
 		if err != nil && ctx.Err() == nil {

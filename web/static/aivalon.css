@@ -3242,8 +3242,11 @@ body.chat-screen main {
 .arena-table td {
 	min-width: 3.5rem;
 }
-.arena-table details {
+.arena-table td:first-child {
 	min-width: 9rem;
+	overflow-wrap: anywhere;
+}
+.arena-table details {
 	overflow-wrap: anywhere;
 }
 .arena-bar {

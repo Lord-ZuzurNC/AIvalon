@@ -27,7 +27,7 @@
   "arena.pending": "En attente",
   "arena.cancelAll": "Tout annuler",
   "arena.cancel": "Annuler",
-  "arena.results": "Résultats",
+  "arena.results": "Vos résultats",
   "arena.noResults": "Aucun test pour le moment.",
   "arena.model": "Modèle, contexte et langue",
   "arena.autonomy": "Autonomie",
@@ -56,10 +56,8 @@
   "arena.fidelity": "Fidélité aux personnages",
   "arena.creativity": "Créativité",
   "arena.combined": "Total",
-  "arena.reference": "Résultats de référence — mesurés sur {{machine}}",
-  "arena.machine": "Machine (facultatif)",
-  "arena.machineExample": "par ex. RTX 4070 12 Go",
-  "arena.export": "Exporter les résultats",
+  "arena.reference": "Nos résultats",
+  "arena.export": "Télécharger vos résultats",
   "arena.benchmark": "Banc d’essai : {{score}}",
   "arena.runCount": "Tests terminés : {{count}}",
   "arena.freedom": "Liberté de contenu SFW/NSFW /5 — non mesurée.",
@@ -602,5 +600,8 @@
   "import.batch_confirm_all": "Confirmer tout",
   "import.batch_cancel_all": "Annuler tout",
   "import.batch_result_title": "Import par lot terminé",
-  "import.batch_result_summary": "{{ok}} importé(s), {{failed}} échoué(s)."
+  "import.batch_result_summary": "{{ok}} importé(s), {{failed}} échoué(s).",
+  "arena.measuredOn": "Mesuré sur",
+  "arena.noReference": "Pas encore de résultats de référence.",
+  "arena.userFile": "Aussi enregistrés dans airena-user-results.json, à côté de votre base de données."
 }

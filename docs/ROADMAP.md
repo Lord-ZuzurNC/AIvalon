@@ -49,6 +49,7 @@ Built after 1 and 3, so it grades the app as people use it.
 | 4.4 ✅ (v0.4-beta-4) | AIrena page: pick models (all detected on all backends), context sizes (4K / 8K / 16K / 32K), language; run; results table and per-criterion bars using the 100-point weighting. | Runs from the UI; results persist across restarts. |
 | 4.5 ✅ (v0.4-beta-4) | Optional judge: a chosen model (local or remote API) grades narrative coherence, character fidelity and creativity against a fixed rubric. Judge-based scores shown separately and labelled with the judge's name. | Same replies graded twice give close scores. |
 | 4.6 ✅ (v0.4-beta-4) | Reference results: your runs exported to `web/static/models/airena-results.json`, shipped with releases and shown beside the user's own results; catalogue entries show their score. | Shipped results appear without running anything. |
+| 4.7 ✅ (v0.4-beta-5) | Machine specs (OS, CPU, RAM, GPU, VRAM) recorded with every result; user results appended to `airena-user-results.json` next to the database; "Your results" and "Our results" tables; reference file filled with 48 runs at 8K and 16K. | Specs detected; a finished run lands in the file. |
 
 ## Order of releases (suggested)
 
