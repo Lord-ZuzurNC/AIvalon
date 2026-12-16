@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -69,7 +70,7 @@ func (h WorldHandlers) Show(w http.ResponseWriter, r *http.Request) {
 func (h WorldHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	// Same reasoning as CharacterHandlers.Update: the GET-side page
@@ -159,7 +160,7 @@ func (h WorldHandlers) saveImageFromBytes(raw []byte, id int64) error {
 func (h WorldHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	book, err := db.GetLorebook(h.DB, id)
@@ -204,7 +205,7 @@ func (h WorldHandlers) EntryEditForm(w http.ResponseWriter, r *http.Request) {
 	}
 	entryID, err := strconv.ParseInt(r.PathValue("entryID"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid entry id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	entry, err := db.GetLorebookEntry(h.DB, entryID)
@@ -276,7 +277,7 @@ func (h WorldHandlers) bookLockedOut(w http.ResponseWriter, r *http.Request, boo
 func (h WorldHandlers) EntryCreate(w http.ResponseWriter, r *http.Request) {
 	bookID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if locked, err := h.bookLockedOut(w, r, bookID); err != nil {
@@ -296,12 +297,12 @@ func (h WorldHandlers) EntryCreate(w http.ResponseWriter, r *http.Request) {
 func (h WorldHandlers) EntryUpdate(w http.ResponseWriter, r *http.Request) {
 	bookID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	entryID, err := strconv.ParseInt(r.PathValue("entryID"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid entry id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if locked, err := h.bookLockedOut(w, r, bookID); err != nil {
@@ -332,12 +333,12 @@ func (h WorldHandlers) EntryUpdate(w http.ResponseWriter, r *http.Request) {
 func (h WorldHandlers) EntryToggleEnabled(w http.ResponseWriter, r *http.Request) {
 	bookID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	entryID, err := strconv.ParseInt(r.PathValue("entryID"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid entry id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if locked, err := h.bookLockedOut(w, r, bookID); err != nil {
@@ -366,12 +367,12 @@ func (h WorldHandlers) EntryToggleEnabled(w http.ResponseWriter, r *http.Request
 func (h WorldHandlers) EntryDelete(w http.ResponseWriter, r *http.Request) {
 	bookID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	entryID, err := strconv.ParseInt(r.PathValue("entryID"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid entry id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if locked, err := h.bookLockedOut(w, r, bookID); err != nil {
@@ -397,7 +398,7 @@ func (h WorldHandlers) EntryDelete(w http.ResponseWriter, r *http.Request) {
 func (h WorldHandlers) loadBook(r *http.Request) (db.Lorebook, []db.LorebookEntry, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		return db.Lorebook{}, nil, fmt.Errorf("invalid id")
+		return db.Lorebook{}, nil, errors.New(i18n.T(r.Context(), "common.invalid_id"))
 	}
 	book, err := db.GetLorebook(h.DB, id)
 	if err != nil {
@@ -408,6 +409,17 @@ func (h WorldHandlers) loadBook(r *http.Request) (db.Lorebook, []db.LorebookEntr
 		return db.Lorebook{}, nil, err
 	}
 	return book, entries, nil
+}
+
+func triggerStrategyLabel(ctx context.Context, strategy string) string {
+	switch strategy {
+	case "selective":
+		return i18n.T(ctx, "world.trigger_selective_short")
+	case "constant":
+		return i18n.T(ctx, "world.trigger_constant_short")
+	default:
+		return strategy
+	}
 }
 
 func entryFromForm(r *http.Request, base db.LorebookEntry) db.LorebookEntry {
@@ -443,7 +455,7 @@ func keyCountLabel(ctx context.Context, n int) string {
 	if n == 1 {
 		return i18n.T(ctx, "world.key_singular")
 	}
-	return fmt.Sprintf(i18n.T(ctx, "world.key_plural"), n)
+	return i18n.T(ctx, "world.key_plural", "count", strconv.Itoa(n))
 }
 
 // entryCountLabel is LorebookPage's own "N entries" subheading —
@@ -456,7 +468,7 @@ func entryCountLabel(ctx context.Context, n int) string {
 	if n == 1 {
 		return i18n.T(ctx, "world.entry_singular")
 	}
-	return fmt.Sprintf(i18n.T(ctx, "world.entry_plural"), n)
+	return i18n.T(ctx, "world.entry_plural", "count", strconv.Itoa(n))
 }
 
 // previewKeys returns at most n keys — the collapsed state's preview

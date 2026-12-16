@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/web"
 )
 
@@ -230,29 +231,40 @@ func (s *sidecar) fail(msg string) {
 }
 
 // gate serves the loading screen (or the failure message) instead of the
-// real routes until the sidecar is healthy. /static/ always passes so the
-// loading screen's own CSS loads.
+// real routes until the sidecar is healthy. Static assets and /llms.txt
+// remain available during startup.
 func (s *sidecar) gate(next http.Handler) http.Handler {
 	if s == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		state := s.state.Load()
-		if state == sidecarReady || strings.HasPrefix(r.URL.Path, "/static/") {
+		if state == sidecarReady || r.URL.Path == "/llms.txt" || strings.HasPrefix(r.URL.Path, "/static/") {
 			next.ServeHTTP(w, r)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		if state == sidecarFailed {
-			http.Error(w, "AIvalon: local llama.cpp backend failed to start: "+s.failMsg, http.StatusServiceUnavailable)
+		failed := state == sidecarFailed
+		if r.Header.Get("HX-Request") != "" {
+			key := "loading.status"
+			if failed {
+				key = "loading.failed"
+			}
+			http.Error(w, i18n.T(r.Context(), key), http.StatusServiceUnavailable)
 			return
 		}
 		// Refresh header: browsers reload on their own, so the page
 		// turns into the real app once the sidecar is up.
-		w.Header().Set("Refresh", "1")
+		if !failed {
+			w.Header().Set("Refresh", "1")
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		web.LoadingScreen().Render(r.Context(), w)
+		detail := ""
+		if failed {
+			detail = s.failMsg
+		}
+		web.LoadingScreen(failed, detail).Render(r.Context(), w)
 	})
 }
 

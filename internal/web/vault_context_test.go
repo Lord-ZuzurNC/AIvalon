@@ -59,7 +59,7 @@ func vignette(page, name string) string {
 	return rest
 }
 
-var badgeRe = regexp.MustCompile(`<span class="chat-count-visible">(\d+)</span>\s*<span class="chat-count-vaulted">(\d+)</span>`)
+var badgeRe = regexp.MustCompile(`<span class="chat-count-visible" aria-hidden="true">(\d+)</span>\s*<span class="chat-count-vaulted" aria-hidden="true">(\d+)</span>`)
 
 func TestVignetteBadgeSplitsVisibleAndVaultedChats(t *testing.T) {
 	f := newFixture(t)
@@ -101,8 +101,12 @@ func TestVignetteBadgeSplitsVisibleAndVaultedChats(t *testing.T) {
 			t.Errorf("%s rule = %q, want background %s / color %s", sel, rule, want[0], want[1])
 		}
 	}
-	if !regexp.MustCompile(`--pico-tertiary: #[0-9a-f]{6};`).Match(css) {
-		t.Error("--pico-tertiary not defined")
+	tokens, err := os.ReadFile("../../web/static/tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`--pico-tertiary: #[0-9a-f]{6};`).Match(tokens) {
+		t.Error("--pico-tertiary not defined in tokens.css")
 	}
 }
 
@@ -165,7 +169,7 @@ func TestVaultTabCreateMakesVaultedCharacterAndLorebook(t *testing.T) {
 	VaultListPage(v, "salt").Render(t.Context(), &b)
 	page := b.String()
 	for _, id := range []string{"session-modal", "character-modal", "lorebook-modal", "character-import-modal-vault", "lorebook-import-modal-vault"} {
-		if !strings.Contains(page, `data-modal-id="`+id+`"`) || !strings.Contains(page, `<dialog id="`+id+`"`) {
+		if !strings.Contains(page, `data-open-dialog="`+id+`"`) || !strings.Contains(page, `<dialog id="`+id+`"`) {
 			t.Errorf("vault page lacks %s + button or dialog", id)
 		}
 	}
@@ -195,21 +199,27 @@ func TestVaultChatCreatePickerMixesAndMarks(t *testing.T) {
 	var b strings.Builder
 	VaultListPage(v, "salt").Render(t.Context(), &b)
 	page := b.String()
-	i := strings.Index(page, `<dialog id="session-modal" aria-labelledby="session-modal-title">`)
+	i := strings.Index(page, `<dialog id="session-modal" aria-labelledby="session-modal-title" aria-modal="true">`)
 	if i < 0 {
 		t.Fatal("no session-modal on vault page")
 	}
 	modal := page[i : i+strings.Index(page[i:], "</dialog>")]
 
-	// Each picker button is followed by its checkbox; split on those.
+	checkbox := func(id int64) string {
+		return fmt.Sprintf(`<input type="checkbox" class="visually-hidden" name="character_ids" value="%d">`, id)
+	}
 	pick := func(id int64) string {
-		box := fmt.Sprintf(`value="%d" hidden>`, id)
-		j := strings.Index(modal, box)
+		t.Helper()
+		j := strings.Index(modal, checkbox(id))
 		if j < 0 {
 			t.Fatalf("card %d missing from vault picker", id)
 		}
-		k := strings.LastIndex(modal[:j], `<button type="button" class="vignette-card character-pick"`)
-		return modal[k:j]
+		k := strings.LastIndex(modal[:j], `<label class="vignette-card character-pick"`)
+		end := strings.Index(modal[j:], "</label>")
+		if k < 0 || end < 0 {
+			t.Fatalf("card %d checkbox is missing its label", id)
+		}
+		return modal[k : j+end]
 	}
 	if !strings.Contains(pick(hiddenCard), `class="vault-marker"`) || strings.Contains(pick(plainCard), `class="vault-marker"`) {
 		t.Error("vault marker should be on the vaulted Twin card only")
@@ -224,7 +234,7 @@ func TestVaultChatCreatePickerMixesAndMarks(t *testing.T) {
 
 	// The normal Chat page's dialog still shows only the plain ones.
 	chat := get(ChatHandlers{DB: f.db, Gate: NewVaultGate()}.List, "/x", nil, nil).Body.String()
-	if strings.Contains(chat, fmt.Sprintf(`value="%d" hidden>`, hiddenCard)) || strings.Contains(chat, fmt.Sprintf(`<option value="%d">`, hiddenBook)) ||
+	if strings.Contains(chat, checkbox(hiddenCard)) || strings.Contains(chat, fmt.Sprintf(`<option value="%d">`, hiddenBook)) ||
 		strings.Contains(chat, "vault-marker") || strings.Contains(chat, `name="vault"`) {
 		t.Error("plain New-session dialog leaks vaulted items or the vault flag")
 	}
@@ -278,7 +288,7 @@ func TestUnlockSurvivesActingOnVaultedItems(t *testing.T) {
 	}
 	// ?tab= (where vaulted saves now return) goes straight to the tab...
 	body := get(vh.Show, "/vault?tab=characters", nil, cookie).Body.String()
-	if strings.Contains(body, `action="/vault/unlock"`) || !strings.Contains(body, `data-tab-panel="characters" role="tabpanel">`) || !strings.Contains(body, "Merlin II") {
+	if strings.Contains(body, `action="/vault/unlock"`) || !strings.Contains(body, `id="vault-panel-characters" aria-labelledby="vault-tab-characters" tabindex="0">`) || !strings.Contains(body, "Merlin II") {
 		t.Error("/vault?tab=characters while unlocked should show the Characters tab")
 	}
 	// ...but only for an unlocked browser.

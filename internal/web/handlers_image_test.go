@@ -317,7 +317,7 @@ func TestGenerateImageUsesSessionPreset(t *testing.T) {
 	r.SetPathValue("id", fmt.Sprint(f.session))
 	page := httptest.NewRecorder()
 	chat.Show(page, r)
-	if !strings.Contains(page.Body.String(), fmt.Sprintf(`<option value="%d" selected>Noir</option>`, preset.ID)) || !strings.Contains(page.Body.String(), "Using preset “Noir”") {
+	if !strings.Contains(page.Body.String(), fmt.Sprintf(`<option value="%d" selected>Noir</option>`, preset.ID)) || !strings.Contains(page.Body.String(), "The “Noir” preset") {
 		t.Fatal("chat page doesn't show Noir as the session's selected/active preset")
 	}
 
@@ -460,8 +460,10 @@ func TestDemoModeDisablesGeneration(t *testing.T) {
 	}
 
 	w = postForm(h.SuggestImagePrompt, f.session, nil)
-	if !strings.Contains(w.Body.String(), "disabled in this demo build") {
-		t.Fatalf("SuggestImagePrompt under DemoMode: body %s", w.Body.String())
+	for _, want := range []string{"disabled in this demo build", `role="alert"`, `id="image-prompt"`, `aria-describedby="image-prompt-help"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("SuggestImagePrompt under DemoMode missing %q in %s", want, w.Body.String())
+		}
 	}
 
 	// Demo pages hide the generation control even with a configured backend.

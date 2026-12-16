@@ -57,19 +57,20 @@ type Registry struct {
 // there's exactly one place that owns the real English wording in
 // the common case (this map only wins when that file is unreadable).
 var builtinFallback = map[string]string{
-	"nav.chats":           "Chats",
-	"nav.characters":      "Characters",
-	"nav.worlds":          "Worlds",
-	"nav.vault":           "Vault",
-	"nav.settings":        "Settings",
-	"nav.about":           "About",
-	"nav.sidebar_toggle":  "Collapse sidebar",
-	"lang.switcher_label": "Change language",
-	"about.title":         "About",
-	"about.heading":       "About AIvalon",
-	"about.version_label": "Version",
-	"about.source_label":  "Source",
-	"about.license_label": "License",
+	"nav.chats":              "Chats",
+	"nav.characters":         "Characters",
+	"nav.worlds":             "Worlds",
+	"nav.vault":              "Vault",
+	"nav.settings":           "Settings",
+	"nav.about":              "About",
+	"nav.sidebar_toggle":     "Collapse sidebar",
+	"lang.switcher_label":    "Change language",
+	"about.title":            "About",
+	"about.heading":          "About AIvalon",
+	"about.version_label":    "Version",
+	"about.source_label":     "Source",
+	"about.license_label":    "License",
+	"about.license":          "GNU Affero General Public License v3.0 (AGPL-3.0)",
 	"about.authorship_label": "Authorship",
 }
 
@@ -222,7 +223,8 @@ func FromContext(ctx context.Context) string {
 // translation is visibly obvious in the UI instead of rendering
 // blank, but T never panics or 500s a page over it.
 //
-// params are alternating {{placeholder}}/value pairs, the exact same
+// params are alternating placeholder name/value pairs. A bare name
+// replaces {{name}} in the translation, matching the
 // substitution convention as AppSettings.SystemPromptTemplate's
 // {{user}} etc. (see internal/db/app_settings.go) — one
 // placeholder syntax for the whole app, not two.

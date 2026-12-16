@@ -29,35 +29,37 @@ templ worldListing(books []db.Lorebook, pager Pager, vaulted bool) {
 		<div data-search-scope="world">
 			<div data-view-panel="grid" class="card-grid">
 				for _, b := range books {
-					@vignetteCard(fmt.Sprintf("/world/%d", b.ID), b.ImagePath, b.Name, fmt.Sprintf("/world/%d/delete", b.ID), libraryVaultAction(ctx, "worlds", b.ID, vaulted), b.ChatCount-b.VaultedChatCount, b.VaultedChatCount, true)
+					@vignetteCard(b.ID, fmt.Sprintf("/world/%d", b.ID), b.ImagePath, b.Name, fmt.Sprintf("/world/%d/delete", b.ID), libraryVaultAction(ctx, "worlds", b.ID, vaulted), b.ChatCount-b.VaultedChatCount, b.VaultedChatCount, true)
 				}
 			</div>
 			<div data-view-panel="list" hidden="hidden">
-			<table>
-				<thead>
-					<tr>
-						<th>{ i18n.T(ctx, "world.col_name") }</th>
-						<th>{ i18n.T(ctx, "world.col_chats") }</th>
-						<th>{ i18n.T(ctx, "world.col_entries") }</th>
-						<th></th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, b := range books {
-						<tr data-search-name={ b.Name }>
-							<td>@Avatar(b.ImagePath, b.Name)<a href={ templ.URL(fmt.Sprintf("/world/%d", b.ID)) } hx-get={ fmt.Sprintf("/world/%d", b.ID) } hx-target="#lorebook-detail-modal" aria-haspopup="dialog">{ b.Name }</a></td>
-							<td>{ fmt.Sprintf("%d", b.ChatCount) }</td>
-							<td>{ fmt.Sprintf("%d", b.EntryCount) }</td>
-							<td>
-								@OptionsMenu(fmt.Sprintf("options-lorebook-%d", b.ID), []MenuAction{
-									libraryVaultAction(ctx, "worlds", b.ID, vaulted),
-									{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/world/%d/delete", b.ID), Danger: true},
-								})
-							</td>
+			<div class="table-scroll" role="region" aria-label={ i18n.T(ctx, "world.title") } tabindex="0">
+				<table>
+					<thead>
+						<tr>
+							<th>{ i18n.T(ctx, "world.col_name") }</th>
+							<th>{ i18n.T(ctx, "world.col_chats") }</th>
+							<th>{ i18n.T(ctx, "world.col_entries") }</th>
+							<th scope="col"><span class="visually-hidden">{ i18n.T(ctx, "common.options") }</span></th>
 						</tr>
-					}
-				</tbody>
-			</table>
+					</thead>
+					<tbody>
+						for _, b := range books {
+							<tr data-search-name={ b.Name }>
+								<td>@Avatar(b.ImagePath, b.Name, "")<a href={ templ.URL(fmt.Sprintf("/world/%d", b.ID)) } hx-get={ fmt.Sprintf("/world/%d", b.ID) } hx-target="#lorebook-detail-modal" aria-haspopup="dialog">{ b.Name }</a></td>
+								<td>{ fmt.Sprintf("%d", b.ChatCount) }</td>
+								<td>{ fmt.Sprintf("%d", b.EntryCount) }</td>
+								<td>
+									@OptionsMenu(fmt.Sprintf("options-lorebook-%d", b.ID), []MenuAction{
+										libraryVaultAction(ctx, "worlds", b.ID, vaulted),
+										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/world/%d/delete", b.ID), Danger: true},
+									})
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 			</div>
 		</div>
 		@pagerNav(pager)
@@ -68,18 +70,13 @@ templ worldListing(books []db.Lorebook, pager Pager, vaulted bool) {
 // the Vault's Worlds-tab "+" (vaulted: posts vault=1, see
 // WorldHandlers.Create).
 templ lorebookCreateModal(vaulted bool) {
-	<dialog id="lorebook-modal">
+	<dialog id="lorebook-modal" aria-modal="true" aria-labelledby="lorebook-modal-title">
 		<article>
-			<header>
-				<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-				<strong>
-					if vaulted {
-						{ i18n.T(ctx, "world.add_hidden") }
-					} else {
-						{ i18n.T(ctx, "world.add") }
-					}
-				</strong>
-			</header>
+			{{ titleKey := "world.add" }}
+			if vaulted {
+				{{ titleKey = "world.add_hidden" }}
+			}
+			@libraryDialogHeader(i18n.T(ctx, titleKey), "lorebook-modal-title")
 			<form method="post" action="/world" enctype="multipart/form-data">
 				if vaulted {
 					<input type="hidden" name="vault" value="1"/>
@@ -106,20 +103,15 @@ templ LorebookPage(book db.Lorebook, entries []db.LorebookEntry, editingEntry *d
 		<p class="entry-count-sub">{ entryCountLabel(ctx, len(entries)) }</p>
 		@lorebookDetails(book, entries, pager, false)
 
-		<button type="button" class="create-button" aria-label={ i18n.T(ctx, "world.add_entry") } title={ i18n.T(ctx, "world.add_entry") } onclick="document.getElementById('entry-modal').setAttribute('open','')">+</button>
+		<button type="button" class="create-button" aria-label={ i18n.T(ctx, "world.add_entry") } title={ i18n.T(ctx, "world.add_entry") } data-open-dialog="entry-modal">+</button>
 
-		<dialog id="entry-modal" open?={ editingEntry != nil }>
+		<dialog id="entry-modal" open?={ editingEntry != nil } aria-modal="true" aria-labelledby="entry-modal-title">
 			<article>
-				<header>
-					<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-					<strong>
-						if editingEntry != nil {
-							{ i18n.T(ctx, "world.edit_entry") }
-						} else {
-							{ i18n.T(ctx, "world.add_entry") }
-						}
-					</strong>
-				</header>
+				{{ titleKey := "world.add_entry" }}
+				if editingEntry != nil {
+					{{ titleKey = "world.edit_entry" }}
+				}
+				@libraryDialogHeader(i18n.T(ctx, titleKey), "entry-modal-title")
 				@lorebookEntryForm(book, editingEntry, pager.Page)
 			</article>
 		</dialog>
@@ -127,8 +119,8 @@ templ LorebookPage(book db.Lorebook, entries []db.LorebookEntry, editingEntry *d
 }
 
 templ lorebookDialogSlot() {
-	<dialog id="lorebook-detail-modal" aria-labelledby="lorebook-detail-title"
-		hx-on::after-swap="if (event.detail.target === this) { if (!event.detail.requestConfig.boosted) this.setAttribute('open', ''); else if (this.open) this.querySelector('[rel=prev]').focus({ preventScroll: true }); }">
+	<dialog id="lorebook-detail-modal" aria-modal="true" aria-labelledby="lorebook-detail-title"
+		data-dialog-fragment>
 	</dialog>
 }
 
@@ -136,7 +128,7 @@ templ lorebookDialogContent(book db.Lorebook, entries []db.LorebookEntry, editin
 	<article hx-boost="true" hx-target="#lorebook-detail-modal" hx-swap="innerHTML" hx-push-url="false">
 		@libraryDialogHeader(book.Name, "lorebook-detail-title")
 		if editing != nil {
-			<h2>{ i18n.T(ctx, "world.edit_entry") }</h2>
+			<h3>{ i18n.T(ctx, "world.edit_entry") }</h3>
 			@lorebookEntryForm(book, editing, pager.Page)
 			<a href={ templ.URL(pager.Href(pager.Page)) }>{ i18n.T(ctx, "common.cancel") }</a>
 		} else {
@@ -171,46 +163,59 @@ templ lorebookDetails(book db.Lorebook, entries []db.LorebookEntry, pager Pager,
 	     collapsed otherwise. The summary carries the count so
 	     collapsing never hides how big the book is. -->
 	<details class="entries-section" open?={ modal || len(entries) <= 10 || pager.Requested }>
-		<summary><h2>{ i18n.T(ctx, "world.entries_heading") }</h2> <span class="entries-summary-count">{ entryCountLabel(ctx, len(entries)) }</span></summary>
+		<summary>
+			if modal {
+				<h3>{ i18n.T(ctx, "world.entries_heading") }</h3>
+			} else {
+				<h2>{ i18n.T(ctx, "world.entries_heading") }</h2>
+			}
+			<span class="entries-summary-count">{ entryCountLabel(ctx, len(entries)) }</span>
+		</summary>
 		if len(entries) == 0 {
 			<p><em>{ i18n.T(ctx, "world.entries_empty") }</em></p>
 		} else {
-			<table>
-				<thead>
-					<tr>
-						<th>{ i18n.T(ctx, "world.col_keys") }</th>
-						<th>{ i18n.T(ctx, "world.col_trigger") }</th>
-						<th>{ i18n.T(ctx, "world.col_order") }</th>
-						<th>{ i18n.T(ctx, "world.col_probability") }</th>
-						<th>{ i18n.T(ctx, "world.col_enabled") }</th>
-						<th></th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, e := range pageOf(entries, pager) {
+			<div class="table-scroll" role="region" aria-label={ i18n.T(ctx, "world.entries_heading") } tabindex="0">
+				<table>
+					<thead>
 						<tr>
-							<td>@lorebookKeysCell(book.ID, e.ID, e.Keys)</td>
-							<td>{ e.TriggerStrategy }</td>
-							<td>{ fmt.Sprintf("%d", e.InsertionOrder) }</td>
-							<td>{ fmt.Sprintf("%d", e.Probability) }</td>
-							<td>
-								<form method="post" action={ templ.URL(fmt.Sprintf("/world/%d/entries/%d/toggle?page=%d", book.ID, e.ID, pager.Page)) } class="enabled-toggle">
-									if e.Enabled {
-										<button type="submit" aria-label={ i18n.T(ctx, "world.disable_entry") } title={ i18n.T(ctx, "world.disable_entry") }>✅</button>
-									} else {
-										<button type="submit" aria-label={ i18n.T(ctx, "world.enable_entry") } title={ i18n.T(ctx, "world.enable_entry") }>❌</button>
-									}
-								</form>
-							</td>
-							<td>
-								@OptionsMenu(fmt.Sprintf("options-entry-%d", e.ID), []MenuAction{
-									{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/world/%d/entries/%d/delete?page=%d", book.ID, e.ID, pager.Page), Danger: true},
-								})
-							</td>
+							<th>{ i18n.T(ctx, "world.col_keys") }</th>
+							<th>{ i18n.T(ctx, "world.col_trigger") }</th>
+							<th>{ i18n.T(ctx, "world.col_order") }</th>
+							<th>{ i18n.T(ctx, "world.col_probability") }</th>
+							<th>{ i18n.T(ctx, "world.col_enabled") }</th>
+							<th scope="col"><span class="visually-hidden">{ i18n.T(ctx, "common.options") }</span></th>
 						</tr>
-					}
-				</tbody>
-			</table>
+					</thead>
+					<tbody>
+						for _, e := range pageOf(entries, pager) {
+							<tr>
+								<td>@lorebookKeysCell(book.ID, e.ID, e.Keys)</td>
+								<td>{ triggerStrategyLabel(ctx, e.TriggerStrategy) }</td>
+								<td>{ fmt.Sprintf("%d", e.InsertionOrder) }</td>
+								<td>{ fmt.Sprintf("%d", e.Probability) }</td>
+								<td>
+									<form method="post" action={ templ.URL(fmt.Sprintf("/world/%d/entries/%d/toggle?page=%d", book.ID, e.ID, pager.Page)) } class="enabled-toggle">
+										<button type="submit" aria-label={ i18n.T(ctx, "world.col_enabled") } aria-pressed={ fmt.Sprint(e.Enabled) }>
+											<span aria-hidden="true">
+												if e.Enabled {
+													✓
+												} else {
+													×
+												}
+											</span>
+										</button>
+									</form>
+								</td>
+								<td>
+									@OptionsMenu(fmt.Sprintf("options-entry-%d", e.ID), []MenuAction{
+										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/world/%d/entries/%d/delete?page=%d", book.ID, e.ID, pager.Page), Danger: true},
+									})
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 			@pagerNav(pager)
 			@lorebookKeysScript()
 		}
@@ -225,7 +230,9 @@ templ lorebookKeysCell(bookID, entryID int64, keys []string) {
 		{{ preview := joinKeys(previewKeys(keys, 2)) + "…" }}
 		{{ full := joinKeys(keys) }}
 		<div class="keys-cell">
-			<button type="button" class="keys-toggle" aria-label={ i18n.T(ctx, "world.show_all_keys") } aria-expanded="false" data-expand-label={ "▾ " + keyCountLabel(ctx, len(keys)) } data-collapse-label={ "▴ " + i18n.T(ctx, "world.collapse_word") } data-expand-aria={ i18n.T(ctx, "world.show_all_keys") } data-collapse-aria={ i18n.T(ctx, "world.collapse_keys_aria") } onclick="toggleLorebookKeys(this)">{ "▾ " + keyCountLabel(ctx, len(keys)) }</button>
+			<button type="button" class="keys-toggle" aria-expanded="false" data-expand-label={ keyCountLabel(ctx, len(keys)) } data-collapse-label={ i18n.T(ctx, "world.collapse_word") } onclick="toggleLorebookKeys(this)">
+				<span aria-hidden="true">▾</span> <span>{ keyCountLabel(ctx, len(keys)) }</span>
+			</button>
 			<a href={ editHref } class="keys-list" data-preview={ preview } data-full={ full }>{ preview }</a>
 		</div>
 	}
@@ -237,8 +244,8 @@ templ lorebookKeysScript() {
 			var link = button.closest(".keys-cell").querySelector(".keys-list");
 			var expanding = button.getAttribute("aria-expanded") === "false";
 			link.textContent = expanding ? link.dataset.full : link.dataset.preview;
-			button.textContent = expanding ? button.dataset.collapseLabel : button.dataset.expandLabel;
-			button.setAttribute("aria-label", expanding ? button.dataset.collapseAria : button.dataset.expandAria);
+			button.firstElementChild.textContent = expanding ? "▴" : "▾";
+			button.lastElementChild.textContent = expanding ? button.dataset.collapseLabel : button.dataset.expandLabel;
 			button.setAttribute("aria-expanded", String(expanding));
 		}
 	</script>

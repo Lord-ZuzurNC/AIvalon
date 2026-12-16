@@ -31,7 +31,7 @@ func (h ChatHandlers) RegisterSummaryRoutes(mux *http.ServeMux) {
 func (h ChatHandlers) summarySession(w http.ResponseWriter, r *http.Request) (db.Session, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", 400)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), 400)
 		return db.Session{}, false
 	}
 	s, err := db.GetSession(h.DB, id)

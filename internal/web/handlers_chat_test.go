@@ -708,7 +708,7 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 	if w.Code != http.StatusOK || quest < 0 || quiet < quest || strings.Contains(body, "Vault secret") {
 		t.Fatalf("unexpected chat list order or visibility (status %d)", w.Code)
 	}
-	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2 h", "Titre (facultatif)", "Qui vous incarnez dans cette histoire", "Lieux et histoires dont le conteur peut s’inspirer", "Par défaut (Utilisateur)", ">User</option>"} {
+	for _, expected := range []string{`avatar-fallback" aria-hidden="true">M</span>`, "She waves. « Bonjour ! »", "il y a 2\u00a0h", "Titre (facultatif)", "Qui vous incarnez dans cette histoire", "Lieux et histoires dont le conteur peut s’inspirer", "Par défaut (Utilisateur)", ">User</option>"} {
 		if !strings.Contains(body, expected) {
 			t.Errorf("missing chat list content %q", expected)
 		}

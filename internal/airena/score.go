@@ -12,6 +12,18 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
 
+const (
+	AutonomyMax = 15
+	MemoryMax   = 10
+	LoreMax     = 10
+	NPCsMax     = 5
+	LanguageMax = 5
+	SpeedMax    = 5
+
+	CombinedMax = AutonomyMax + MemoryMax + LoreMax + NPCsMax + LanguageMax + SpeedMax +
+		CoherenceMax + FidelityMax + CreativityMax
+)
+
 type Criterion struct {
 	Points float64 `json:"points"`
 	Max    int     `json:"max"`
@@ -143,7 +155,7 @@ func Score(replies []db.Reply) Scores {
 func (s *Scores) calculate(rates, times []float64) {
 	if len(rates) > 0 {
 		s.MedianTPS, s.MedianTTFT = median(rates), median(times)
-		s.Speed = &Criterion{Max: 5, Points: 5 * min(1, max(0, (s.MedianTPS-2)/28))}
+		s.Speed = &Criterion{Max: SpeedMax, Points: SpeedMax * min(1, max(0, (s.MedianTPS-2)/28))}
 		s.AutomaticTotal, s.AutomaticMax = s.Speed.Points, s.Speed.Max
 	}
 	add := func(c *Criterion, weight int) {
@@ -155,11 +167,11 @@ func (s *Scores) calculate(rates, times []float64) {
 		s.AutomaticMax += weight
 		s.AutomaticTotal += c.Points
 	}
-	add(s.Autonomy, 15)
-	add(s.Memory, 10)
-	add(s.Lore, 10)
-	add(s.NPCs, 5)
-	add(s.Language, 5)
+	add(s.Autonomy, AutonomyMax)
+	add(s.Memory, MemoryMax)
+	add(s.Lore, LoreMax)
+	add(s.NPCs, NPCsMax)
+	add(s.Language, LanguageMax)
 }
 
 // Aggregate weights checks equally, and takes the median of run medians.

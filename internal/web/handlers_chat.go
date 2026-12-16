@@ -161,11 +161,11 @@ func relativeChatTime(ctx context.Context, timestamp string, now time.Time) stri
 	age := now.Sub(created)
 	switch {
 	case age >= 24*time.Hour:
-		return fmt.Sprintf(i18n.T(ctx, "chat.activity_days"), int(age/(24*time.Hour)))
+		return i18n.T(ctx, "chat.activity_days", "count", strconv.Itoa(int(age/(24*time.Hour))))
 	case age >= time.Hour:
-		return fmt.Sprintf(i18n.T(ctx, "chat.activity_hours"), int(age/time.Hour))
+		return i18n.T(ctx, "chat.activity_hours", "count", strconv.Itoa(int(age/time.Hour)))
 	case age >= time.Minute:
-		return fmt.Sprintf(i18n.T(ctx, "chat.activity_minutes"), int(age/time.Minute))
+		return i18n.T(ctx, "chat.activity_minutes", "count", strconv.Itoa(int(age/time.Minute)))
 	default:
 		return i18n.T(ctx, "chat.activity_now")
 	}
@@ -421,7 +421,7 @@ func (h ChatHandlers) backgroundOptions(ctx context.Context, session db.Session)
 			return nil, err
 		}
 		if book.ImagePath != "" {
-			opts = append(opts, BackgroundOption{Label: fmt.Sprintf(i18n.T(ctx, "chat.background_world"), book.Name), Path: book.ImagePath})
+			opts = append(opts, BackgroundOption{Label: i18n.T(ctx, "chat.background_world", "name", book.Name), Path: book.ImagePath})
 		}
 	}
 	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
@@ -430,7 +430,7 @@ func (h ChatHandlers) backgroundOptions(ctx context.Context, session db.Session)
 	}
 	for _, c := range characters {
 		if c.ImagePath != "" {
-			opts = append(opts, BackgroundOption{Label: fmt.Sprintf(i18n.T(ctx, "chat.background_character"), c.Name), Path: c.ImagePath})
+			opts = append(opts, BackgroundOption{Label: i18n.T(ctx, "chat.background_character", "name", c.Name), Path: c.ImagePath})
 		}
 	}
 	return opts, nil
@@ -445,7 +445,7 @@ func (h ChatHandlers) backgroundOptions(ctx context.Context, session db.Session)
 func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	session, err := db.GetSession(h.DB, id)
@@ -589,7 +589,7 @@ func (h ChatHandlers) vaultBlocks(r *http.Request, id int64) (bool, error) {
 func (h ChatHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if blocked, err := h.vaultBlocks(r, id); err != nil {
@@ -636,7 +636,7 @@ func (h ChatHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 func (h ChatHandlers) Duplicate(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if blocked, err := h.vaultBlocks(r, id); err != nil {
@@ -657,7 +657,7 @@ func (h ChatHandlers) Duplicate(w http.ResponseWriter, r *http.Request) {
 func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if blocked, err := h.vaultBlocks(r, id); err != nil {
@@ -864,7 +864,7 @@ type activeReply struct {
 func (h ChatHandlers) StopReply(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if h.activeReplies != nil {
@@ -1283,16 +1283,6 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 	return msg, true
 }
 
-func trimNoticeText(ctx context.Context, dropped int) string {
-	if dropped == 0 {
-		return ""
-	}
-	if dropped == 1 {
-		return i18n.T(ctx, "chat.trim_notice_one")
-	}
-	return fmt.Sprintf(i18n.T(ctx, "chat.trim_notice_many"), dropped)
-}
-
 // displayMessages resolves each stored message into its view-model: the
 // speaker's actual name (persona for "user", the matching character for
 // an old "character"-role row kept for history, "World" for "narrator")
@@ -1350,7 +1340,7 @@ func (h ChatHandlers) resolvePersona(session db.Session) db.Persona {
 func (h ChatHandlers) loadSession(r *http.Request) (db.Session, []db.ChatMessage, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		return db.Session{}, nil, fmt.Errorf("invalid session id")
+		return db.Session{}, nil, errors.New(i18n.T(r.Context(), "common.invalid_id"))
 	}
 	session, err := db.GetSession(h.DB, id)
 	if err != nil {

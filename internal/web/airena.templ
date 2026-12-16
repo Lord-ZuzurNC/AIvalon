@@ -51,7 +51,7 @@ templ arenaPage(backends []arenaBackend, scenarios []airena.Scenario, current ai
 					{ i18n.T(ctx, "arena.language") }
 					<select name="language">
 						for _, lang := range []string{"both", "en", "fr"} {
-							<option value={ lang }>{ i18n.T(ctx, "arena." + lang) }</option>
+							<option value={ lang }>{ arenaLabel(ctx, lang, languageDisplayName(lang, "")) }</option>
 						}
 					</select>
 				</label>
@@ -59,7 +59,7 @@ templ arenaPage(backends []arenaBackend, scenarios []airena.Scenario, current ai
 					<legend>{ i18n.T(ctx, "arena.scenarios") }</legend>
 					for _, s := range scenarios {
 						<label lang={ s.Language }>
-							<input type="checkbox" name="scenario" checked value={ s.ID } data-lang={ s.Language }/>{ s.Title } · { s.Language }
+							<input type="checkbox" name="scenario" checked value={ s.ID } data-lang={ s.Language }/>{ s.Title } · { languageDisplayName(s.Language, "") }
 							<small class="arena-note">{ s.Description }</small>
 						</label>
 					}
@@ -97,6 +97,7 @@ templ arenaPage(backends []arenaBackend, scenarios []airena.Scenario, current ai
 		@arenaJudgeForm(backends, 0)
 		@arenaProgress(current, pending, "")
 		@arenaResults(groups, false)
+		@deleteConfirmationDialog("arena-delete", "results", "arena.delete", "arena.confirm")
 		<section id="reference">
 			<h2>{ i18n.T(ctx, "arena.reference") }</h2>
 			for _, m := range reference.Machines {
@@ -118,7 +119,7 @@ templ arenaProgress(current airena.Job, pending []airena.Job, message string) {
 		hx-swap="outerHTML"
 		if current.ID != 0 {
 			hx-get={ fmt.Sprintf("/airena/progress?current=%d", current.ID) }
-			hx-trigger="every 2s"
+			hx-trigger="every 2s[document.visibilityState==='visible']"
 			hx-sync="#arena-setup:abort"
 		}
 	>
@@ -129,9 +130,9 @@ templ arenaProgress(current airena.Job, pending []airena.Job, message string) {
 			<article>
 				<h2>{ i18n.T(ctx, "arena.running") }</h2>
 				@arenaJob(current)
-				<p>{ i18n.T(ctx, "arena.turn", "turn", strconv.Itoa(current.Turn), "total", strconv.Itoa(current.Total)) } · { i18n.T(ctx, "arena.elapsed") } { time.Since(current.Started).Truncate(time.Second).String() }</p>
+				<p>{ i18n.T(ctx, "arena.turn", "turn", strconv.Itoa(current.Turn), "total", strconv.Itoa(current.Total)) } · { i18n.T(ctx, "arena.elapsed") } { arenaElapsed(time.Since(current.Started)) }</p>
 				<strong>{ i18n.T(ctx, "arena.pending") } { strconv.Itoa(len(pending)) }</strong>
-				<button type="button" class="secondary outline" hx-post="/airena/cancel/all" hx-sync="#arena-setup:replace">{ i18n.T(ctx, "arena.cancelAll") }</button>
+				<button type="button" class="secondary" hx-post="/airena/cancel/all" hx-sync="#arena-setup:replace">{ i18n.T(ctx, "arena.cancelAll") }</button>
 				for _, job := range pending {
 					@arenaJob(job)
 				}
@@ -152,7 +153,7 @@ templ arenaJob(job airena.Job) {
 			}
 			· { job.Title }
 		</span>
-		<button type="button" class="secondary outline" hx-post={ fmt.Sprintf("/airena/cancel/%d", job.ID) } hx-sync="#arena-setup:replace">{ i18n.T(ctx, "arena.cancel") }</button>
+		<button type="button" class="secondary" hx-post={ fmt.Sprintf("/airena/cancel/%d", job.ID) } hx-sync="#arena-setup:replace">{ i18n.T(ctx, "arena.cancel") }</button>
 	</div>
 }
 
@@ -177,23 +178,23 @@ templ arenaResults(groups []arenaGroup, oob bool) {
 }
 
 templ arenaTable(groups []arenaGroup) {
-	<div class="arena-table">
+	<div class="arena-table table-scroll" role="region" aria-label={ i18n.T(ctx, "arena.results") } tabindex="0">
 		<table>
 			<thead>
 				<tr>
-					<th>{ i18n.T(ctx, "arena.model") }</th>
-					<th>{ i18n.T(ctx, "arena.combined") } /95</th>
-					<th>{ i18n.T(ctx, "arena.total") }</th>
-					<th>{ i18n.T(ctx, "arena.autonomy") } /15</th>
-					<th>{ i18n.T(ctx, "arena.memory") } /10</th>
-					<th>{ i18n.T(ctx, "arena.lore") } /10</th>
-					<th>{ i18n.T(ctx, "arena.npcs") } /5</th>
-					<th>{ i18n.T(ctx, "arena.language") } /5</th>
-					<th>{ i18n.T(ctx, "arena.speed") } /5</th>
-					<th>{ i18n.T(ctx, "arena.coherence") } /20</th>
-					<th>{ i18n.T(ctx, "arena.fidelity") } /15</th>
-					<th>{ i18n.T(ctx, "arena.creativity") } /10</th>
-					<th>{ i18n.T(ctx, "arena.judgedBy") }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.model") }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.combined") } /{ strconv.Itoa(airena.CombinedMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.total") }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.autonomy") } /{ strconv.Itoa(airena.AutonomyMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.memory") } /{ strconv.Itoa(airena.MemoryMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.lore") } /{ strconv.Itoa(airena.LoreMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.npcs") } /{ strconv.Itoa(airena.NPCsMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.language") } /{ strconv.Itoa(airena.LanguageMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.speed") } /{ strconv.Itoa(airena.SpeedMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.coherence") } /{ strconv.Itoa(airena.CoherenceMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.fidelity") } /{ strconv.Itoa(airena.FidelityMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.creativity") } /{ strconv.Itoa(airena.CreativityMax) }</th>
+					<th scope="col">{ i18n.T(ctx, "arena.judgedBy") }</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -203,20 +204,20 @@ templ arenaTable(groups []arenaGroup) {
 							if len(g.Runs) == 0 {
 								<strong>{ g.Model }</strong>
 								<br/>
-								{ contextLabel(g.Size) } · { i18n.T(ctx, "arena." + g.Language) }
+								{ contextLabel(g.Size) } · { arenaLabel(ctx, g.Language, languageDisplayName(g.Language, "")) }
 							} else {
 								<details>
-									<summary><strong>{ g.Model }</strong><br/>{ contextLabel(g.Size) } · { i18n.T(ctx, "arena." + g.Language) }</summary>
+									<summary><strong>{ g.Model }</strong><br/>{ contextLabel(g.Size) } · { arenaLabel(ctx, g.Language, languageDisplayName(g.Language, "")) }</summary>
 									for _, r := range g.Runs {
 										<p>
 											<a href={ templ.URL(fmt.Sprintf("/airena/runs/%d", r.ID)) }>{ r.ScenarioTitle }</a>
 											<br/>
-											{ r.ProfileName } · { i18n.T(ctx, "arena." + r.Status) }
+											{ r.ProfileName } · { arenaLabel(ctx, r.Status, r.Status) }
 											<br/>
 											{ r.StartedAt.Local().Format("2006-01-02 15:04") }
 											if r.Error != "" {
 												<br/>
-												{ r.Error }
+												@technicalDetails(r.Error)
 											}
 										</p>
 										@arenaDelete(r)
@@ -227,7 +228,7 @@ templ arenaTable(groups []arenaGroup) {
 						</td>
 						<td>
 							if g.Total != nil {
-								@arenaBar(*g.Total, 95)
+								@arenaBar(*g.Total, airena.CombinedMax)
 							} else {
 								—
 							}
@@ -253,11 +254,11 @@ templ arenaTable(groups []arenaGroup) {
 							</td>
 						}
 						if j := g.Judge; j != nil {
-							<td>@arenaBar(j.Coherence, 20)</td>
-							<td>@arenaBar(j.Fidelity, 15)</td>
-							<td>@arenaBar(j.Creativity, 10)</td>
+							<td>@arenaBar(j.Coherence, airena.CoherenceMax)</td>
+							<td>@arenaBar(j.Fidelity, airena.FidelityMax)</td>
+							<td>@arenaBar(j.Creativity, airena.CreativityMax)</td>
 							<td>
-								if j.Name == "mixed judges" {
+								if j.Name == airena.MixedJudgesName {
 									{ i18n.T(ctx, "arena.mixed") }
 								} else {
 									{ j.Name }
@@ -278,14 +279,17 @@ templ arenaTable(groups []arenaGroup) {
 }
 
 templ arenaBar(points float64, maximum int) {
-	<span>{ fmt.Sprintf("%.1f / %d", points, maximum) }</span>
-	<div class="arena-bar"><div style={ fmt.Sprintf("width:%.3f%%", 100*points/float64(maximum)) }></div></div>
+	{{ value := fmt.Sprintf("%.1f / %d", points, maximum) }}
+	<div role="img" aria-label={ i18n.T(ctx, "arena.score_value", "score", value) }>
+		<span>{ value }</span>
+		<div class="arena-bar"><div style={ fmt.Sprintf("width:%.3f%%", arenaBarWidth(points, maximum)) }></div></div>
+	</div>
 }
 
 templ arenaDelete(r db.Run) {
 	if r.Status != "running" {
-		<form method="post" action={ templ.URL(fmt.Sprintf("/airena/runs/%d/delete", r.ID)) } data-confirm={ i18n.T(ctx, "arena.confirm") } onsubmit="return confirm(this.dataset.confirm)">
-			<button class="secondary outline" type="submit">{ i18n.T(ctx, "arena.delete") }</button>
+		<form method="post" action={ templ.URL(fmt.Sprintf("/airena/runs/%d/delete", r.ID)) } data-delete-excerpt={ r.ScenarioTitle }>
+			<button class="secondary" type="submit">{ i18n.T(ctx, "arena.delete") }</button>
 		</form>
 	}
 }
@@ -294,19 +298,26 @@ templ arenaDetail(r db.Run, turns []airena.Turn, backends []arenaBackend) {
 	@Layout(i18n.T(ctx, "nav.airena"), "airena") {
 		<a href="/airena#results">← { i18n.T(ctx, "nav.airena") }</a>
 		<h1>{ r.ScenarioTitle }</h1>
-		<p>{ r.ProfileName } · { r.Model } · { contextLabel(r.ContextSize) } · { i18n.T(ctx, "arena." + r.Status) } · { r.StartedAt.Local().Format("2006-01-02 15:04") }</p>
+		<p>
+			{ r.ProfileName } · { r.Model } · { contextLabel(r.ContextSize) }
+			if r.Language != "" {
+				{ " · " }{ arenaLabel(ctx, r.Language, languageDisplayName(r.Language, "")) }
+			}
+			{ " · " }{ arenaLabel(ctx, r.Status, r.Status) } · { r.StartedAt.Local().Format("2006-01-02 15:04") }
+		</p>
 		if r.Error != "" {
-			<p>{ r.Error }</p>
+			<p>@technicalDetails(r.Error)</p>
 		}
 		if j := airena.ReadJudgement(r.Judge); j != nil {
 			<article>
 				<h2>{ i18n.T(ctx, "arena.judgedBy") } { j.Profile } · { j.Model }</h2>
 				if j.Error != "" {
-					<p>{ i18n.T(ctx, "arena.judgeFailed") } { j.Error }</p>
+					<p>{ i18n.T(ctx, "arena.judgeFailed") }<br/>@technicalDetails(j.Error)</p>
 				} else {
-					for i, grade := range []airena.Grade{j.Coherence, j.Fidelity, j.Creativity} {
-						<p><strong>{ i18n.T(ctx, []string{"arena.coherence", "arena.fidelity", "arena.creativity"}[i]) } { fmt.Sprintf("%d/10", grade.Score) }</strong> · { grade.Reason }</p>
-					}
+					{{ points := j.Points() }}
+					@arenaGrade("arena.coherence", points[0], airena.CoherenceMax, j.Coherence.Reason)
+					@arenaGrade("arena.fidelity", points[1], airena.FidelityMax, j.Fidelity.Reason)
+					@arenaGrade("arena.creativity", points[2], airena.CreativityMax, j.Creativity.Reason)
 				}
 			</article>
 		}
@@ -323,13 +334,20 @@ templ arenaDetail(r db.Run, turns []airena.Turn, backends []arenaBackend) {
 				<small>{ i18n.T(ctx, "arena.ttft") } { fmt.Sprintf("%d ms", reply.TTFTMS) } · { i18n.T(ctx, "arena.elapsed") } { fmt.Sprintf("%d ms · %.1f %s", reply.TotalMS, reply.TokensPerSecond(), i18n.T(ctx, "arena.tps")) } · { i18n.T(ctx, "arena.guard") } { i18n.T(ctx, "arena." + strconv.FormatBool(reply.GuardHit)) }</small>
 				<ul>
 					for _, check := range reply.Checks {
-						<li>{ i18n.T(ctx, "arena." + check.Kind) } · { i18n.T(ctx, "arena.check." + strconv.FormatBool(check.Passed)) }</li>
+						<li>{ arenaLabel(ctx, check.Kind, check.Kind) } · { i18n.T(ctx, "arena.check." + strconv.FormatBool(check.Passed)) }</li>
 					}
 				</ul>
 			</article>
 		}
-		@arenaDelete(r)
+		<div id="arena-run-actions">
+			@arenaDelete(r)
+		</div>
+		@deleteConfirmationDialog("arena-delete", "arena-run-actions", "arena.delete", "arena.confirm")
 	}
+}
+
+templ arenaGrade(key string, points float64, maximum int, reason string) {
+	<p><strong>{ i18n.T(ctx, key) } { fmt.Sprintf("%g/%d", points, maximum) }</strong> · { reason }</p>
 }
 
 templ arenaJudgeForm(backends []arenaBackend, id int64) {

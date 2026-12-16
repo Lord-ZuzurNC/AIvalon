@@ -148,10 +148,19 @@ func TestVaultMoveInOutFlipsDB(t *testing.T) {
 			if vaulted() != 1 {
 				t.Fatal("wrong PIN un-vaulted it")
 			}
-			// The wrong-PIN re-render reopens exactly this item's dialog.
-			reopened := fmt.Sprintf(`id="unhide-modal-%s-%d" class="pin-pad-modal" data-autoopen="true"`, k.kind, k.id(f))
-			if !strings.Contains(w.Body.String(), reopened) || strings.Count(w.Body.String(), `data-autoopen="true"`) != 1 {
-				t.Fatalf("wrong-PIN page doesn't reopen exactly %s's dialog", k.kind)
+			// The wrong-PIN re-render reopens the shared dialog for this item.
+			reopened := fmt.Sprintf(`id="unhide-modal" class="pin-pad-modal" aria-label="PIN to unhide this %s" data-autoopen="true"`, map[string]string{
+				"chats": "chat", "characters": "character", "worlds": "lorebook",
+			}[k.kind])
+			action := fmt.Sprintf(`class="vault-out-form pin-form" action="/vault/%s/%d/out"`, k.kind, k.id(f))
+			body := w.Body.String()
+			for _, want := range []string{reopened, action, "Wrong PIN — " + vaultKinds[k.kind].noun + " stays in the vault."} {
+				if !strings.Contains(body, want) {
+					t.Errorf("wrong-PIN response is missing %q", want)
+				}
+			}
+			if strings.Count(body, ` data-autoopen="true"`) != 1 {
+				t.Error("only the Unhide dialog should auto-open")
 			}
 			if w := vaultPost(h.MoveOut, k.kind, k.id(f), "goodhash"); w.Code != http.StatusSeeOther || vaulted() != 0 {
 				t.Fatalf("MoveOut: status %d, is_vaulted=%d", w.Code, vaulted())
@@ -176,14 +185,17 @@ func TestVaultPageTabsListEachKind(t *testing.T) {
 	var b strings.Builder
 	VaultListPage(v, "salt").Render(t.Context(), &b)
 	page := b.String()
+	if strings.Count(page, `id="unhide-modal"`) != 1 || strings.Count(page, `class="vault-out-form pin-form"`) != 1 {
+		t.Fatal("expected one Unhide dialog and form for all three kinds")
+	}
 
 	panel := func(kind string) string {
-		i := strings.Index(page, `data-tab-panel="`+kind+`"`)
+		i := strings.Index(page, `id="vault-panel-`+kind+`"`)
 		if i < 0 {
 			t.Fatalf("no %s panel", kind)
 		}
 		rest := page[i:]
-		if j := strings.Index(rest[1:], "data-tab-panel="); j >= 0 {
+		if j := strings.Index(rest[1:], `id="vault-panel-`); j >= 0 {
 			rest = rest[:j+1]
 		}
 		return rest
@@ -198,11 +210,19 @@ func TestVaultPageTabsListEachKind(t *testing.T) {
 		if kind == "chats" {
 			item = `class="chat-list-link"`
 		}
-		if strings.Count(p, want) != 1 || strings.Count(p, item) != 1 {
-			t.Errorf("%s panel: want exactly one item posting to %s", kind, want)
+		if !strings.Contains(p, `data-dialog-action="`+want+`"`) || strings.Count(p, item) != 1 {
+			t.Errorf("%s panel: want one item with an Unhide action targeting %s", kind, want)
 		}
 	}
-	if !strings.Contains(page, `data-tab-panel="chats" role="tabpanel">`) || !strings.Contains(page, `data-tab-panel="characters" role="tabpanel" hidden`) {
+	for _, menu := range []string{
+		fmt.Sprintf(`<div id="options-grid-character-%d"`, f.cardA),
+		fmt.Sprintf(`<div id="options-grid-world-%d"`, f.lorebook),
+	} {
+		if strings.Count(page, menu) != 1 {
+			t.Errorf("expected exactly one %s", menu)
+		}
+	}
+	if !strings.Contains(page, `id="vault-panel-chats" aria-labelledby="vault-tab-chats" tabindex="0">`) || !strings.Contains(page, `id="vault-panel-characters" aria-labelledby="vault-tab-characters" tabindex="0" hidden`) {
 		t.Error("Chats should be the visible default tab")
 	}
 	if !strings.Contains(panel("chats"), "The Quest") || !strings.Contains(panel("characters"), "Merlin") || !strings.Contains(panel("worlds"), "Avalon") {

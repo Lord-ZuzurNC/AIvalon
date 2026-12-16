@@ -2,6 +2,7 @@
 name: AIvalon
 description: A local AI-roleplay app dressed as a mythic isle at dusk.
 colors:
+  primary: "#cc9f45"
   night-canvas: "#121020"
   parchment: "#e8e2d4"
   mist-muted: "#938c9c"
@@ -32,6 +33,20 @@ colors:
   image-label-shadow: "rgba(0, 0, 0, 0.8)"
   pin-scrim: "rgba(0, 0, 0, 0.6)"
   night-scrim: "rgba(18, 16, 32, 0.72)"
+  glass-ink: "#08070f"
+  glass-ink-raised: "#17142a"
+  vault-badge-gold: "{colors.lantern-gold}"
+  pin-validate-fill: "#4caf7d"
+  pin-glow: "rgba(204, 159, 69, 0.55)"
+  danger-inverse: "{colors.ember-ink}"
+  gold-speaker-rule: "rgba(204, 159, 69, 0.45)"
+  skydust: "{colors.parchment}"
+  sky-gold-top: "rgba(204, 159, 69, 0.22)"
+  sky-gold-edge: "rgba(204, 159, 69, 0.16)"
+  image-label-color: "{colors.parchment}"
+  image-control-color: "{colors.parchment}"
+shadows:
+  dropdown-shadow: "0 0.25rem 0.75rem rgba(0, 0, 0, 0.4)"
 typography:
   display:
     fontFamily: "Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif"
@@ -65,6 +80,8 @@ typography:
     fontSize: "0.8rem"
     fontWeight: 700
     fontFeature: "tnum"
+  button:
+    fontSize: "0.9375rem"
 rounded:
   pill: "0.4rem"
   base: "0.5rem"
@@ -121,6 +138,11 @@ components:
     textColor: "{colors.lantern-gold}"
     rounded: "{rounded.pill}"
     padding: "0.1rem 0.5rem"
+  count-pill-state:
+    backgroundColor: "{colors.twilight-fill}"
+    textColor: "{colors.parchment}"
+    rounded: "{rounded.pill}"
+    padding: "0.1rem 0.5rem"
   chat-bubble-narrator:
     backgroundColor: "{colors.card-night}"
     textColor: "{colors.parchment}"
@@ -157,7 +179,7 @@ components:
 
 AIvalon borrows its name from Avalon, and its look from the hour that island is said to appear: the sky gone indigo-black, a violet haze low on the water, and one lantern of aged gold showing the way. The user arrives here to step into a story, often late at night and for hours, so the world stays dim, warm and quiet, and the only bright thing on screen is whatever they should touch next.
 
-The system is built on Pico.css's classless base, re-tinted through Pico's own custom properties in `web/static/aivalon.css`, so every bare element (buttons, inputs, dialogs, tables) inherits the isle without its own rule. Headings speak in an old-style serif; everything the user operates speaks in the system sans. No web fonts, no CDN, no image assets for atmosphere: the app ships as one binary and must look identical offline.
+The system is built on Pico.css's classless base, re-tinted through Pico's own custom properties in `web/static/tokens.css`, so every bare element (buttons, inputs, dialogs, tables) inherits the isle without its own rule. Headings speak in an old-style serif; everything the user operates speaks in the system sans. No web fonts, no CDN, no image assets for atmosphere: the app ships as one binary and must look identical offline.
 
 Going forward the isle gets calmer, not louder. Depth comes from tonal layers of night (canvas, card, raised card); the fixed haze-and-stardust background stays on the page canvas.
 
@@ -169,6 +191,8 @@ Going forward the isle gets calmer, not louder. Depth comes from tonal layers of
 - Flat tonal layering; atmosphere is ambient, never a surface treatment on components.
 
 ## Colors
+
+`web/static/tokens.css` is the CSS source of truth for theme tokens.
 
 A night palette of indigo blacks and parchment, lit by a single aged-gold lantern, with one saturated violet reserved for the Vault.
 
@@ -204,7 +228,7 @@ A night palette of indigo blacks and parchment, lit by a single aged-gold lanter
 
 **The Vault Is Violet Rule.** Vault Violet means "hidden in the Vault" and nothing else; never use it as decoration or as a second accent.
 
-## Light theme
+### Light theme
 
 The Isle at Dawn uses warm paper, violet ink, and aged gold. Dark is the default.
 The sun/moon button beside the language badge toggles Light theme (Thème clair)
@@ -236,6 +260,7 @@ the startup screen.
 - **Title** (700, 1.5rem, 1.175): sub-sections and dialog titles (h3).
 - **Body** (400, 1rem, 1.5): all reading and form text. Pico scales the root size up on wider viewports; chat prose stays inside the 860px column.
 - **Label** (700, 0.8rem, tabular numerals): count pills, badges, small metadata. Counts and versions always use `tabular-nums`.
+- **Button** (0.9375rem): default button text, with the Label size for compact controls.
 
 ### Named Rules
 **The Two Voices Rule.** Serif tells the story (headings, brand); sans runs the machine (controls, forms, metadata). Never set a button, input, or label in the serif.
@@ -250,23 +275,24 @@ A two-column shell: a sticky left rail and a single reading column.
 - **Chat bubbles** (optional layout): max width `min(75%, 34rem)` on desktop and 95% on phones; narrator and characters left, user right.
 - **Spacing rhythm:** 0.125rem (nav gaps), 0.4rem (corner inset of overlays), 0.75rem (message spacing, nav padding), 1rem (grid gaps), 1.5rem (page and rail padding).
 - **Breakpoints:** 640px for the phone layout, 1200px for the docked session panel and its visible Story label. Pico handles the base sizing tiers.
+- **Reduced motion:** Loading dots stay still and the sidebar changes width instantly when reduced motion is enabled.
 
 ## Elevation & Depth
 
 Flat by default: depth is tonal (Night Canvas, then Card Night, then Card Night Raised), with Shore Line hairlines separating layers. Shadows appear only where something truly floats.
 
 **Shadow Vocabulary:**
-- `0 0 0.9rem rgba(204, 159, 69, 0.55)`: filled PIN shape on the Vault pad.
-- `0 0.25rem 0.75rem rgba(0, 0, 0, 0.4)`: dropdown menus (options, language switcher).
+- Filled PIN shapes on the Vault pad use a 0.9rem drop shadow in Pin Glow.
+- Options and language dropdowns use `--dropdown-shadow`, a `0 0.25rem 0.75rem` black shadow at 40% opacity in dark and 18% in light.
 
 **Atmosphere:** a fixed page background of three soft radial glows (gold top, Sky Violet Haze at lower left, gold lower right) plus a faint 1px stardust layer. It lives on `body` only.
 
 **Scrims:** Night Scrim is Night Canvas at 72% opacity for the Story panel, chat and message delete dialogs, and phone chat rail. PIN Scrim is 60% black for the Vault keypad. Image Scrim is 85% black for labels and controls over imagery. Image Label Shadow preserves the existing 80% black text shadow.
 
-Over a chat background image, messages use Night Canvas at 95% opacity, with Card Night Raised at 98% for user bubbles.
+Over a chat background image, messages use Glass Ink at 65% opacity in dark and 93% in light. User bubbles use Glass Ink Raised at 70% in dark and 96% in light. Both layouts blur the image behind messages by 14px. The composer blurs scrolling content underneath by 16px, with a mask that fades along the top and, on wider screens, the sides. Over a background image, the composer hint uses 2px, 6px, and 10px Glass Ink text shadows to keep the text legible.
 
 ### Named Rules
-**The Calm Water Rule.** New components get depth from the tonal night layers, not from glows, gradients, or shadows. The Vault PIN glow and the page’s haze and stardust remain.
+**The Calm Water Rule.** Use tonal layers for depth. The PIN glow, dropdown shadows, chat glass and composer effects, and the page’s haze and stardust have the roles described above.
 
 ## Shapes
 
@@ -278,6 +304,8 @@ Borders are hairlines: 1px Shore Line for dividers, a 2px left speaker rule in l
 
 ### Buttons
 Pico's buttons, re-tinted. **Primary:** Lantern Gold Fill with Ember Ink text, 0.5rem radius; hover brightens the fill. **Secondary** (`.secondary`, styled by AIvalon since classless Pico has no modifiers): Twilight Fill with Parchment text, hover #534c78. **Danger** (`.button-danger`): Danger Rose fill with Ember Ink text. **Create** (`.create-button`): a 2.5rem gold circle with a single glyph and a 44 × 44px minimum on phones. **Icon triggers** (import, vault, view toggle): bare gold glyphs, no fill or border. Focus on all of them: 2px solid Lantern Gold outline, 2px offset, `:focus-visible` only.
+
+Story panel tabs and phone sidebar controls (navigation links, language switcher, and theme toggle) use a −2px focus outline offset to keep the ring inside the control and clear of overflow clipping.
 
 ### Chat controls
 The sticky chat header uses a 1.5rem title capped at two balanced lines and a 2rem round avatar when available, with a Twilight Fill circle behind fallback initials. A Shore Line border separates the header from the story at every width. On phones the header starts at the top of the page and the 1.2rem title fits on one line. The sidebar rail replaces the standalone back link on desktop. The 44 × 44px rail toggle and back arrow sit before the avatar in the sticky header. Story stays at the right. The header has a flat Lantern Gold open-book button with a tooltip and a 44 × 44px minimum hit area. At 1200px and wider the button also shows the Story label and the panel docks alongside the chat. An expanded Story button uses Twilight Fill. The panel opens with focus on its Story heading. The close button uses Mist Muted with Twilight Fill on hover and a 2px Lantern Gold keyboard focus ring. On phones the panel is a full-width sheet with a stable 85dvh height and internal scrolling. Its 1rem semibold section headings sit below the 1.2rem panel title. The tabs are Summary (session, persona, and world), Characters, Appearance (background and List/Bubbles layout), and Gallery when an image backend profile exists. Appearance uses 1rem semibold Parchment sans headings for Background and Chat layout. The browser remembers the layout choice. Generate image uses a flat Mist Muted icon and label above the composer when an image backend profile exists and demo mode is off.
@@ -303,6 +331,12 @@ Chat list rows show the first attached character’s primary avatar or initial, 
 ### Count pills (signature)
 Two pills side by side, 0.8rem bold tabular numerals, 0.4rem radius, gold border: **visible** count is gold fill with violet text; **vaulted** count is violet fill with gold text. The swap is the meaning.
 
+Game State suggestion counts use the same size, weight, numerals, and radius with Twilight Fill and Parchment text.
+
+### AIrena progress bars
+
+Score bars use Twilight Lilac over a Shore Line track, with a 0.4rem height and the base corner radius.
+
 ### Chat messages (signature)
 Default layout is prose: each message is a block with a hairline bottom border and a 2px left rule, gold at 45% for the narrator and characters, and Twilight Lilac for the user (6.50:1 on Night Canvas and 5.86:1 on Card Night Raised). Inside, upright Dusk Blue marks actions and semibold Lantern Yellow marks dialogue, including its quote marks. The optional bubble layout turns the same messages into 1rem-radius bubbles (narrator and characters on Card Night, user on Card Night Raised) with alignment and fill identifying the speaker. Player names are visually hidden in bubbles and available to screen readers. Phone list messages put the speaker on a separate line in 0.8rem semibold. Message menus use localized names with the speaker and message position. The branch action shows a muted description below its label. Menu triggers use a 2px Lantern Gold focus outline. Home and End on a message menu trigger focus the first and last message triggers. On phones, the bubble menu sits in the top-right padding with a 44 × 44px target and prose uses the full bubble width below the trigger. Inline editing hides the composer while keeping the speaker and menu trigger visible. The textarea is labeled with the speaker and grows up to 60dvh. Save & regenerate appears on the latest user message only. Cancel and Escape close an unedited form immediately. After edits, the first Cancel or Escape shows a muted discard prompt. Press either again to discard the edits. After a send, the composer regains focus and the view lands at the latest message.
 
@@ -315,7 +349,7 @@ A reply failure or an unanswered message uses a Card Night system notice with Mi
 The waiting status names the writer in Mist Muted for single-character chats. Group and freeform chats use neutral copy and a streaming preview without a speaker rule. A second muted line appears after ten seconds without a token. The streaming preview takes over when the first token arrives.
 
 ### Vault PIN pad
-A modal numeric keypad with a row of PIN shapes that fill gold (with the gold glow) as digits are entered. Backspace, validate, and cancel are separate keys.
+A modal numeric keypad with a row of glowing gold PIN shapes, one per digit entered. The tray uses a Shore Line border and shows a Lantern Gold focus ring while the PIN input has focus. Backspace, validate, and cancel are separate keys.
 
 ## Do's and Don'ts
 

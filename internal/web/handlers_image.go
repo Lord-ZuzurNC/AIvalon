@@ -64,12 +64,12 @@ func (h ChatHandlers) imageGenForm() (ImageGenForm, error) {
 // ID); a failed save rolls the row back. Being a normal message row, it
 // sorts like any other — whatever's posted next lands below it.
 //
-// Errors come back as a 200 fragment (TestResult's ❌ line) so htmx
+// Errors come back as a 200 fragment so htmx
 // swaps them into the dialog; success redirects to the session.
 func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 	sessionID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if blocked, err := h.vaultBlocks(r, sessionID); err != nil {
@@ -79,7 +79,7 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	fail := func(err error) { render(w, r, TestResult(err, nil, "")) }
+	fail := func(err error) { render(w, r, imageGenerationError(err)) }
 	if DemoMode {
 		fail(errors.New("image generation is disabled in this demo build"))
 		return
@@ -191,7 +191,7 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 func (h ChatHandlers) SetImagePreset(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if blocked, err := h.vaultBlocks(r, id); err != nil {
@@ -231,7 +231,7 @@ const suggestPromptTimeout = 60 * time.Second
 func (h ChatHandlers) SuggestImagePrompt(w http.ResponseWriter, r *http.Request) {
 	sessionID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if blocked, err := h.vaultBlocks(r, sessionID); err != nil {

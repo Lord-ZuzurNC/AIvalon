@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
 func TestGameStatePrompt(t *testing.T) {
@@ -192,7 +193,7 @@ func TestSuggestNow(t *testing.T) {
 	for range 2 {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("POST", fmt.Sprintf("/chat/%d/game-state/suggest", id), nil))
-		if w.Code != 200 || !strings.Contains(w.Body.String(), `data-running="true"`) {
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `data-running="true"`) || !strings.Contains(w.Body.String(), `hx-trigger="every 2s, state-refresh"`) {
 			t.Error(w)
 		}
 	}
@@ -204,5 +205,78 @@ func TestSuggestNow(t *testing.T) {
 	body := <-requests
 	if strings.Contains(body, "Go on.") || !strings.Contains(body, db.DefaultPersona.Name+": one") || !strings.Contains(body, "lighthouse") {
 		t.Fatal(body)
+	}
+}
+
+func TestGameStateHTMXFragments(t *testing.T) {
+	h, id := newReplyTestChat(t, nil)
+	mux := http.NewServeMux()
+	h.RegisterGameStateRoutes(mux)
+	path := fmt.Sprintf("/chat/%d/game-state", id)
+	request := func(method, suffix, form string, status int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, path+suffix, strings.NewReader(form))
+		r.Header.Set("HX-Request", "true")
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%s %s returned %d, want %d", method, suffix, w.Code, status)
+		}
+		return w.Body.String()
+	}
+	require := func(body string, markers ...string) {
+		t.Helper()
+		for _, marker := range markers {
+			if !strings.Contains(body, marker) {
+				t.Errorf("fragment missing %q", marker)
+			}
+		}
+	}
+	seed := func(changes []db.StateChange) string {
+		t.Helper()
+		if err := db.SetSuggestions(h.DB, id, changes); err != nil {
+			t.Fatal(err)
+		}
+		return "version=" + suggestionVersion(changes)
+	}
+	changes := []db.StateChange{
+		{Op: "add", Category: "notes", StateEntry: db.StateEntry{Name: "door"}},
+		{Op: "add", Category: "notes", StateEntry: db.StateEntry{Name: "window"}},
+	}
+	version := seed(changes)
+	body := request(http.MethodGet, "/status", "", http.StatusOK)
+	require(body, `hx-trigger="state-refresh"`, `hx-post="`+path+`/suggestions/0/accept"`,
+		`hx-post="`+path+`/suggestions/1/dismiss"`, `name="version" value="`+suggestionVersion(changes)+`"`,
+		`id="story-state-count" class="state-count" hx-swap-oob="true"`,
+		`id="tab-state-count" class="state-count" hx-swap-oob="true"`, `data-state-number>2</span>`)
+	body = request(http.MethodPost, "/suggestions/0/dismiss", version, http.StatusOK)
+	require(body, `data-state-number>1</span>`, `data-state-singular>suggestion</span>`)
+	if strings.Contains(body, `id="game-rows"`) {
+		t.Error("dismissing a suggestion replaced editable rows")
+	}
+	version = "version=" + suggestionVersion(changes[1:])
+	body = request(http.MethodPost, "/suggestions/0/accept", version, http.StatusOK)
+	require(body, `id="game-rows" hx-swap-oob="true"`, `name="notes_name" value="window"`,
+		`id="tab-state-count" class="state-count" hx-swap-oob="true" hidden`, `data-state-number>0</span>`)
+
+	var full db.GameState
+	for i := range 30 {
+		full.Notes = append(full.Notes, db.StateEntry{Name: fmt.Sprintf("note %d", i)})
+	}
+	if err := db.SetGameState(h.DB, id, full); err != nil {
+		t.Fatal(err)
+	}
+	version = seed(changes[:1])
+	body = request(http.MethodPost, "/suggestions/accept-all", version, http.StatusUnprocessableEntity)
+	if got, want := strings.TrimSpace(body), i18n.T(t.Context(), "chat.state_full"); got != want {
+		t.Errorf("full-state message = %q, want %q", got, want)
+	}
+	body = request(http.MethodGet, "/status", "", http.StatusOK)
+	require(body, `data-state-number>1</span>`, `name="version" value="`+suggestionVersion(changes[:1])+`"`)
+	request(http.MethodPost, "/auto", "enabled=true", http.StatusNoContent)
+	request(http.MethodPost, "/auto", "enabled=invalid", http.StatusBadRequest)
+	if s, err := db.GetSession(h.DB, id); err != nil || !s.GameStateSuggest || len(s.GameState.Notes) != 30 {
+		t.Fatalf("auto setting or full state unexpectedly changed: %v, %v", s, err)
 	}
 }

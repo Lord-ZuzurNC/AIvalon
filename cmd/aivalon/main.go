@@ -208,6 +208,10 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	// showed up in private browsing (no heuristic cache), not in his
 	// normal tab, until now.
 	mux.Handle("GET /static/", http.StripPrefix("/static/", noCacheHeaders(http.FileServer(noListFileSystem{http.Dir("web/static")}))))
+	mux.HandleFunc("GET /llms.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		http.ServeFile(w, r, "web/static/llms.txt")
+	})
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/chat", http.StatusFound)

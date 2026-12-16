@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -32,13 +33,13 @@ func (h SettingsHandlers) ModelCard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h SettingsHandlers) List(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, nil, nil, nil, "")
+	h.render(w, r, nil, nil, nil, "", false)
 }
 
 func (h SettingsHandlers) EditForm(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	profile, err := db.GetBackendProfile(h.DB, id)
@@ -46,7 +47,7 @@ func (h SettingsHandlers) EditForm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	h.render(w, r, &profile, nil, nil, "")
+	h.render(w, r, &profile, nil, nil, "", false)
 }
 
 func (h SettingsHandlers) Create(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +62,7 @@ func (h SettingsHandlers) Create(w http.ResponseWriter, r *http.Request) {
 func (h SettingsHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	// Load the existing row first so an empty "api_key" field in the
@@ -85,7 +86,7 @@ func (h SettingsHandlers) Update(w http.ResponseWriter, r *http.Request) {
 func (h SettingsHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if err := db.DeleteBackendProfile(h.DB, id); err != nil {
@@ -104,7 +105,7 @@ func (h SettingsHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 func (h SettingsHandlers) ProfilePing(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	profile, err := db.GetBackendProfile(h.DB, id)
@@ -140,7 +141,7 @@ func (h SettingsHandlers) ProfileTest(w http.ResponseWriter, r *http.Request) {
 func (h SettingsHandlers) PersonaEditForm(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	persona, err := db.GetPersona(h.DB, id)
@@ -148,7 +149,7 @@ func (h SettingsHandlers) PersonaEditForm(w http.ResponseWriter, r *http.Request
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	h.render(w, r, nil, &persona, nil, "")
+	h.render(w, r, nil, &persona, nil, "", false)
 }
 
 func (h SettingsHandlers) PersonaCreate(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +171,7 @@ func (h SettingsHandlers) PersonaCreate(w http.ResponseWriter, r *http.Request) 
 func (h SettingsHandlers) PersonaUpdate(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
@@ -207,7 +208,7 @@ func (h SettingsHandlers) savePersonaImage(w http.ResponseWriter, r *http.Reques
 func (h SettingsHandlers) PersonaDelete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	persona, err := db.GetPersona(h.DB, id)
@@ -237,59 +238,70 @@ func (h SettingsHandlers) PersonaDelete(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h SettingsHandlers) SystemPromptUpdate(w http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
-	h.updateAppSettings(w, r, func(s *db.AppSettings) error {
+	h.updateAppSettings(w, r, "prompt", func(s *db.AppSettings) {
 		s.SystemPromptTemplate = r.FormValue("system_prompt_template")
-		return nil
 	})
 }
 
 func (h SettingsHandlers) SystemPromptReset(w http.ResponseWriter, r *http.Request) {
-	h.updateAppSettings(w, r, func(s *db.AppSettings) error {
+	if r.PostFormValue("confirm") != "1" {
+		render(w, r, resetPromptConfirmPage())
+		return
+	}
+	h.updateAppSettings(w, r, "prompt", func(s *db.AppSettings) {
 		s.SystemPromptTemplate = db.DefaultSystemPromptTemplate
-		return nil
 	})
 }
 
 func (h SettingsHandlers) ImportWhitelistUpdate(w http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
-	h.updateAppSettings(w, r, func(s *db.AppSettings) error {
+	h.updateAppSettings(w, r, "imports", func(s *db.AppSettings) {
 		s.PNGImportWhitelist = db.SplitHostList(r.FormValue("png_import_whitelist"))
-		return nil
 	})
 }
 
 func (h SettingsHandlers) ContextBudgetUpdate(w http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
-	h.updateAppSettings(w, r, func(s *db.AppSettings) error {
-		n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("context_budget_chars")))
-		if err != nil || n < 0 {
-			return fmt.Errorf("context budget must be a whole number, 0 or more (0 = no limit)")
-		}
+	n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("context_budget_chars")))
+	if err != nil || n < 0 {
+		h.render(w, r, nil, nil, nil, "", true)
+		return
+	}
+	h.updateAppSettings(w, r, "prompt", func(s *db.AppSettings) {
 		s.ContextBudgetChars = n
-		return nil
 	})
 }
 
-// updateAppSettings is the read-modify-write every AppSettings form
-// goes through: UpdateAppSettings writes every column, so starting
-// from the stored row is what keeps one form from wiping the others.
-// A non-nil error from change is the user's input being wrong (400).
-func (h SettingsHandlers) updateAppSettings(w http.ResponseWriter, r *http.Request, change func(*db.AppSettings) error) {
+// UpdateAppSettings writes every column, so load the stored row before
+// changing the field owned by this form.
+func (h SettingsHandlers) updateAppSettings(w http.ResponseWriter, r *http.Request, tab string, change func(*db.AppSettings)) {
 	s, err := db.GetAppSettings(h.DB)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := change(&s); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
+	change(&s)
 	if err := db.UpdateAppSettings(h.DB, s); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	http.Redirect(w, r, settingsSavedURL(tab), http.StatusSeeOther)
+}
+
+func settingsTab(tab string) string {
+	switch tab {
+	case "persona", "prompt", "imports", "image-presets":
+		return tab
+	default:
+		return "profiles"
+	}
+}
+
+func settingsSavedURL(tab string) string {
+	return "/settings?tab=" + settingsTab(tab) + "&saved=1"
+}
+
+type settingsPageState struct {
+	tab                  string
+	saved, invalidBudget bool
 }
 
 // imageProfiles filters to backend profiles an image preset (or the
@@ -309,7 +321,7 @@ func imageProfiles(all []db.BackendProfile) []db.BackendProfile {
 // with whichever form (if any) is being edited — same page, independent
 // edit states. imagePresetErr is shown above the image preset form
 // (non-empty only when re-rendering a rejected submit).
-func (h SettingsHandlers) render(w http.ResponseWriter, r *http.Request, editingProfile *db.BackendProfile, editingPersona *db.Persona, editingImagePreset *db.ImagePreset, imagePresetErr string) {
+func (h SettingsHandlers) render(w http.ResponseWriter, r *http.Request, editingProfile *db.BackendProfile, editingPersona *db.Persona, editingImagePreset *db.ImagePreset, imagePresetErr string, invalidBudget bool) {
 	profiles, err := db.ListBackendProfiles(h.DB)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -330,7 +342,14 @@ func (h SettingsHandlers) render(w http.ResponseWriter, r *http.Request, editing
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	render(w, r, SettingsPage(profiles, editingProfile, personas, editingPersona, imagePresets, editingImagePreset, imagePresetErr, appSettings))
+	query := r.URL.Query()
+	state := settingsPageState{tab: settingsTab(query.Get("tab")), saved: query.Get("saved") == "1"}
+	if invalidBudget {
+		state = settingsPageState{tab: "prompt", invalidBudget: true}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusBadRequest)
+	}
+	render(w, r, SettingsPage(profiles, editingProfile, personas, editingPersona, imagePresets, editingImagePreset, imagePresetErr, appSettings, state))
 }
 
 // profileFromForm reads the plain POST form fields shared by Create and
@@ -402,9 +421,10 @@ func (h SettingsHandlers) LanguageUpdate(w http.ResponseWriter, r *http.Request)
 		MaxAge:   31536000,
 		SameSite: http.SameSiteLaxMode,
 	})
+	saved := false
 	if settings, err := db.GetAppSettings(h.DB); err == nil {
 		settings.Language = code
-		_ = db.UpdateAppSettings(h.DB, settings)
+		saved = db.UpdateAppSettings(h.DB, settings) == nil
 	}
 	// Open-redirect guard: only ever a same-site path ("//evil.com"
 	// parses as scheme-relative, so it's excluded too, not just a
@@ -412,6 +432,9 @@ func (h SettingsHandlers) LanguageUpdate(w http.ResponseWriter, r *http.Request)
 	redirect := r.FormValue("redirect")
 	if redirect == "" || !strings.HasPrefix(redirect, "/") || strings.HasPrefix(redirect, "//") {
 		redirect = "/"
+	}
+	if target, err := url.Parse(redirect); saved && err == nil && target.Path == "/settings" {
+		redirect = settingsSavedURL(target.Query().Get("tab"))
 	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
 }

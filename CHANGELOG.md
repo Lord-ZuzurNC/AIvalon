@@ -2,6 +2,26 @@
 
 Newest release first.
 
+## v0.4-beta-6
+
+Fixes from a full design, translation and accessibility pass.
+
+### Fixes
+- **The Vault works from a phone.** On plain HTTP over home WiFi the browser has no Web Crypto, so PIN forms did nothing; the PIN is now hashed in the page either way.
+- Escape on a full-page confirmation goes back instead of leaving a blank page.
+- A failed start of the local AI model shows a translated page instead of raw English text.
+- Settings forms return to the tab you were on and say "Saved"; a bad context size shows a translated error. Resetting the system prompt asks first.
+- AIrena: deleting a result uses the usual confirmation dialog, elapsed time reads `mm:ss`, and detail grades use the same scale as the table.
+
+### Look and feel
+- Theme colours moved to `web/static/tokens.css`. Animations stop when your system asks for reduced motion. Menu shadows are lighter in the light theme, the PIN tray only glows on entered digits, and font sizes and spacing follow the design scale.
+
+### Translation
+- Sentences are no longer stitched from pieces, so French reads naturally (trim notice, image presets, Vault labels). Remaining hard-coded English text and error messages are translated.
+
+### Accessibility
+- Every dialog has a name and is a real modal; tabs work with the arrow keys; icon-only buttons, chat counts, status dots and score bars have spoken labels; touch targets are at least 44 px on phones; wide tables scroll in their own region. The new-chat character picker works without JavaScript.
+
 ## v0.4-beta-5
 
 Machine specs with AIrena results, your results file, and our reference results.

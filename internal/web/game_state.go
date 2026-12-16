@@ -235,7 +235,7 @@ func (h ChatHandlers) stateStatus(w http.ResponseWriter, r *http.Request) {
 		running = true
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	gameSuggestions(s, running).Render(r.Context(), w)
+	gameStateFragment(s, running, false).Render(r.Context(), w)
 }
 
 func suggestionVersion(changes []db.StateChange) string {
@@ -297,8 +297,7 @@ func (h ChatHandlers) reviewState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.GameStateSuggestions = pending
-	gameSuggestions(s, h.stateRunning(s.ID)).Render(r.Context(), w)
-	if accept {
-		gameRows(state).Render(r.Context(), w)
-	}
+	s.GameState = state
+	w.Header().Set("Cache-Control", "no-store")
+	gameStateFragment(s, h.stateRunning(s.ID), accept).Render(r.Context(), w)
 }

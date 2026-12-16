@@ -1,8 +1,11 @@
 package web
 
 import (
+	"fmt"
 	"maps"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
 func TestProfileGenerationSettings(t *testing.T) {
@@ -116,5 +120,138 @@ func TestModelCatalogue(t *testing.T) {
 	h.ModelsDir = filepath.Join(h.ModelsDir, "missing")
 	if !strings.Contains(page("?installed=1"), "Installed: Q6_K") {
 		t.Error("missing profile-only match")
+	}
+}
+
+func TestContextBudgetInvalid(t *testing.T) {
+	f := newFixture(t)
+	h := SettingsHandlers{DB: f.db}
+	before, err := db.GetAppSettings(f.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"", "-1", "3.5", "99999999999999999999"} {
+		t.Run(value, func(t *testing.T) {
+			form := url.Values{"context_budget_chars": {value}}
+			r := httptest.NewRequest(http.MethodPost, "/settings/context-budget", strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r = r.WithContext(i18n.WithLang(r.Context(), "fr"))
+			w := httptest.NewRecorder()
+			h.ContextBudgetUpdate(w, r)
+			if w.Code != http.StatusBadRequest || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+				t.Fatalf("status %d, Content-Type %q", w.Code, w.Header().Get("Content-Type"))
+			}
+			for _, want := range []string{
+				`data-tab-target="prompt" aria-controls="settings-panel-prompt" aria-selected="true" tabindex="0"`,
+				`step="1" inputmode="numeric" required`,
+				"Saisissez un nombre entier positif ou nul.",
+			} {
+				if !strings.Contains(w.Body.String(), want) {
+					t.Errorf("missing %q", want)
+				}
+			}
+			got, err := db.GetAppSettings(f.db)
+			if err != nil || got.ContextBudgetChars != before.ContextBudgetChars {
+				t.Fatalf("context budget changed to %d, error %v", got.ContextBudgetChars, err)
+			}
+		})
+	}
+}
+
+func TestSettingsSaveReturnsToTab(t *testing.T) {
+	f := newFixture(t)
+	h := SettingsHandlers{DB: f.db}
+	tests := []struct {
+		path, tab string
+		handler   http.HandlerFunc
+		form      url.Values
+	}{
+		{"/settings/system-prompt", "prompt", h.SystemPromptUpdate, url.Values{"system_prompt_template": {"Custom"}}},
+		{"/settings/system-prompt/reset", "prompt", h.SystemPromptReset, url.Values{"confirm": {"1"}}},
+		{"/settings/context-budget", "prompt", h.ContextBudgetUpdate, url.Values{"context_budget_chars": {"1234"}}},
+		{"/settings/import-whitelist", "imports", h.ImportWhitelistUpdate, url.Values{"png_import_whitelist": {"example.org"}}},
+		{"/settings/language", "image-presets", h.LanguageUpdate, url.Values{"lang": {"fr"}, "redirect": {"/settings?tab=image-presets"}}},
+		{"/settings/language", "profiles", h.LanguageUpdate, url.Values{"lang": {"fr"}, "redirect": {"/settings"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path+"/"+tt.tab, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			tt.handler(w, r)
+			target := w.Header().Get("Location")
+			if want := "/settings?tab=" + tt.tab + "&saved=1"; w.Code != http.StatusSeeOther || target != want {
+				t.Fatalf("status %d, Location %q, want %q", w.Code, target, want)
+			}
+			r = httptest.NewRequest(http.MethodGet, target, nil)
+			r = r.WithContext(i18n.WithLang(r.Context(), "fr"))
+			w = httptest.NewRecorder()
+			h.List(w, r)
+			selected := fmt.Sprintf(`id="settings-tab-%[1]s" data-tab-target="%[1]s" aria-controls="settings-panel-%[1]s" aria-selected="true" tabindex="0"`, tt.tab)
+			panel := fmt.Sprintf(`id="settings-panel-%[1]s" aria-labelledby="settings-tab-%[1]s" tabindex="0">`, tt.tab)
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), selected) || !strings.Contains(w.Body.String(), panel) ||
+				strings.Count(w.Body.String(), `aria-selected="true" tabindex="0"`) != 1 ||
+				!strings.Contains(w.Body.String(), `<p role="status">Enregistré</p>`) {
+				t.Fatalf("settings did not show %s and a saved status", selected)
+			}
+		})
+	}
+	got, err := db.GetAppSettings(f.db)
+	if err != nil || got.ContextBudgetChars != 1234 || got.SystemPromptTemplate != db.DefaultSystemPromptTemplate ||
+		strings.Join(got.PNGImportWhitelist, ",") != "example.org" || got.Language != "fr" {
+		t.Fatalf("saved settings = %+v, error %v", got, err)
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/settings/language", strings.NewReader("lang=en&redirect=%2Fchat%2F12%3Ftest%3D1"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.LanguageUpdate(w, r)
+	if got := w.Header().Get("Location"); w.Code != http.StatusSeeOther || got != "/chat/12?test=1" {
+		t.Errorf("language switch from chat returned %d to %q", w.Code, got)
+	}
+}
+
+func TestSystemPromptResetConfirmation(t *testing.T) {
+	f := newFixture(t)
+	h := SettingsHandlers{DB: f.db}
+	post := func(handler http.HandlerFunc, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		handler(w, r)
+		return w
+	}
+	const path = "/settings/system-prompt/reset"
+	post(h.SystemPromptUpdate, "/settings/system-prompt", "system_prompt_template=Custom")
+	page := get(h.List, "/settings?tab=prompt", nil, nil).Body.String()
+	for _, want := range []string{
+		`data-open-dialog="reset-prompt-dialog"`,
+		`id="reset-prompt-dialog"`,
+		`autofocus data-close-dialog`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings page missing %q", want)
+		}
+	}
+	w := post(h.SystemPromptReset, path, "")
+	for _, want := range []string{
+		`data-cancel-href="/settings?tab=prompt"`,
+		`action="/settings/system-prompt/reset"`,
+		`name="confirm" value="1"`,
+	} {
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("unconfirmed reset status %d, missing %q", w.Code, want)
+		}
+	}
+	if got, err := db.GetAppSettings(f.db); err != nil || got.SystemPromptTemplate != "Custom" {
+		t.Fatalf("unconfirmed reset changed the prompt to %q, error %v", got.SystemPromptTemplate, err)
+	}
+	w = post(h.SystemPromptReset, path, "confirm=1")
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings?tab=prompt&saved=1" {
+		t.Fatalf("confirmed reset returned %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	if got, err := db.GetAppSettings(f.db); err != nil || got.SystemPromptTemplate != db.DefaultSystemPromptTemplate {
+		t.Fatalf("confirmed reset left prompt %q, error %v", got.SystemPromptTemplate, err)
 	}
 }

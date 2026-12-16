@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "aivalon-dev",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "mkdir -p \"$HOME/.cache/aivalon-dev\" && AIVALON_ADDR=127.0.0.1:4150 AIVALON_DB=\"$HOME/.cache/aivalon-dev/aivalon.db\" GOTMPDIR=\"$HOME/.cache/gotmp\" exec go run ./cmd/aivalon"],
+      "port": 4150
+    }
+  ]
+}

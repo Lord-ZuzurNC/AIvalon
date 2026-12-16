@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
 // Image presets' Settings-side CRUD. The chat only picks one per
@@ -16,7 +17,7 @@ import (
 func (h SettingsHandlers) ImagePresetEditForm(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	p, err := db.GetImagePreset(h.DB, id)
@@ -24,7 +25,7 @@ func (h SettingsHandlers) ImagePresetEditForm(w http.ResponseWriter, r *http.Req
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	h.render(w, r, nil, nil, &p, "")
+	h.render(w, r, nil, nil, &p, "", false)
 }
 
 func (h SettingsHandlers) ImagePresetCreate(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +35,7 @@ func (h SettingsHandlers) ImagePresetCreate(w http.ResponseWriter, r *http.Reque
 func (h SettingsHandlers) ImagePresetUpdate(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	if _, err := db.GetImagePreset(h.DB, id); err != nil {
@@ -69,7 +70,7 @@ func (h SettingsHandlers) saveImagePreset(w http.ResponseWriter, r *http.Request
 			err = fmt.Errorf("a preset named %q already exists — pick another name", p.Name)
 		}
 		w.WriteHeader(http.StatusUnprocessableEntity)
-		h.render(w, r, nil, nil, &p, err.Error())
+		h.render(w, r, nil, nil, &p, err.Error(), false)
 		return
 	}
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
@@ -78,7 +79,7 @@ func (h SettingsHandlers) saveImagePreset(w http.ResponseWriter, r *http.Request
 func (h SettingsHandlers) ImagePresetDelete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	// Sessions using it fall back to defaults (ON DELETE SET NULL) —

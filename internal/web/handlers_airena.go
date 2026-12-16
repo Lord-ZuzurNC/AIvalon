@@ -2,13 +2,16 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/airena"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
@@ -17,11 +20,31 @@ import (
 
 var contextSizes = []int{4096, 8192, 16384, 32768}
 
+func arenaLabel(ctx context.Context, value, fallback string) string {
+	key := "arena." + value
+	if label := i18n.T(ctx, key); label != "["+key+"]" {
+		return label
+	}
+	return fallback
+}
+
 func contextLabel(n int) string {
 	if n%1024 == 0 {
 		return fmt.Sprintf("%dK", n/1024)
 	}
 	return strconv.Itoa(n)
+}
+
+func arenaElapsed(elapsed time.Duration) string {
+	seconds := max(0, int64(elapsed/time.Second))
+	return fmt.Sprintf("%02d:%02d", seconds/60, seconds%60)
+}
+
+func arenaBarWidth(points float64, maximum int) float64 {
+	if maximum <= 0 || math.IsNaN(points) {
+		return 0
+	}
+	return 100 * min(1, max(0, points/float64(maximum)))
 }
 
 type arenaModel struct {
@@ -209,6 +232,15 @@ func (h SettingsHandlers) AIrenaDelete(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if r.PostFormValue("confirm") != "1" {
+		run, err := db.GetRun(h.DB, id)
+		if err != nil || run.Status == "running" {
+			http.NotFound(w, r)
+			return
+		}
+		render(w, r, deleteConfirmDialog("airena", run.ScenarioTitle, i18n.T(r.Context(), "arena.delete"), fmt.Sprintf("/airena/runs/%d/delete", id), "/airena#results", nil, "arena.confirm"))
+		return
+	}
 	if err := db.DeleteRun(h.DB, id); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -260,7 +292,7 @@ func groupRuns(runs []db.Run) []arenaGroup {
 					first = j
 					g.Judge = &judgeResult{Name: j.Profile + " · " + j.Model}
 				} else if first.Profile != j.Profile || first.Model != j.Model {
-					g.Judge.Name = "mixed judges"
+					g.Judge.Name = airena.MixedJudgesName
 				}
 				points := j.Points()
 				g.Judge.Coherence += points[0]

@@ -31,7 +31,7 @@ func TestVaultedCharacterEditShowsVaultBehindDialog(t *testing.T) {
 
 	body := get(ch.EditForm, "/x", map[string]string{"id": fmt.Sprint(f.cardA)}, cookie).Body.String()
 
-	if !strings.Contains(body, "<h1>Vault</h1>") {
+	if !strings.Contains(body, `<h1 id="vault-title">Vault</h1>`) {
 		t.Error("vaulted character edit should render the Vault page, not the plain Characters page")
 	}
 	if strings.Contains(body, `@PageHeaderWithViewAndCreate`) || strings.Contains(body, "Add a character</button>") {
@@ -48,7 +48,7 @@ func TestVaultedCharacterEditShowsVaultBehindDialog(t *testing.T) {
 	}
 	// The plain card (not vaulted) is unaffected — still the normal page.
 	plainBody := get(ch.EditForm, "/x", map[string]string{"id": fmt.Sprint(f.cardB)}, nil).Body.String()
-	if strings.Contains(plainBody, "<h1>Vault</h1>") {
+	if strings.Contains(plainBody, `<h1 id="vault-title">Vault</h1>`) {
 		t.Error("a non-vaulted character's edit page should stay the plain Characters page")
 	}
 }

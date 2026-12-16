@@ -41,35 +41,37 @@ templ characterListing(cards []db.CharacterCard, pager Pager, vaulted bool) {
 		<div data-search-scope="character">
 			<div data-view-panel="grid" class="card-grid">
 				for _, c := range cards {
-					@vignetteCard(fmt.Sprintf("/characters/%d/edit", c.ID), c.ImagePath, c.Name, fmt.Sprintf("/characters/%d/delete", c.ID), libraryVaultAction(ctx, "characters", c.ID, vaulted), c.ChatCount-c.VaultedChatCount, c.VaultedChatCount, false)
+					@vignetteCard(c.ID, fmt.Sprintf("/characters/%d/edit", c.ID), c.ImagePath, c.Name, fmt.Sprintf("/characters/%d/delete", c.ID), libraryVaultAction(ctx, "characters", c.ID, vaulted), c.ChatCount-c.VaultedChatCount, c.VaultedChatCount, false)
 				}
 			</div>
 			<div data-view-panel="list" hidden="hidden">
-			<table>
-				<thead>
-					<tr>
-						<th>{ i18n.T(ctx, "character.col_name") }</th>
-						<th>{ i18n.T(ctx, "character.col_chats") }</th>
-						<th>{ i18n.T(ctx, "character.col_description") }</th>
-						<th></th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, c := range cards {
-						<tr data-search-name={ c.Name }>
-							<td>@Avatar(c.ImagePath, c.Name)<a href={ templ.URL(fmt.Sprintf("/characters/%d/edit", c.ID)) }>{ c.Name }</a></td>
-							<td>{ fmt.Sprintf("%d", c.ChatCount) }</td>
-							<td>{ truncate(c.Description, 120) }</td>
-							<td>
-								@OptionsMenu(fmt.Sprintf("options-character-%d", c.ID), []MenuAction{
-									libraryVaultAction(ctx, "characters", c.ID, vaulted),
-									{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/characters/%d/delete", c.ID), Danger: true},
-								})
-							</td>
+			<div class="table-scroll" role="region" aria-label={ i18n.T(ctx, "character.title") } tabindex="0">
+				<table>
+					<thead>
+						<tr>
+							<th>{ i18n.T(ctx, "character.col_name") }</th>
+							<th>{ i18n.T(ctx, "character.col_chats") }</th>
+							<th>{ i18n.T(ctx, "character.col_description") }</th>
+							<th scope="col"><span class="visually-hidden">{ i18n.T(ctx, "common.options") }</span></th>
 						</tr>
-					}
-				</tbody>
-			</table>
+					</thead>
+					<tbody>
+						for _, c := range cards {
+							<tr data-search-name={ c.Name }>
+								<td>@Avatar(c.ImagePath, c.Name, "")<a href={ templ.URL(fmt.Sprintf("/characters/%d/edit", c.ID)) }>{ c.Name }</a></td>
+								<td>{ fmt.Sprintf("%d", c.ChatCount) }</td>
+								<td>{ truncate(c.Description, 120) }</td>
+								<td>
+									@OptionsMenu(fmt.Sprintf("options-character-%d", c.ID), []MenuAction{
+										libraryVaultAction(ctx, "characters", c.ID, vaulted),
+										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/characters/%d/delete", c.ID), Danger: true},
+									})
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 			</div>
 		</div>
 		@pagerNav(pager)
@@ -77,14 +79,14 @@ templ characterListing(cards []db.CharacterCard, pager Pager, vaulted bool) {
 }
 
 templ characterDialog(editing *db.CharacterCard, images []db.CharacterCardImage, vaulted bool) {
-	<dialog id="character-modal" open?={ editing != nil }>
+	<dialog id="character-modal" open?={ editing != nil } aria-modal="true" aria-labelledby="character-modal-title">
 		<article>
 			if editing != nil {
-				@libraryDialogHeader(i18n.T(ctx, "character.edit"))
+				@libraryDialogHeader(i18n.T(ctx, "character.edit"), "character-modal-title")
 			} else if vaulted {
-				@libraryDialogHeader(i18n.T(ctx, "vault.add_hidden_character"))
+				@libraryDialogHeader(i18n.T(ctx, "vault.add_hidden_character"), "character-modal-title")
 			} else {
-				@libraryDialogHeader(i18n.T(ctx, "character.add"))
+				@libraryDialogHeader(i18n.T(ctx, "character.add"), "character-modal-title")
 			}
 			@characterCardForm(editing, vaulted && editing == nil)
 			if editing != nil {
@@ -120,7 +122,7 @@ func otherImageCount(images []db.CharacterCardImage, primaryPath string) int {
 
 templ characterImageGallery(characterID int64, primaryPath string, images []db.CharacterCardImage) {
 	<details>
-		<summary>{ fmt.Sprintf(i18n.T(ctx, "character.other_images"), otherImageCount(images, primaryPath)) }</summary>
+		<summary>{ i18n.T(ctx, "character.other_images", "count", fmt.Sprint(otherImageCount(images, primaryPath))) }</summary>
 		if otherImageCount(images, primaryPath) == 0 {
 			<p><em>{ i18n.T(ctx, "character.other_images_empty") }</em></p>
 		} else {
@@ -130,10 +132,10 @@ templ characterImageGallery(characterID int64, primaryPath string, images []db.C
 						<div class="image-gallery-item">
 							<img src={ imageSrc(img.ImagePath) } alt={ i18n.T(ctx, "character.image_alt") }/>
 							<form method="post" action={ templ.URL(fmt.Sprintf("/characters/%d/images/%d/primary", characterID, img.ID)) }>
-								<button type="submit">{ i18n.T(ctx, "character.make_primary") }</button>
+								<button type="submit" class="secondary">{ i18n.T(ctx, "character.make_primary") }</button>
 							</form>
 							<form method="post" action={ templ.URL(fmt.Sprintf("/characters/%d/images/%d/delete", characterID, img.ID)) }>
-								<button type="submit" class="danger">{ i18n.T(ctx, "common.action_delete") }</button>
+								<button type="submit" class="button-danger">{ i18n.T(ctx, "common.action_delete") }</button>
 							</form>
 						</div>
 					}
@@ -205,7 +207,7 @@ templ characterGreetingsView(c db.CharacterCard) {
 			{{ count++ }}
 		}
 		<details>
-			<summary>{ fmt.Sprintf(i18n.T(ctx, "character.greetings_count"), count) }</summary>
+			<summary>{ i18n.T(ctx, "character.greetings_count", "count", fmt.Sprint(count)) }</summary>
 			if strings.TrimSpace(c.FirstMessage) != "" {
 				<p class="character-greeting-content">{ c.FirstMessage }</p>
 			}

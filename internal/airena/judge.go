@@ -15,6 +15,16 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
 
+const (
+	CoherenceMax  = 20
+	FidelityMax   = 15
+	CreativityMax = 10
+	judgeGradeMax = 10
+
+	// MixedJudgesName is the name stored in exports for groups with multiple judges.
+	MixedJudgesName = "mixed judges"
+)
+
 type Grade struct {
 	Score  int    `json:"score"`
 	Reason string `json:"reason"`
@@ -33,7 +43,11 @@ type Judgement struct {
 }
 
 func (g Grades) Points() [3]float64 {
-	return [3]float64{2 * float64(g.Coherence.Score), 1.5 * float64(g.Fidelity.Score), float64(g.Creativity.Score)}
+	return [3]float64{
+		float64(CoherenceMax*g.Coherence.Score) / judgeGradeMax,
+		float64(FidelityMax*g.Fidelity.Score) / judgeGradeMax,
+		float64(CreativityMax*g.Creativity.Score) / judgeGradeMax,
+	}
 }
 
 func ReadJudgement(raw string) *Judgement {
@@ -72,7 +86,7 @@ func parseGrades(raw string) (Grades, error) {
 		if err := json.Unmarshal(data[name], &v); err != nil {
 			return Grades{}, err
 		}
-		if v.Score == nil || *v.Score < 0 || *v.Score > 10 || strings.TrimSpace(v.Reason) == "" {
+		if v.Score == nil || *v.Score < 0 || *v.Score > judgeGradeMax || strings.TrimSpace(v.Reason) == "" {
 			return Grades{}, fmt.Errorf("invalid %s score or reason", name)
 		}
 		*dst = Grade{*v.Score, v.Reason}

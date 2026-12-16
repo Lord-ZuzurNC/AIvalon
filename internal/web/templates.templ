@@ -42,6 +42,7 @@ templ pageLayout(title, active string, chat bool) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title } · AIvalon</title>
 			<link rel="stylesheet" href="/static/pico.classless.min.css"/>
+			<link rel="stylesheet" href="/static/tokens.css"/>
 			<link rel="stylesheet" href="/static/aivalon.css"/>
 			<script src="/static/htmx.min.js"></script>
 			<script src="/static/htmx-sse.js"></script>
@@ -51,12 +52,13 @@ templ pageLayout(title, active string, chat bool) {
 				<a class="chat-skip-link" href="#chat-content">{ i18n.T(ctx, "chat.skip_to_message_box") }</a>
 				<div id="chat-nav-scrim" hidden></div>
 			}
-			<header id="site-sidebar">
+			<a class="chat-skip-link" href="#main-content">{ i18n.T(ctx, "nav.skip_to_main") }</a>
+			<aside id="site-sidebar">
 				<div class="sidebar-header">
 					<strong class="brand"><span class="nav-label">AIvalon</span></strong>
-					<button id="sidebar-toggle" type="button" aria-label={ i18n.T(ctx, "nav.sidebar_toggle") } aria-expanded="true" title={ i18n.T(ctx, "nav.sidebar_toggle") }>«</button>
+					<button id="sidebar-toggle" type="button" aria-label={ i18n.T(ctx, "nav.sidebar_toggle") } aria-expanded="true" title={ i18n.T(ctx, "nav.sidebar_toggle") }><span aria-hidden="true">«</span></button>
 				</div>
-				<nav class="nav-main">
+				<nav class="nav-main" aria-label={ i18n.T(ctx, "nav.main") }>
 					<ul>
 						@navLink("/chat", "chats", active)
 						@navLink("/characters", "characters", active)
@@ -66,7 +68,7 @@ templ pageLayout(title, active string, chat bool) {
 						@navLink("/airena", "airena", active)
 					</ul>
 				</nav>
-				<nav class="nav-footer">
+				<nav class="nav-footer" aria-label={ i18n.T(ctx, "nav.footer") }>
 					<div class="sidebar-preferences">
 						@languageSwitcher()
 						@themeToggle()
@@ -75,8 +77,8 @@ templ pageLayout(title, active string, chat bool) {
 						@navLink("/about", "about", active)
 					</ul>
 				</nav>
-			</header>
-			<main>
+			</aside>
+			<main id="main-content" tabindex="-1">
 				{ children... }
 			</main>
 			<div id="vault-access-slot"></div>
@@ -98,7 +100,7 @@ templ pageLayout(title, active string, chat bool) {
 						var collapsed = root.classList.contains("sidebar-collapsed");
 						if (toggle) {
 							toggle.setAttribute("aria-expanded", String(!collapsed));
-							toggle.textContent = collapsed ? "»" : "«";
+							toggle.firstElementChild.textContent = collapsed ? "»" : "«";
 						}
 					}
 
@@ -112,24 +114,6 @@ templ pageLayout(title, active string, chat bool) {
 						});
 					}
 				})();
-			</script>
-			<script>
-				// Click-to-dismiss on the backdrop for every <dialog> on the
-				// page (create/edit modals): these are opened by toggling the
-				// plain `open` attribute (set server-side for "edit", or by
-				// the "Add" button's onclick for "create"), not
-				// showModal() — so there's no native top-layer/backdrop
-				// click-to-close behavior to rely on. A click lands with
-				// e.target === the <dialog> element itself only when it hits
-				// the dialog's own padding/overlay area; a click on the
-				// <article> card inside bubbles from that inner element
-				// instead, so this never closes the dialog from a click
-				// meant for its content.
-				document.addEventListener("click", function (e) {
-					if (e.target.tagName === "DIALOG" && !e.target.hasAttribute("data-native-dialog")) {
-						e.target.removeAttribute("open");
-					}
-				});
 			</script>
 			<script>
 				// Every row's "⋮" options dropdown (OptionsMenu, see
@@ -197,6 +181,7 @@ templ pageLayout(title, active string, chat bool) {
 					}
 				});
 			</script>
+			@dialogScript()
 			@a11yScript()
 			@languageSwitcherScript()
 			@themeToggleScript()
@@ -204,87 +189,107 @@ templ pageLayout(title, active string, chat bool) {
 	</html>
 }
 
-// a11yScript is the keyboard/screen-reader layer every page gets from
-// Layout, written once so every <dialog> and "⋮" OptionsMenu inherits
-// it:
-//   - attribute-toggled dialogs (the create/edit/import modals — opened
-//     via setAttribute('open'), NOT showModal(), see the click-to-dismiss
-//     script above) get what a modal dialog gives for free: focus moves
-//     in on open, Tab/Shift+Tab cycle inside it, Escape closes it, and
-//     focus returns to whatever opened it on close. A MutationObserver
-//     on the `open` attribute catches every way a dialog opens/closes
-//     (button onclick, ✕, backdrop click, Escape) without each caller
-//     having to remember to call a helper.
-//   - showModal() dialogs (Vault's PIN pads) are skipped — the browser
-//     already traps focus, handles Escape and restores focus for those.
-//   - an open .options-dropdown closes on Escape (focus back to its ⋮
-//     trigger) and Up/Down move between its menu items.
+templ dialogScript() {
+	<script>
+		const dialogOpeners = new WeakMap();
+
+		function openDialog(dialog, opener = document.activeElement) {
+			if (!dialog || dialog.matches(":modal") || typeof dialog.showModal !== "function") return;
+			if (dialog.open) dialog.removeAttribute("open"); // Upgrade the server-rendered no-JS fallback.
+			if (opener?.closest(".options-menu")) {
+				opener = opener.closest(".options-menu").querySelector(".options-trigger");
+			}
+			closeOptionsMenus();
+			dialogOpeners.set(dialog, opener);
+			dialog.showModal();
+			if (!dialog.classList.contains("pin-pad-modal") && document.activeElement.matches("[data-close-dialog][rel=prev]")) {
+				const controls = dialog.querySelectorAll('a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]');
+				Array.from(controls).find(el => !el.matches("[rel=prev]") && el.getClientRects().length)?.focus({ preventScroll: true });
+			}
+			dialog.dispatchEvent(new Event("aivalon:dialog-open"));
+		}
+
+		function dismissDialog(dialog) {
+			if (dialog.dataset.cancelHref) {
+				location.href = dialog.dataset.cancelHref;
+			} else {
+				dialog.close();
+			}
+		}
+
+		document.addEventListener("cancel", function (event) {
+			if (!(event.target instanceof HTMLDialogElement)) return;
+			event.preventDefault();
+			dismissDialog(event.target);
+		}, true);
+
+		document.addEventListener("close", function (event) {
+			const dialog = event.target;
+			if (!(dialog instanceof HTMLDialogElement)) return;
+			if (dialog.dataset.cancelRedirect && dialog.dataset.submitted !== "true") {
+				location.href = dialog.dataset.cancelRedirect;
+				return;
+			}
+			const opener = dialogOpeners.get(dialog);
+			dialogOpeners.delete(dialog);
+			if (opener?.isConnected && !dialog.contains(opener)) opener.focus({ preventScroll: true });
+		}, true);
+
+		document.addEventListener("click", function (event) {
+			const trigger = event.target.closest("[data-open-dialog]");
+			if (trigger) {
+				const dialog = document.getElementById(trigger.dataset.openDialog);
+				if (!dialog || typeof dialog.showModal !== "function") return;
+				event.preventDefault();
+				if (dialog.open) return;
+				dialog.dispatchEvent(new CustomEvent("aivalon:dialog-prepare", { detail: trigger }));
+				openDialog(dialog, trigger);
+				return;
+			}
+			const close = event.target.closest("[data-close-dialog]");
+			if (close) {
+				dismissDialog(close.closest("dialog"));
+				return;
+			}
+			const dialog = event.target;
+			if (!(dialog instanceof HTMLDialogElement) || !dialog.open || dialog.hasAttribute("data-delete-scope")) return;
+			if (dialog.id === "session-panel") {
+				const bounds = dialog.getBoundingClientRect();
+				if (event.clientX >= bounds.left && event.clientX < bounds.right &&
+					event.clientY >= bounds.top && event.clientY < bounds.bottom) return;
+			}
+			dismissDialog(dialog);
+		});
+
+		document.addEventListener("change", function (event) {
+			if (event.target.matches("[data-import-source]")) updateImportSource(event.target);
+		});
+
+		function openInitialDialogs(scope, opener) {
+			scope.querySelectorAll('dialog[open], dialog[data-autoopen="true"]').forEach(dialog => openDialog(dialog, opener));
+		}
+
+		document.addEventListener("htmx:afterSwap", function (event) {
+			const { target, requestConfig, boosted } = event.detail;
+			if (target.matches("dialog[data-dialog-fragment]")) {
+				if (!boosted) openDialog(target, requestConfig.elt);
+				else if (target.open) target.querySelector("[data-close-dialog]")?.focus({ preventScroll: true });
+			}
+			openInitialDialogs(event.detail.elt, requestConfig.elt);
+		});
+
+		openInitialDialogs(document);
+	</script>
+}
+
+// Give option menus keyboard navigation alongside the dialog's native focus handling.
 templ a11yScript() {
 	<script>
 		(function () {
-			var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
-
-			function focusables(root) {
-				return Array.prototype.filter.call(root.querySelectorAll(FOCUSABLE), function (el) {
-					return el.getClientRects().length > 0;
-				});
-			}
-			function isManaged(dialog) {
-				return dialog.open && !dialog.matches(":modal, [data-native-dialog]");
-			}
-			function topDialog() {
-				var open = Array.prototype.filter.call(document.querySelectorAll("dialog[open]"), isManaged);
-				return open.length ? open[open.length - 1] : null;
-			}
-
-			function onOpen(dialog) {
-				var active = document.activeElement;
-				dialog._opener = active && !dialog.contains(active) ? active : null;
-				// Skip the header's ✕ (rel="prev") when there's a real
-				// field to land on — the first thing a user wants to do
-				// in an "Add …" modal is type, not close it again.
-				var items = focusables(dialog);
-				var target = items.filter(function (el) { return el.getAttribute("rel") !== "prev"; })[0] || items[0];
-				if (!target) {
-					dialog.setAttribute("tabindex", "-1");
-					target = dialog;
-				}
-				target.focus();
-			}
-			function onClose(dialog) {
-				var opener = dialog._opener;
-				dialog._opener = null;
-				if (opener && document.contains(opener)) {
-					opener.focus();
-				}
-			}
-
-			new MutationObserver(function (mutations) {
-				mutations.forEach(function (m) {
-					var dialog = m.target;
-					if (dialog.tagName !== "DIALOG" || dialog.matches(":modal, [data-native-dialog]")) {
-						return;
-					}
-					if (dialog.open) {
-						onOpen(dialog);
-					} else {
-						onClose(dialog);
-					}
-				});
-			}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
-
-			// Dialogs the server rendered already open (an "edit" URL)
-			// never trigger the observer — focus into them on load.
-			document.querySelectorAll("dialog[open]").forEach(function (dialog) {
-				if (isManaged(dialog)) {
-					onOpen(dialog);
-				}
-			});
-
 			document.addEventListener("keydown", function (e) {
 				var dropdown = document.activeElement && document.activeElement.closest(".options-dropdown:not([hidden])");
-				if (!dropdown) {
-					dropdown = document.querySelector(".options-dropdown:not([hidden])");
+				if (!dropdown && !document.querySelector("dialog:modal")) {
+					dropdown = document.querySelector(".options-dropdown:not([hidden], [inert] *)");
 				}
 				if (dropdown) {
 					var trigger = document.querySelector('.options-trigger[data-menu-id="' + dropdown.id + '"]');
@@ -310,34 +315,6 @@ templ a11yScript() {
 						// Tabbing away from an open menu closes it, so a
 						// stray dropdown never lingers behind the focus.
 						closeOptionsMenus();
-					}
-				}
-
-				var dialog = topDialog();
-				if (!dialog) {
-					return;
-				}
-				if (e.key === "Escape") {
-					e.preventDefault();
-					dialog.removeAttribute("open");
-					return;
-				}
-				if (e.key === "Tab") {
-					var items = focusables(dialog);
-					if (!items.length) {
-						e.preventDefault();
-						dialog.focus();
-						return;
-					}
-					var first = items[0];
-					var last = items[items.length - 1];
-					var inside = dialog.contains(document.activeElement);
-					if (e.shiftKey && (!inside || document.activeElement === first || document.activeElement === dialog)) {
-						e.preventDefault();
-						last.focus();
-					} else if (!e.shiftKey && (!inside || document.activeElement === last)) {
-						e.preventDefault();
-						first.focus();
 					}
 				}
 			});
@@ -430,15 +407,17 @@ templ languageSwitcher() {
 	if len(langs) > 1 {
 		{{ current := i18n.FromContext(ctx) }}
 		<div class="lang-switcher options-menu">
-			<button type="button" class="lang-switcher-trigger options-trigger" aria-label={ i18n.T(ctx, "lang.switcher_label") } aria-haspopup="true" aria-expanded="false" aria-controls="lang-switcher-dropdown" data-menu-id="lang-switcher-dropdown" onclick="toggleOptionsMenu(this.dataset.menuId)">{ strings.ToUpper(current) }</button>
-			<div id="lang-switcher-dropdown" class="options-dropdown lang-switcher-dropdown" role="menu" aria-describedby="lang-switcher-note" hidden>
-				for _, l := range langs {
-					<form method="post" action="/settings/language">
-						<input type="hidden" name="redirect" class="lang-switcher-redirect" value="/"/>
-						<button type="submit" name="lang" value={ l.Code } role="menuitem" aria-current?={ l.Code == current }>{ l.Name }</button>
-					</form>
-				}
-				<p id="lang-switcher-note" role="presentation">{ i18n.T(ctx, "lang.story_language_note") }</p>
+			<button type="button" class="lang-switcher-trigger options-trigger" aria-label={ i18n.T(ctx, "lang.switcher_label") } aria-haspopup="true" aria-expanded="false" aria-controls="lang-switcher-menu" data-menu-id="lang-switcher-dropdown" onclick="toggleOptionsMenu(this.dataset.menuId)">{ strings.ToUpper(current) }</button>
+			<div id="lang-switcher-dropdown" class="options-dropdown lang-switcher-dropdown" hidden>
+				<div id="lang-switcher-menu" role="menu" aria-describedby="lang-switcher-note">
+					for _, l := range langs {
+						<form method="post" action="/settings/language" role="presentation">
+							<input type="hidden" name="redirect" class="lang-switcher-redirect" value="/"/>
+							<button type="submit" name="lang" value={ l.Code } role="menuitem" aria-current?={ l.Code == current }>{ l.Name }</button>
+						</form>
+					}
+				</div>
+				<p id="lang-switcher-note">{ i18n.T(ctx, "lang.story_language_note") }</p>
 			</div>
 		</div>
 	}
@@ -511,11 +490,6 @@ templ navIcon(id string) {
 	}
 }
 
-templ Placeholder(section string) {
-	<h1>{ section }</h1>
-	<p>Not built yet — scaffold only.</p>
-}
-
 // AboutPage — repo link, AI co-authorship disclosure, version, and
 // license, all Lord's own explicit ask: anyone (including him,
 // months later) landing on this page should know exactly what this
@@ -530,7 +504,7 @@ templ AboutPage() {
 			<dt>{ i18n.T(ctx, "about.source_label") }</dt>
 			<dd><a href={ templ.URL(RepoURL) }>{ RepoURL }</a></dd>
 			<dt>{ i18n.T(ctx, "about.license_label") }</dt>
-			<dd>{ License }</dd>
+			<dd>{ i18n.T(ctx, "about.license") }</dd>
 			<dt>{ i18n.T(ctx, "about.authorship_label") }</dt>
 			<dd>{ i18n.T(ctx, "about.authorship_text") }</dd>
 		</dl>
@@ -550,9 +524,9 @@ templ BackLink(href, label string) {
 // random placeholder" fallback (see pickRandomPlaceholder in
 // handlers_chat.go): this one is deterministic, since a list row should
 // look the same every time you load it, not shuffle on refresh.
-templ Avatar(imagePath, name string) {
+templ Avatar(imagePath, name, alt string) {
 	if imagePath != "" {
-		<img class="avatar" src={ imageSrc(imagePath) } alt={ name }/>
+		<img class="avatar" src={ imageSrc(imagePath) } alt={ alt }/>
 	} else {
 		{{ initial := "" }}
 		{{
@@ -565,14 +539,18 @@ templ Avatar(imagePath, name string) {
 	}
 }
 
-templ libraryDialogHeader(title string, titleIDs ...string) {
+templ dialogCloseButton() {
+	<button type="button" aria-label={ i18n.T(ctx, "common.close") } rel="prev" data-close-dialog></button>
+}
+
+templ libraryDialogHeader(title, titleID string) {
 	<header>
-		<button type="button" aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-		<strong if len(titleIDs) != 0 { id={ titleIDs[0] } }>{ title }</strong>
+		@dialogCloseButton()
+		<h2 class="dialog-title" id={ titleID }>{ title }</h2>
 	</header>
 }
 
-templ vignetteCard(href, imagePath, name, deleteAction string, vaultAction MenuAction, chatCount, vaultedCount int, lorebook bool) {
+templ vignetteCard(id int64, href, imagePath, name, deleteAction string, vaultAction MenuAction, chatCount, vaultedCount int, lorebook bool) {
 	<div class="vignette-card" data-search-name={ name }>
 		<a href={ templ.URL(href) } class="vignette-card-link" if lorebook {
 			hx-get={ href }
@@ -582,7 +560,11 @@ templ vignetteCard(href, imagePath, name, deleteAction string, vaultAction MenuA
 			@vignetteFace(imagePath, name)
 		</a>
 		@chatCountBadge(chatCount, vaultedCount)
-		@OptionsMenu("options-grid-" + href, []MenuAction{
+		{{ kind := "character" }}
+		if lorebook {
+			{{ kind = "world" }}
+		}
+		@OptionsMenu(fmt.Sprintf("options-grid-%s-%d", kind, id), []MenuAction{
 			vaultAction,
 			{Label: i18n.T(ctx, "common.action_delete"), Action: deleteAction, Danger: true},
 		})
@@ -592,9 +574,7 @@ templ vignetteCard(href, imagePath, name, deleteAction string, vaultAction MenuA
 // vignetteFace is a vignette's visible content — portrait image (or
 // initial-letter fallback) plus the bottom name label — shared by
 // vignetteCard (inside an <a>) and characterPickerStrip (inside a
-// toggle <button>). Spans only, no <div>: a <button> only allows
-// phrasing content, and .vignette-image is absolutely positioned so
-// the element's own display type doesn't matter.
+// <label>). The shared content uses phrasing elements.
 templ vignetteFace(imagePath, name string) {
 	if imagePath != "" {
 		<img class="vignette-image" src={ imageSrc(imagePath) } alt=""/>
@@ -692,7 +672,8 @@ type MenuAction struct {
 	Action      string
 	Danger      bool
 	DeleteQuote *string
-	DialogID string
+	DialogID     string
+	DialogLabel  string
 }
 
 // OptionsMenu is the "⋮" dropdown that replaced every row's separate
@@ -710,7 +691,9 @@ templ OptionsMenu(menuID string, actions []MenuAction) {
 				if a.Href != "" {
 					<a href={ templ.URL(a.Href) } role="menuitem">{ a.Label }</a>
 				} else if a.DialogID != "" {
-					<button type="button" role="menuitem" aria-haspopup="dialog" data-open-dialog={ a.DialogID }>{ a.Label }</button>
+					<button type="button" role="menuitem" aria-haspopup="dialog" data-open-dialog={ a.DialogID }
+						if a.Action != "" { data-dialog-action={ a.Action } data-dialog-label={ a.DialogLabel } }
+					>{ a.Label }</button>
 				} else if a.Danger {
 					<form method="post" action={ templ.URL(a.Action) } if a.DeleteQuote != nil { data-delete-excerpt={ *a.DeleteQuote } }>
 						<button type="submit" class="danger" role="menuitem">{ a.Label }</button>
@@ -743,7 +726,7 @@ templ PageHeaderWithCreate(title, modalID, label string) {
 	<div class="page-header">
 		<h1>{ title }</h1>
 		<div class="page-header-actions">
-			<button type="button" class="create-button" aria-label={ label } title={ label } data-modal-id={ modalID } onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')">+</button>
+			<button type="button" class="create-button" aria-label={ label } title={ label } data-open-dialog={ modalID }>+</button>
 		</div>
 	</div>
 }
@@ -759,32 +742,46 @@ templ PageHeaderWithViewAndCreate(title, viewKey, importModalID, modalID, label 
 	<div class="page-header">
 		<h1>{ title }</h1>
 		<div class="page-header-actions">
-			<button type="button" class="import-trigger" aria-label={ i18n.T(ctx, "common.import_trigger_label") } title={ i18n.T(ctx, "common.import_trigger_label") } data-modal-id={ importModalID } onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')">⤓</button>
+			<button type="button" class="import-trigger" aria-label={ i18n.T(ctx, "common.import_trigger_label") } title={ i18n.T(ctx, "common.import_trigger_label") } data-open-dialog={ importModalID }>⤓</button>
 			@viewToggle(viewKey)
-			<button type="button" class="create-button" aria-label={ label } title={ label } data-modal-id={ modalID } onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')">+</button>
+			<button type="button" class="create-button" aria-label={ label } title={ label } data-open-dialog={ modalID }>+</button>
 		</div>
 	</div>
 }
 
-// tabsScript defines switchTabs(button) once, shared by every
-// .tabs-based UI in the app (Settings' own three tabs, ImportModal's
-// two) — plain [hidden] + aria-selected toggling, scoped to the
-// button's own closest ".tabs" ancestor so two independent tab
-// groups on the same page (unlikely today, but cheap to keep correct)
-// don't cross-toggle each other's panels.
-// tabsScript has no literal user-visible text of its own — only pure
-// toggling logic — so there's nothing to translate here.
+templ tabButton(group, target, label string, selected bool) {
+	<button type="button" role="tab" class="tab-btn" id={ group + "-tab-" + target } data-tab-target={ target }
+		aria-controls={ group + "-panel-" + target } aria-selected={ fmt.Sprint(selected) }
+		if selected { tabindex="0" } else { tabindex="-1" }
+		onclick="switchTabs(this)">{ label }</button>
+}
+
 templ tabsScript() {
 	<script>
 		function switchTabs(button) {
-			var target = button.dataset.tabTarget;
-			button.parentElement.querySelectorAll(".tab-btn").forEach(function (btn) {
-				btn.setAttribute("aria-selected", String(btn === button));
-			});
-			button.closest(".tabs").querySelectorAll("[data-tab-panel]").forEach(function (panel) {
-				panel.hidden = panel.dataset.tabPanel !== target;
+			button.parentElement.querySelectorAll(".tab-btn").forEach(function (tab) {
+				var selected = tab === button;
+				tab.setAttribute("aria-selected", String(selected));
+				tab.tabIndex = selected ? 0 : -1;
+				document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
 			});
 		}
+		document.addEventListener("keydown", function (event) {
+			var tab = event.target.closest('.tabs [role="tab"]');
+			if (!tab) return;
+			var tabs = Array.from(tab.parentElement.querySelectorAll('[role="tab"]'));
+			var index = tabs.indexOf(tab);
+			switch (event.key) {
+				case "ArrowLeft": index = (index - 1 + tabs.length) % tabs.length; break;
+				case "ArrowRight": index = (index + 1) % tabs.length; break;
+				case "Home": index = 0; break;
+				case "End": index = tabs.length - 1; break;
+				default: return;
+			}
+			event.preventDefault();
+			switchTabs(tabs[index]);
+			tabs[index].focus();
+		});
 		function updateImportSource(select) {
 			var option = select.options[select.selectedIndex];
 			var form = select.form;
@@ -809,36 +806,33 @@ templ tabsScript() {
 // dialog (their own instance, own modalID) with vaulted=true so
 // whatever gets imported lands already hidden, same as their "+".
 templ ImportModal(modalID, action, kind string, vaulted bool) {
-	<dialog id={ modalID }>
+	<dialog id={ modalID } aria-modal="true" aria-labelledby={ modalID + "-title" }>
 		<article>
 			{{ errorTarget := "#" + modalID + "-error" }}
-			<header>
-				<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-				<strong>{ i18n.T(ctx, "common.import") }</strong>
-			</header>
+			@libraryDialogHeader(i18n.T(ctx, "common.import"), modalID+"-title")
 			<div class="tabs">
-				<div role="tablist" class="tab-list">
-					<button type="button" role="tab" class="tab-btn" data-tab-target="computer" aria-selected="true" onclick="switchTabs(this)">{ i18n.T(ctx, "common.import_from_computer") }</button>
-					<button type="button" role="tab" class="tab-btn" data-tab-target="url" aria-selected="false" onclick="switchTabs(this)">{ i18n.T(ctx, "common.import_from_url") }</button>
+				<div role="tablist" class="tab-list" aria-labelledby={ modalID + "-title" }>
+					@tabButton(modalID, "computer", i18n.T(ctx, "common.import_from_computer"), true)
+					@tabButton(modalID, "url", i18n.T(ctx, "common.import_from_url"), false)
 				</div>
-				<div data-tab-panel="computer">
+				<div role="tabpanel" id={ modalID + "-panel-computer" } aria-labelledby={ modalID + "-tab-computer" } tabindex="0">
 					<form method="post" action={ templ.URL(action) } enctype="multipart/form-data"
 						hx-post={ action } hx-encoding="multipart/form-data" hx-target={ errorTarget }>
 						if vaulted {
 							<input type="hidden" name="vault" value="1"/>
 						}
-						<input type="file" name="file" accept=".json,application/json,.png,image/png" multiple="multiple" required="required"/>
+						<input type="file" name="file" aria-label={ i18n.T(ctx, "common.import_file_label") } accept=".json,application/json,.png,image/png" multiple="multiple" required="required"/>
 						<button type="submit">{ i18n.T(ctx, "common.import") }</button>
 					</form>
 				</div>
-				<div data-tab-panel="url" hidden="hidden">
+				<div role="tabpanel" id={ modalID + "-panel-url" } aria-labelledby={ modalID + "-tab-url" } tabindex="0" hidden>
 					<form method="post" action={ templ.URL(action) } hx-post={ action } hx-target={ errorTarget }>
 						if vaulted {
 							<input type="hidden" name="vault" value="1"/>
 						}
 						<label>
 							{ i18n.T(ctx, "import.source_label") }
-							<select name="source" onchange="updateImportSource(this)">
+							<select name="source" data-import-source>
 								for _, source := range importSources {
 									if source.kind == "" || source.kind == kind {
 										{{ hint := source.hintKey() }}
@@ -867,15 +861,6 @@ templ ImportModal(modalID, action, kind string, vaulted bool) {
 	</dialog>
 }
 
-// Page composes the layout with a placeholder body for a given section.
-// Each section gets its own real component once its feature lands; this is
-// what the four routes render today.
-templ Page(title string, active string) {
-	@Layout(title, active) {
-		@Placeholder(active)
-	}
-}
-
 // pagerNav is the Prev / "Page N of M" / Next row under every
 // server-side-paginated list (see Pager, pagination.go). Renders
 // nothing when everything fits on one page. Empty spans hold Prev/Next's
@@ -888,7 +873,7 @@ templ pagerNav(p Pager) {
 			} else {
 				<span></span>
 			}
-			<span class="pager-status">{ fmt.Sprintf(i18n.T(ctx, "common.pager_status"), p.Page, p.TotalPages) }</span>
+			<span class="pager-status">{ i18n.T(ctx, "common.pager_status", "page", fmt.Sprint(p.Page), "total", fmt.Sprint(p.TotalPages)) }</span>
 			if p.Page < p.TotalPages {
 				<a href={ templ.URL(p.Href(p.Page + 1)) } rel="next">{ i18n.T(ctx, "common.pager_next") }</a>
 			} else {
@@ -949,6 +934,37 @@ templ searchFilterScript() {
 	</script>
 }
 
+templ actionConfirmationDialog(id, scope, titleKey, warningKey, submitKey, action, cancelHref string) {
+	<dialog id={ id + "-dialog" } class="chat-delete-dialog" aria-labelledby={ id + "-title" }
+		if cancelHref != "" { open data-cancel-href={ cancelHref } }
+		if scope != "" {
+			data-delete-scope={ scope }
+			aria-describedby={ id + "-warning " + id + "-excerpt" }
+		} else {
+			aria-describedby={ id + "-warning" }
+		}
+	>
+		<article>
+			<header><strong id={ id + "-title" }>{ i18n.T(ctx, titleKey) }</strong></header>
+			if scope != "" {
+				<blockquote id={ id + "-excerpt" }></blockquote>
+			}
+			<p id={ id + "-warning" }>{ i18n.T(ctx, warningKey) }</p>
+			<footer class="delete-confirm-footer">
+				if cancelHref == "" {
+					<button type="button" class="secondary" autofocus data-close-dialog>{ i18n.T(ctx, "common.cancel") }</button>
+				} else {
+					<a href={ templ.URL(cancelHref) } role="button" class="secondary" autofocus>{ i18n.T(ctx, "common.cancel") }</a>
+				}
+				<form method="post" class="inline-form" if action != "" { action={ templ.URL(action) } }>
+					<input type="hidden" name="confirm" value="1"/>
+					<button type="submit" class="button-danger">{ i18n.T(ctx, submitKey) }</button>
+				</form>
+			</footer>
+		</article>
+	</dialog>
+}
+
 // DeleteConfirmPage is what a Delete POST renders instead of deleting
 // when the persona/lorebook/character is still used by chats — same
 // <dialog open><article> shape as every other modal here, just served
@@ -956,26 +972,29 @@ templ searchFilterScript() {
 // "Delete anyway" re-posts with confirm=1; Cancel just goes back.
 // Vaulted chats are listed but never by title (the Vault stays secret).
 templ DeleteConfirmPage(active, name, action, cancelHref string, sessions []db.SessionRef, warningKey ...string) {
-	@deleteConfirmDialog(active, name, fmt.Sprintf(i18n.T(ctx, "common.delete_confirm_title"), name), action, cancelHref, sessions, warningKey...)
+	@deleteConfirmDialog(active, name, i18n.T(ctx, "common.delete_confirm_title", "name", name), action, cancelHref, sessions, warningKey...)
 }
 
 templ deleteConfirmDialog(active, name, title, action, cancelHref string, sessions []db.SessionRef, warningKey ...string) {
 	@Layout(title, active) {
 		<dialog
-			open
+			open aria-modal="true" aria-labelledby="delete-confirm-title"
 			data-cancel-href={ cancelHref }
-			onclick="if(event.target===this){location.href=this.dataset.cancelHref}"
 		>
 			<article>
 				<header>
 					<a href={ templ.URL(cancelHref) } aria-label={ i18n.T(ctx, "common.close") } rel="prev"></a>
-					<strong>{ title }</strong>
+					<h2 class="dialog-title" id="delete-confirm-title">{ title }</h2>
 				</header>
 				if len(warningKey) > 0 {
 					<p>{ i18n.T(ctx, warningKey[0]) }</p>
 				} else {
 					<p>
-						{ fmt.Sprintf(i18n.T(ctx, "common.delete_used_by"), name, len(sessions)) }
+						if len(sessions) == 1 {
+							{ i18n.T(ctx, "common.delete_used_by_one", "name", name) }
+						} else {
+							{ i18n.T(ctx, "common.delete_used_by_many", "count", fmt.Sprint(len(sessions)), "name", name) }
+						}
 						<strong class="danger-text">{ i18n.T(ctx, "common.delete_warning") }</strong>
 					</p>
 					<ul>
@@ -1012,10 +1031,11 @@ templ deleteConfirmDialog(active, name, title, action, cancelHref string, sessio
 // not just position. Nothing at all for an unused item.
 templ chatCountBadge(visible, vaulted int) {
 	if visible+vaulted > 0 {
-		<span class="chat-count-badge" title={ fmt.Sprintf(i18n.T(ctx, "common.chat_count_tooltip"), visible, vaulted) }>
-			<span class="chat-count-visible">{ fmt.Sprintf("%d", visible) }</span>
-			{ " " }
-			<span class="chat-count-vaulted">{ fmt.Sprintf("%d", vaulted) }</span>
+		{{ description := i18n.T(ctx, "common.chat_count_tooltip", "visible", fmt.Sprint(visible), "vaulted", fmt.Sprint(vaulted)) }}
+		<span class="chat-count-badge" title={ description }>
+			<span class="chat-count-visible" aria-hidden="true">{ fmt.Sprint(visible) }</span>
+			<span class="chat-count-vaulted" aria-hidden="true">{ fmt.Sprint(vaulted) }</span>
+			<span class="visually-hidden">{ description }</span>
 		</span>
 	}
 }
@@ -1024,4 +1044,8 @@ templ chatCountBadge(visible, vaulted int) {
 // (same padlock as the sidebar's Vault icon) — see sessionModal.
 templ vaultMarker() {
 	<span class="vault-marker" role="img" aria-label={ i18n.T(ctx, "common.in_vault") } title={ i18n.T(ctx, "common.in_vault") }>@navIcon("vault")</span>
+}
+
+templ technicalDetails(message string) {
+	<small class="technical-details">{ i18n.T(ctx, "common.details_label") } { message }</small>
 }

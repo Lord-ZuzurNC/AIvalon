@@ -546,7 +546,7 @@
   ],
   "narrative": {
     "northStar": "The Isle at Dusk",
-    "overview": "AIvalon borrows its name from Avalon, and its look from the hour that island is said to appear: the sky gone indigo-black, a violet haze low on the water, and one lantern of aged gold showing the way. The user arrives here to step into a story, often late at night and for hours, so the world stays dim, warm and quiet, and the only bright thing on screen is whatever they should touch next.\n\nThe system is built on Pico.css's classless base, re-tinted through Pico's own custom properties in `web/static/aivalon.css`, so every bare element (buttons, inputs, dialogs, tables) inherits the isle without its own rule. Headings speak in an old-style serif; everything the user operates speaks in the system sans. No web fonts, no CDN, no image assets for atmosphere: the app ships as one binary and must look identical offline.\n\nGoing forward the isle gets calmer, not louder. Depth comes from tonal layers of night (canvas, card, raised card); the fixed haze-and-stardust background stays on the page canvas.",
+    "overview": "AIvalon borrows its name from Avalon, and its look from the hour that island is said to appear: the sky gone indigo-black, a violet haze low on the water, and one lantern of aged gold showing the way. The user arrives here to step into a story, often late at night and for hours, so the world stays dim, warm and quiet, and the only bright thing on screen is whatever they should touch next.\n\nThe system is built on Pico.css's classless base, re-tinted through Pico's own custom properties in `web/static/tokens.css`, so every bare element (buttons, inputs, dialogs, tables) inherits the isle without its own rule. Headings speak in an old-style serif; everything the user operates speaks in the system sans. No web fonts, no CDN, no image assets for atmosphere: the app ships as one binary and must look identical offline.\n\nGoing forward the isle gets calmer, not louder. Depth comes from tonal layers of night (canvas, card, raised card); the fixed haze-and-stardust background stays on the page canvas.",
     "keyCharacteristics": [
       "One accent, rationed: Lantern Gold marks actions, links, and the active state, nothing else.",
       "Parchment text on near-black indigo, never pure white on pure black.",
@@ -579,7 +579,7 @@
       }
     ],
     "dos": [
-      "**Do** set every color through a Pico custom property or the tokens above; theme changes happen in the `:root[data-theme=\"dark\"]` block.",
+      "**Do** set every color through a Pico custom property or the tokens above; define theme values in the corresponding `:root[data-theme]` block in `web/static/tokens.css`.",
       "**Do** keep Lantern Gold (#cc9f45) for actionable and current-location elements only.",
       "**Do** use the 2px solid Lantern Gold `:focus-visible` outline on every focusable control, including flat icon buttons.",
       "**Do** keep chat prose inside the 860px column and use tabular numerals for counts.",

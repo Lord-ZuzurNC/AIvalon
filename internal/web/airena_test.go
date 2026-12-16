@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -102,11 +103,72 @@ func TestAIrena(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "A real sentence.") {
 		t.Fatal(w.Body.String())
 	}
+	if !strings.Contains(w.Body.String(), `id="arena-delete-dialog"`) ||
+		!strings.Contains(w.Body.String(), `class="secondary" autofocus`) ||
+		!strings.Contains(w.Body.String(), `class="button-danger"`) {
+		t.Fatal("run page is missing shared confirmation controls")
+	}
+	action := fmt.Sprintf("/airena/runs/%d/delete", current.ID)
+	r = httptest.NewRequest(http.MethodPost, action, nil)
+	r.SetPathValue("id", fmt.Sprint(current.ID))
 	w = httptest.NewRecorder()
-	r.Method = "POST"
 	h.AIrenaDelete(w, r)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Delete this run and all its replies?") {
+		t.Fatalf("unconfirmed delete returned %d without a confirmation page", w.Code)
+	}
+	if _, err := db.GetRun(d, current.ID); err != nil {
+		t.Fatalf("unconfirmed request removed the run: %v", err)
+	}
+
+	r = httptest.NewRequest(http.MethodPost, action, strings.NewReader("confirm=1"))
+	r.SetPathValue("id", fmt.Sprint(current.ID))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	h.AIrenaDelete(w, r)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/airena#results" {
+		t.Fatalf("confirmed delete returned %d, Location %q", w.Code, w.Header().Get("Location"))
+	}
 	if runs, err := db.ListRuns(d); err != nil || len(runs) != 2 {
 		t.Fatal(err, runs)
+	}
+}
+
+func TestArenaScorePresentation(t *testing.T) {
+	for _, tt := range []struct {
+		points  float64
+		maximum int
+		want    float64
+	}{
+		{0, 0, 0},
+		{1, 0, 0},
+		{1, -2, 0},
+		{-1, 10, 0},
+		{math.NaN(), 10, 0},
+		{2.5, 10, 25},
+		{15, 10, 100},
+	} {
+		if got := arenaBarWidth(tt.points, tt.maximum); got != tt.want {
+			t.Errorf("arenaBarWidth(%g, %d) = %g, want %g", tt.points, tt.maximum, got, tt.want)
+		}
+	}
+	for elapsed, want := range map[time.Duration]string{
+		-time.Second:                          "00:00",
+		59 * time.Second:                      "00:59",
+		83*time.Second + 500*time.Millisecond: "01:23",
+		time.Hour:                             "60:00",
+	} {
+		if got := arenaElapsed(elapsed); got != want {
+			t.Errorf("arenaElapsed(%v) = %q, want %q", elapsed, got, want)
+		}
+	}
+	run := db.Run{Judge: `{"profile":"A","model":"X","coherence":{"score":8,"reason":"ok"},"fidelity":{"score":7,"reason":"ok"},"creativity":{"score":9,"reason":"ok"}}`}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/airena/runs/1", nil)
+	render(w, r, arenaDetail(run, nil, nil))
+	for _, want := range []string{"16/20", "10.5/15", "9/10"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("detail is missing weighted grade %s", want)
+		}
 	}
 }
 
@@ -131,7 +193,7 @@ func TestJudgeGroups(t *testing.T) {
 	blank := r
 	blank.Judge = ""
 	g := groupRuns([]db.Run{r, other, blank})[0]
-	if g.Judge == nil || g.Judge.Name != "mixed judges" || g.Judge.Coherence != 12 || g.Total == nil || *g.Total != 40 {
+	if g.Judge == nil || g.Judge.Name != airena.MixedJudgesName || g.Judge.Coherence != 12 || g.Total == nil || *g.Total != 40 {
 		t.Fatal(g)
 	}
 }
@@ -262,8 +324,8 @@ func TestAIrenaJudgeAndReference(t *testing.T) {
 		}
 	}
 	check(h.AIrena, "/airena", "Measured on Test GPU 12 GB", true)
-	check(h.ModelCard, "/settings/model-card?model=Bard", "44.0 / 95 · 4K · en", true)
-	check(h.ModelCatalogue, "/settings/models", "44.0 / 95 · 4K · en", true)
+	check(h.ModelCard, "/settings/model-card?model=Bard", "44.0 / 95 · 4K · English", true)
+	check(h.ModelCatalogue, "/settings/models", "44.0 / 95 · 4K · English", true)
 	if err = os.WriteFile(path, []byte(`{"version":2,"results":[]}`), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html"
 	"strings"
  "time"
 
@@ -38,8 +39,8 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 		<div class="message-header">
 			if m.ImagePath != "" {
 				<figure class="message-image-figure">
-					<a href={ templ.URL(imageSrc(m.ImagePath)) } target="_blank" rel="noopener">
-						<img src={ imageSrc(m.ImagePath) } alt={ m.Content } loading="lazy"/>
+					<a href={ templ.URL(imageSrc(m.ImagePath)) } target="_blank" rel="noopener" aria-label={ i18n.T(ctx, "chat.open_image") }>
+						<img src={ imageSrc(m.ImagePath) } alt="" loading="lazy"/>
 					</a>
 					<figcaption><small>{ m.Content }</small></figcaption>
 				</figure>
@@ -133,7 +134,7 @@ templ MessageBlock(sessionID int64, m DisplayMessage, position int, last, lastUs
 			</form>
 		}
 		if editable {
-			<form class="message-edit-form" style="display:none" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/edit", sessionID, m.ID)) }>
+			<form class="message-edit-form" hidden method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages/%d/edit", sessionID, m.ID)) }>
 				<textarea name="content" rows="1" aria-label={ i18n.T(ctx, "chat.edit_message_label", "speaker", speaker) }>{ m.Content }</textarea>
 				<small class="edit-discard-warning" role="status" data-discard-warning={ i18n.T(ctx, "chat.edit_discard_warning") }></small>
 				<div class="chat-action-row">
@@ -167,10 +168,14 @@ templ ChatListPage(sessions []db.SessionPreview, pager Pager, profiles []db.Back
 					<li data-search-name={ s.Title }>
 						<a class="chat-list-link" href={ templ.URL(fmt.Sprintf("/chat/%d", s.ID)) }>
 							{{ avatarName := s.CharacterName }}
+							{{ alt := avatarName }}
+							if alt == s.Title {
+								{{ alt = "" }}
+							}
 							if avatarName == "" {
 								{{ avatarName = s.Title }}
 							}
-							@Avatar(s.CharacterImage, avatarName)
+							@Avatar(s.CharacterImage, avatarName, alt)
 							<span class="chat-list-copy">
 								<strong class="chat-list-title">{ s.Title }</strong>
 								if excerpt := chatExcerpt(s.LastMessage); excerpt != "" {
@@ -189,7 +194,7 @@ templ ChatListPage(sessions []db.SessionPreview, pager Pager, profiles []db.Back
 					</li>
 				}
 			</ul>
-			@chatDeleteDialog("session-delete", "chat-list", "chat.delete_session_title", "chat.delete_session_warning")
+			@deleteConfirmationDialog("session-delete", "chat-list", "chat.delete_session_title", "chat.delete_session_warning")
 			@pagerNav(pager)
 			@searchFilterScript()
 		}
@@ -207,10 +212,10 @@ templ ChatListPage(sessions []db.SessionPreview, pager Pager, profiles []db.Back
 // vault marker — the only place the two kinds are ever listed side
 // by side, so two same-named items stay distinguishable).
 templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characters []db.CharacterCard, lorebooks []db.Lorebook, presets []db.ImagePreset, hasImageProfiles, vaulted bool) {
-	<dialog id="session-modal" aria-labelledby="session-modal-title">
+	<dialog id="session-modal" aria-labelledby="session-modal-title" aria-modal="true">
 		<article>
 			<header>
-				<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
+				@dialogCloseButton()
 				<h2 id="session-modal-title">
 					if vaulted {
 						{ i18n.T(ctx, "chat.new_session_hidden") }
@@ -235,7 +240,7 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 					<label>
 						{ i18n.T(ctx, "chat.field_persona_optional") }
 						<select name="persona_id" aria-describedby="session-persona-help">
-							<option value="">{ fmt.Sprintf(i18n.T(ctx, "chat.persona_default_option"), i18n.T(ctx, "chat.persona_default_name")) }</option>
+							<option value="">{ i18n.T(ctx, "chat.persona_default_option", "name", i18n.T(ctx, "chat.persona_default_name")) }</option>
 							for _, p := range personas {
 								<option value={ fmt.Sprintf("%d", p.ID) }>{ p.Name }</option>
 							}
@@ -251,7 +256,7 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 									// An <option> can only hold text, so the
 									// vault marker here is the padlock glyph,
 									// not vaultMarker's SVG.
-									<option value={ fmt.Sprintf("%d", l.ID) }>{ fmt.Sprintf(i18n.T(ctx, "chat.lorebook_vault_suffix"), l.Name) }</option>
+									<option value={ fmt.Sprintf("%d", l.ID) }>{ i18n.T(ctx, "chat.lorebook_vault_suffix", "name", l.Name) }</option>
 								} else {
 									<option value={ fmt.Sprintf("%d", l.ID) }>{ l.Name }</option>
 								}
@@ -289,37 +294,23 @@ templ sessionModal(profiles []db.BackendProfile, personas []db.Persona, characte
 	</dialog>
 }
 
-// characterPickerStrip is the New-session modal's character picker: a
-// horizontally scrolling row of vignettes, each a toggle <button>
-// (aria-pressed) rather than a link. The form still submits a plain
-// name=character_ids list via one hidden checkbox per card (the
-// button's next sibling — an <input> inside a <button> is invalid), so
-// Create's r.Form["character_ids"] parsing is unchanged. Submission
-// order is DOM order, same as the old <select multiple>, so "first
-// character speaks first" still means the leftmost picked card.
+// The character picker submits checked IDs in card order.
 templ characterPickerStrip(characters []db.CharacterCard, name string) {
 	if len(characters) == 0 {
 		@templ.Raw(i18n.T(ctx, "chat.characters_picker_empty_html"))
 	} else {
 		<div class="character-picker">
 			for _, c := range characters {
-				<button type="button" class="vignette-card character-pick" aria-pressed="false" aria-label={ c.Name } title={ c.Name } onclick="toggleCharacterPick(this)">
+				<label class="vignette-card character-pick" title={ c.Name }>
+					<input type="checkbox" class="visually-hidden" name={ name } value={ fmt.Sprint(c.ID) }/>
 					@vignetteFace(c.ImagePath, c.Name)
 					<span class="character-pick-check" aria-hidden="true">✓</span>
 					if c.IsVaulted {
 						@vaultMarker()
 					}
-				</button>
-				<input type="checkbox" name={ name } value={ fmt.Sprintf("%d", c.ID) } hidden/>
+				</label>
 			}
 		</div>
-		<script>
-			function toggleCharacterPick(button) {
-				var on = button.getAttribute("aria-pressed") !== "true";
-				button.setAttribute("aria-pressed", on ? "true" : "false");
-				button.nextElementSibling.checked = on;
-			}
-		</script>
 	}
 }
 
@@ -352,13 +343,26 @@ templ ContextTrimNotice(dropped int, stillOverBudget, auto bool) {
 			if dropped == 1 {
 				<small>{ i18n.T(ctx, "chat.summary_one") }</small>
 			} else {
-				<small>{ fmt.Sprintf(i18n.T(ctx, "chat.summary_many"), dropped) }</small>
+				<small>{ i18n.T(ctx, "chat.summary_many", "count", fmt.Sprint(dropped)) }</small>
 			}
 		}
 		if stillOverBudget {
-			@templ.Raw(fmt.Sprintf(i18n.T(ctx, "chat.context_trim_over_budget"), dropped))
-		} else if !auto {
-			<small>{ trimNoticeText(ctx, dropped) } <a href="/settings">{ i18n.T(ctx, "chat.adjust_in_settings") }</a>{ " " + i18n.T(ctx, "chat.if_needed") }</small>
+			switch dropped {
+				case 0:
+					@templ.Raw(i18n.T(ctx, "chat.context_trim_over_budget_none_html"))
+				case 1:
+					@templ.Raw(i18n.T(ctx, "chat.context_trim_over_budget_one_html"))
+				default:
+					@templ.Raw(i18n.T(ctx, "chat.context_trim_over_budget_html", "count", fmt.Sprint(dropped)))
+			}
+		} else if !auto && dropped > 0 {
+			<small>
+				if dropped == 1 {
+					@templ.Raw(i18n.T(ctx, "chat.trim_notice_one_html"))
+				} else {
+					@templ.Raw(i18n.T(ctx, "chat.trim_notice_many_html", "count", fmt.Sprint(dropped)))
+				}
+			</small>
 		}
 	</div>
 }
@@ -379,9 +383,8 @@ templ generateImageButton(enabled bool) {
 		type="button"
 		id="generate-image-btn"
 		class="icon-button"
-		data-modal-id="image-modal"
+		data-open-dialog="image-modal"
 		disabled?={ !enabled }
-		onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')"
 	>
 		@imageIcon()
 		{ i18n.T(ctx, "chat.generate_image") }
@@ -444,42 +447,25 @@ templ replyFailure(session db.Session, failure chatReplyFailure, oob bool) {
 	</div>
 }
 
-templ chatDeleteDialog(id, scope, titleKey, warningKey string) {
-	<dialog id={ id + "-dialog" } class="chat-delete-dialog" data-native-dialog data-delete-scope={ scope } aria-labelledby={ id + "-title" } aria-describedby={ id + "-warning " + id + "-excerpt" }>
-		<article>
-			<header><strong id={ id + "-title" }>{ i18n.T(ctx, titleKey) }</strong></header>
-			<blockquote id={ id + "-excerpt" }></blockquote>
-			<p id={ id + "-warning" }>{ i18n.T(ctx, warningKey) }</p>
-			<footer class="delete-confirm-footer">
-				<button type="button" class="secondary" autofocus onclick="this.closest('dialog').close()">{ i18n.T(ctx, "common.cancel") }</button>
-				<form method="post" class="inline-form">
-					<input type="hidden" name="confirm" value="1"/>
-					<button type="submit" class="button-danger">{ i18n.T(ctx, "common.action_delete") }</button>
-				</form>
-			</footer>
-		</article>
-	</dialog>
+templ deleteConfirmationDialog(id, scope, titleKey, warningKey string) {
+	@actionConfirmationDialog(id, scope, titleKey, warningKey, "common.action_delete", "", "")
+
 	<script>
 		(function () {
 			var dialog = document.currentScript.previousElementSibling;
 			var excerpt = dialog.querySelector("blockquote");
-			var trigger;
 			if (typeof dialog.showModal !== "function") return;
 
-			// Delegation also covers message menus inserted by the SSE swap.
-			document.getElementById(dialog.dataset.deleteScope).addEventListener("submit", function (event) {
+			// Delegation also covers controls inserted by fragment swaps.
+			document.addEventListener("submit", function (event) {
 				var form = event.target;
-				if (!form.hasAttribute("data-delete-excerpt")) return;
+				if (!form.hasAttribute("data-delete-excerpt") ||
+					!document.getElementById(dialog.dataset.deleteScope)?.contains(form)) return;
 				event.preventDefault();
-				trigger = form.closest(".options-menu").querySelector(".options-trigger");
-				closeOptionsMenus();
 				excerpt.textContent = form.dataset.deleteExcerpt;
 				excerpt.hidden = !excerpt.textContent;
 				dialog.querySelector("form").action = form.action;
-				dialog.showModal();
-			});
-			dialog.addEventListener("close", function () {
-				trigger?.focus({ preventScroll: true });
+				openDialog(dialog, event.submitter);
 			});
 		})();
 	</script>
@@ -503,7 +489,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
  {{ hasImageProfiles := len(imageForm.Profiles) > 0; startReply := streamURL != "" }}
 		<div
 			if session.BackgroundImagePath != "" {
-				style={ fmt.Sprintf("background-image:url(%s);", imageSrc(session.BackgroundImagePath)) }
+				style={ fmt.Sprintf("--chat-bg:url(%s);", imageSrc(session.BackgroundImagePath)) }
 			}
 			class={ "chat-page-bg", "bg-fit-" + session.BackgroundFit, templ.KV("has-bg-image", session.BackgroundImagePath != "") }
 		>
@@ -542,11 +528,11 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					<span class="chat-cover avatar avatar-fallback" aria-hidden="true">{ cover.Initial }</span>
 				}
 				<h1 title={ session.Title }>{ session.Title }</h1>
-				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.panel_story") } title={ i18n.T(ctx, "chat.panel_story") } aria-controls="session-panel" aria-expanded="false">
+				<button type="button" class="session-panel-toggle" aria-label={ i18n.T(ctx, "chat.panel_story") } title={ i18n.T(ctx, "chat.panel_story") } aria-controls="session-panel" aria-expanded="false" data-open-dialog="session-panel">
 					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M12 6a9 9 0 0 0-9-2v15a9 9 0 0 1 9 2 9 9 0 0 1 9-2V4a9 9 0 0 0-9 2v15"></path>
 					</svg>
-					@stateBadge(len(session.GameStateSuggestions))
+					@stateBadge("story-state-count", len(session.GameStateSuggestions), false)
 					<span class="session-panel-toggle-label" aria-hidden="true">{ i18n.T(ctx, "chat.panel_story") }</span>
 				</button>
 			</div>
@@ -623,7 +609,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 								{{ speaker = info.Characters[0].Name }}
 							}
 							<div id="live">
-								<div id="reply-preview" class={ "message", templ.KV("message-character", speaker != ""), templ.KV("message-narrator", speaker == "") } aria-live="polite" aria-busy="true" hidden>
+								<div id="reply-preview" class={ "message", templ.KV("message-character", speaker != ""), templ.KV("message-narrator", speaker == "") } hidden>
 									<div class="message-header">
 										<p>
 											if speaker == "" {
@@ -647,20 +633,20 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					}
 				</div>
 			</div>
-			@chatDeleteDialog("message-delete", "messages", "chat.delete_message_title", "chat.delete_message_warning")
+			@deleteConfirmationDialog("message-delete", "messages", "chat.delete_message_title", "chat.delete_message_warning")
 			<!-- Filled by an out-of-band SSE swap (ContextTrimNotice) when
 			     this reply's prompt had to leave old messages out. -->
 			<div id="context-trim-notice" class="context-trim-notice" role="status" aria-live="polite"></div>
 			if hasImageProfiles && !DemoMode {
 				@imageGenModal(session.ID, imageForm, imageForm.activePreset(session.ImagePresetID))
 			}
-			<div id="copy-status" role="status" aria-live="polite" data-copied={ i18n.T(ctx, "chat.copied") } data-wait={ i18n.T(ctx, "chat.wait_or_stop") }></div>
+			<div id="copy-status" role="status" aria-live="polite" data-copied={ i18n.T(ctx, "chat.copied") } data-reply-complete={ i18n.T(ctx, "chat.reply_complete") } data-wait={ i18n.T(ctx, "chat.wait_or_stop") }></div>
 			<div class="chat-composer">
 				if startReply {
 					<div id="reply-placeholder" class="reply-pending" role="status">
 						<small id="reply-delay" hidden>{ i18n.T(ctx, "chat.reply_delay") }</small>
 						if len(info.Characters) == 1 {
-							{ fmt.Sprintf(i18n.T(ctx, "chat.reply_pending"), info.Characters[0].Name) }
+							{ i18n.T(ctx, "chat.reply_pending", "name", info.Characters[0].Name) }
 						} else {
 							{ i18n.T(ctx, "chat.reply_pending_neutral") }
 						}
@@ -891,15 +877,20 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					clearPending();
 					stream.removeAttribute("sse-connect");
 					var live = document.getElementById("live");
+					var saved = live?.hasAttribute("data-saved-reply");
 					if (previous) {
-						if (live?.hasAttribute("data-saved-reply")) {
+						if (saved) {
 							if (previous.hidden) previous.remove();
 							else previous.querySelectorAll(".reply-alternatives, .reply-stopped-action, [data-regenerate-reply]")
 								.forEach(function (control) { control.remove(); });
 						} else previous.hidden = false;
 					}
 					var status = document.getElementById("copy-status");
-					if (status.textContent === status.dataset.wait) status.textContent = "";
+					if (saved) {
+						status.textContent = status.dataset.replyComplete;
+					} else if (status.textContent === status.dataset.wait) {
+						status.textContent = "";
+					}
 					var restoreFocus = document.activeElement === stop;
 					stop.hidden = true;
 					send.hidden = false;
@@ -983,7 +974,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 
 			function openEditForm(message) {
 				var form = message.querySelector(".message-edit-form");
-				form.style.display = "block";
+				form.hidden = false;
 				message.classList.add("editing");
 				closeOptionsMenus();
 				var field = form.querySelector("textarea");
@@ -1004,7 +995,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				}
 				form.reset();
 				warning.textContent = "";
-				form.style.display = "none";
+				form.hidden = true;
 				message.classList.remove("editing");
 				closeOptionsMenus();
 				message.querySelector(".options-trigger").focus();
@@ -1068,15 +1059,15 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 }
 
 templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info SessionInfo, messages []DisplayMessage, presets []db.ImagePreset, hasImageProfiles bool) {
-	<dialog id="session-panel" class="session-panel" data-native-dialog aria-labelledby="session-panel-title">
+	<dialog id="session-panel" class="session-panel" aria-labelledby="session-panel-title">
 		<div class="session-panel-header">
 			<h2 id="session-panel-title" tabindex="-1" autofocus>{ i18n.T(ctx, "chat.panel_story") }</h2>
-			<button type="button" aria-label={ i18n.T(ctx, "common.close") }>×</button>
+			@dialogCloseButton()
 		</div>
 		<div class="tabs">
 			<div role="tablist" class="tab-list" aria-labelledby="session-panel-title">
 				<button type="button" role="tab" class="tab-btn" id="session-tab-story" aria-controls="session-tabpanel-story" aria-selected="true" tabindex="0">{ i18n.T(ctx, "chat.panel_tab_summary") }</button>
-				<button type="button" role="tab" class="tab-btn" id="session-tab-state" aria-controls="session-tabpanel-state" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.state_title") } @stateBadge(len(session.GameStateSuggestions))</button>
+				<button type="button" role="tab" class="tab-btn" id="session-tab-state" aria-controls="session-tabpanel-state" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.state_title") } @stateBadge("tab-state-count", len(session.GameStateSuggestions), false)</button>
 				<button type="button" role="tab" class="tab-btn" id="session-tab-characters" aria-controls="session-tabpanel-characters" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_characters") }</button>
 				<button type="button" role="tab" class="tab-btn" id="session-tab-appearance" aria-controls="session-tabpanel-appearance" aria-selected="false" tabindex="-1">{ i18n.T(ctx, "chat.panel_tab_appearance") }</button>
 				if hasImageProfiles {
@@ -1157,7 +1148,7 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					<ul class="panel-list">
 						for _, c := range info.Characters {
 							<li>
-								@Avatar(c.ImagePath, c.Name)
+								@Avatar(c.ImagePath, c.Name, "")
 								<a href={ templ.URL(fmt.Sprintf("/characters/%d/edit", c.ID)) }>{ c.Name }</a>
 							</li>
 						}
@@ -1246,8 +1237,6 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 			(function () {
 				var panel = document.getElementById("session-panel");
 				var toggle = document.querySelector(".session-panel-toggle");
-				var heading = document.getElementById("session-panel-title");
-				var close = panel.querySelector(".session-panel-header button");
 
 				var chat = toggle.closest(".chat-page-bg");
 				var layout = panel.querySelector(".chat-layout-options");
@@ -1387,7 +1376,11 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					var error = background.form.querySelector(".background-error");
 					function paintBackground() {
 						var src = background.selectedOptions[0]?.dataset.imageSrc;
-						chat.style.backgroundImage = src ? "url(" + JSON.stringify(src) + ")" : "";
+						if (src) {
+							chat.style.setProperty("--chat-bg", "url(" + JSON.stringify(src) + ")");
+						} else {
+							chat.style.removeProperty("--chat-bg");
+						}
 						chat.classList.toggle("has-bg-image", Boolean(src));
 					}
 					function paintFit() {
@@ -1422,24 +1415,13 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 					saveOnChange(fit, paintFit);
 				}
 
-				toggle.addEventListener("click", function () {
-					closeOptionsMenus();
-					panel.showModal();
+				panel.addEventListener("aivalon:dialog-open", function () {
 					checkSummary();
 					toggle.setAttribute("aria-expanded", "true");
-					heading.focus();
 				});
-				close.addEventListener("click", function () { panel.close(); });
 				panel.addEventListener("close", function () {
 					cancelStatus();
 					toggle.setAttribute("aria-expanded", "false");
-					toggle.focus({ preventScroll: true });
-				});
-				panel.addEventListener("click", function (event) {
-					if (event.target !== panel) return;
-					var bounds = panel.getBoundingClientRect();
-					if (event.clientX < bounds.left || event.clientX >= bounds.right ||
-						event.clientY < bounds.top || event.clientY >= bounds.bottom) panel.close();
 				});
 
 				var tablist = panel.querySelector('[role="tablist"]');
@@ -1483,12 +1465,9 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 // Only the prompt (and backend, if several) is asked here: everything
 // else comes server-side from the session's chosen preset.
 templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
-	<dialog id="image-modal">
+	<dialog id="image-modal" aria-labelledby="image-modal-title" aria-modal="true">
 		<article>
-			<header>
-				<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-				<strong>{ i18n.T(ctx, "chat.generate_image") }</strong>
-			</header>
+			@libraryDialogHeader(i18n.T(ctx, "chat.generate_image"), "image-modal-title")
 			if len(f.Profiles) == 0 {
 				@templ.Raw(i18n.T(ctx, "chat.no_image_backend_html"))
 			} else {
@@ -1516,36 +1495,29 @@ templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 							<small>{ i18n.T(ctx, "chat.image_backend_help") }</small>
 						</label>
 					}
-					<label>
-						{ i18n.T(ctx, "chat.prompt_label") }
-						<div class="test-row">
-							<button
-								type="button"
-								class="secondary"
-								hx-post={ fmt.Sprintf("/chat/%d/images/suggest-prompt", sessionID) }
-								hx-target="#image-prompt-field"
-								hx-swap="outerHTML"
-								hx-indicator="#suggest-spinner"
-							>{ i18n.T(ctx, "chat.suggest_prompt") }</button>
-							<span id="suggest-spinner" class="htmx-indicator">{ i18n.T(ctx, "chat.thinking") }</span>
-						</div>
-						@imagePromptSuggestion("", "")
-						<small>{ i18n.T(ctx, "chat.prompt_help") }</small>
-					</label>
+					<label for="image-prompt">{ i18n.T(ctx, "chat.prompt_label") }</label>
+					<div class="test-row">
+						<button
+							type="button"
+							class="secondary"
+							hx-post={ fmt.Sprintf("/chat/%d/images/suggest-prompt", sessionID) }
+							hx-target="#image-prompt-field"
+							hx-swap="outerHTML"
+							hx-indicator="#suggest-spinner"
+						>{ i18n.T(ctx, "chat.suggest_prompt") }</button>
+						<span id="suggest-spinner" class="htmx-indicator">{ i18n.T(ctx, "chat.thinking") }</span>
+					</div>
+					@imagePromptSuggestion("", "")
+					<small id="image-prompt-help">{ i18n.T(ctx, "chat.prompt_help") }</small>
 					<p>
 						<small>
-							if preset.Name != "" {
-								{ fmt.Sprintf(i18n.T(ctx, "chat.using_preset"), preset.Name) }
-								if preset.BackendProfileID != 0 {
-									{ " " + i18n.T(ctx, "chat.backend_locked_by_preset") }
-								} else {
-									.
-								}
+							if preset.Name == "" {
+								@templ.Raw(i18n.T(ctx, "chat.no_preset_chosen_html"))
+							} else if preset.BackendProfileID != 0 {
+								@templ.Raw(i18n.T(ctx, "chat.using_locked_preset_html", "name", html.EscapeString(preset.Name)))
 							} else {
-								{ i18n.T(ctx, "chat.no_preset_chosen") }
+								@templ.Raw(i18n.T(ctx, "chat.using_preset_html", "name", html.EscapeString(preset.Name)))
 							}
-							{ " " }{ i18n.T(ctx, "chat.change_in_gallery_tab") }{ " " }
-							<a href="/settings">{ i18n.T(ctx, "settings.title") }</a>.
 						</small>
 					</p>
 					<div class="test-row">
@@ -1559,8 +1531,7 @@ templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 	</dialog>
 }
 
-// imagePromptSuggestion is the swappable fragment inside the prompt
-// label — SuggestImagePrompt replaces it via htmx with either a filled
+// imagePromptSuggestion is the swappable prompt field — SuggestImagePrompt replaces it via htmx with either a filled
 // textarea (ready to review/edit, never auto-submitted) or an error,
 // without touching the rest of the dialog/form state.
 templ imagePromptSuggestion(value, errMsg string) {
@@ -1568,6 +1539,13 @@ templ imagePromptSuggestion(value, errMsg string) {
 		if errMsg != "" {
 			<p class="danger-text" role="alert">{ errMsg }</p>
 		}
-		<textarea name="prompt" rows="3" required="required">{ value }</textarea>
+		<textarea id="image-prompt" name="prompt" rows="3" aria-describedby="image-prompt-help" required="required">{ value }</textarea>
 	</div>
+}
+
+templ imageGenerationError(err error) {
+	<p class="test-result test-fail">
+		{ i18n.T(ctx, "chat.image_generation_failed") }<br/>
+		@technicalDetails(err.Error())
+	</p>
 }

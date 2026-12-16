@@ -49,94 +49,26 @@ templ ImportCrossConfirmPage(active, message, resumeAction, cancelHref, token st
 // Cancel (cancelHref) creates nothing at all, same contract as
 // ImportCrossConfirmPage's "No".
 //
-// Shape: <dialog open><article> — same convention as every other
-// modal in this app (see templates.templ's DeleteConfirmPage) rather
-// than a bare h1/p/div full-width page, which is what this page
-// actually was before task t_166318f0/A (Lord's complaint: it reads
-// as a blank navigated-to page, not a modal). Still a real HTTP
-// response/page load under the hood — this app has no SPA route to
-// avoid one (see languageSwitcher's own doc comment) — the <dialog>
-// wrapper is purely the established *visual* modal convention here.
-// The second, initially-hidden overlay (#import-loading-dialog) is
-// task t_166318f0/C: the resumeAction POST can take 1-2 minutes
-// (sequential per-field/per-entry translation calls, see
-// translateCardFields/translateLorebookEntries in
-// import_language.go) with otherwise zero visual feedback — Lord's
-// own read of a real test session (veyra.png) was that the silent
-// wait looked like a failed import. The confirm form's onsubmit
-// closes this dialog and reveals the loading overlay; the browser
-// then just sits on it until the server's response
-// (ImportLanguageResultPage) replaces the whole document — no
-// htmx/SSE needed for a plain POST that already navigates away.
-//
-// Task t_6fe4805d/2: that overlay used to be a real <dialog
-// id="import-loading-dialog"> opened via showModal(), and Lord
-// reported it could be dismissed early (backdrop click, Escape) —
-// which matters a lot here since there is no way to resume or retry
-// once dismissed; the user is just left looking at a page with no
-// feedback while the POST is still running server-side. Reproduced
-// both paths with chromium headless before touching anything:
-// Escape closed it via the native `cancel` event's default action
-// (fires on every open modal <dialog>, not just ones that opt into
-// it); the backdrop click turned out to be Layout's own *global*
-// `document.addEventListener("click", ...)` handler for the OTHER,
-// non-modal dialogs on every page (the plain "Add …" ones toggled via
-// setAttribute("open","")) — it matches on `e.target.tagName ===
-// "DIALOG"`, which a backdrop click on ANY <dialog> (including a
-// showModal() one) also satisfies, so it was removing this dialog's
-// `open` attribute too, even though it was never meant to touch this
-// one. Rather than special-case that shared handler (and have to
-// re-remember the exception every time a new <dialog> is added to
-// this app), this is now a plain `<div>` — by construction it has no
-// `cancel` event, no backdrop semantics, and doesn't match
-// `dialog[open]`/`tagName === "DIALOG"` in any of the shared
-// dialog-management script, so there is no native or
-// accidentally-shared close mechanism left to neutralize at all.
-// Visually it's styled (see aivalon.css's #import-loading-dialog
-// rules) to reproduce Pico's own `dialog`/`dialog > article` look
-// exactly, so swapping the tag changes nothing the user can see.
+// The POST may take a minute or more. The form closes the confirmation
+// and shows a non-dismissible progress overlay until the response loads.
 templ ImportLanguageConfirmPage(active, detectedName, targetName, resumeAction, cancelHref, token string) {
 	@Layout(i18n.T(ctx, "import.language_mismatch_title"), active) {
 		<dialog
-			open
+			open aria-modal="true" aria-labelledby="import-language-title"
 			data-cancel-href={ cancelHref }
-			onclick="if(event.target===this){location.href=this.dataset.cancelHref}"
 		>
 			<article>
 				<header>
 					<a href={ templ.URL(cancelHref) } aria-label={ i18n.T(ctx, "common.close") } rel="prev"></a>
-					<strong>{ i18n.T(ctx, "import.language_mismatch_title") }</strong>
+					<h2 class="dialog-title" id="import-language-title">{ i18n.T(ctx, "import.language_mismatch_title") }</h2>
 				</header>
 				<p>{ i18n.T(ctx, "import.language_mismatch_warning", "detected", detectedName, "target", targetName) }</p>
-				<!-- Cancel is a real <button> here, not <a role="button">
-				     (task t_04e5ce3f): Lord measured a real, reproducible
-				     20px height gap between this button and Confirm with
-				     every CSS property (padding/line-height/font-size/
-				     border/box-sizing) already identical per
-				     getComputedStyle. Root cause, confirmed the same way
-				     (chromium headless, getComputedStyle):
-				     pico.classless.min.css gives native form controls
-				     (button/[type=submit]) `appearance: button`, which
-				     hands sizing over to the platform's native widget
-				     engine — its line box doesn't follow the authored
-				     line-height the way a plain, non-form `<a
-				     role="button">` (`appearance: none`) does. Matching
-				     CSS properties on two different HTML element kinds
-				     is not guaranteed to matching boxes; making Cancel a
-				     real <button> (same data-cancel-href + onclick as the
-				     dialog's own backdrop-click handler above, since a
-				     GET navigation needs no <form>) removes the
-				     mismatched rendering path instead of chasing more
-				     properties. Same fix applied to ImportCrossConfirmPage
-				     and DeleteConfirmPage's Cancel buttons, the only other
-				     places this <a role="button"> vs <button> pairing
-				     existed. -->
 				<footer class="import-confirm-actions">
-					<button type="button" class="secondary" data-cancel-href={ cancelHref } onclick="location.href=this.dataset.cancelHref">{ i18n.T(ctx, "import.language_cancel") }</button>
+					<button type="button" class="secondary" data-close-dialog>{ i18n.T(ctx, "import.language_cancel") }</button>
 					<form
 						method="post"
 						action={ templ.URL(resumeAction) }
-						onsubmit="this.closest('dialog').close();document.getElementById('import-loading-dialog').classList.add('is-visible')"
+						onsubmit="this.closest('dialog').close();const overlay = document.getElementById('import-loading-dialog');overlay.classList.add('is-visible');queueMicrotask(() => overlay.focus())"
 					>
 						<input type="hidden" name="token" value={ token }/>
 						<button type="submit">{ i18n.T(ctx, "import.language_confirm") }</button>
@@ -144,12 +76,13 @@ templ ImportLanguageConfirmPage(active, detectedName, targetName, resumeAction, 
 				</footer>
 			</article>
 		</dialog>
-		<div id="import-loading-dialog">
+		<div id="import-loading-dialog" role="status" aria-live="polite" tabindex="-1">
 			<article>
 				<p>
 					{ i18n.T(ctx, "import.language_translating") }
 					<span class="loading-dots" aria-hidden="true"><span></span><span></span><span></span></span>
 				</p>
+				<p><small>{ i18n.T(ctx, "import.language_translating_hint") }</small></p>
 			</article>
 		</div>
 	}
@@ -165,20 +98,16 @@ templ ImportLanguageConfirmPage(active, detectedName, targetName, resumeAction, 
 // irrelevant/unused. voOnly=false means both copies were created;
 // warning stays empty on that full-success path.
 //
-// Same <dialog open><article> shape as ImportLanguageConfirmPage, for
-// the same reason (task t_166318f0/A) — this page had the identical
-// bare-page issue.
 templ ImportLanguageResultPage(active, voName, vfName, warning string, voOnly bool, continueHref string) {
 	@Layout(i18n.T(ctx, "import.language_result_title"), active) {
 		<dialog
-			open
+			open aria-modal="true" aria-labelledby="import-language-result-title"
 			data-cancel-href={ continueHref }
-			onclick="if(event.target===this){location.href=this.dataset.cancelHref}"
 		>
 			<article>
 				<header>
 					<a href={ templ.URL(continueHref) } aria-label={ i18n.T(ctx, "common.close") } rel="prev"></a>
-					<strong>{ i18n.T(ctx, "import.language_result_title") }</strong>
+					<h2 class="dialog-title" id="import-language-result-title">{ i18n.T(ctx, "import.language_result_title") }</h2>
 				</header>
 				if voOnly {
 					<p>{ i18n.T(ctx, "import.language_result_vo_only", "name", voName) }</p>
@@ -259,7 +188,7 @@ templ ImportBatchResultPage(active string, successes []string, errs []batchFileE
 		if len(errs) > 0 {
 			<ul class="import-batch-errors">
 				for _, e := range errs {
-					<li><strong>{ e.Filename }</strong>: { e.Reason }</li>
+					<li><strong>{ e.Filename }</strong><br/>@technicalDetails(e.Reason)</li>
 				}
 			</ul>
 		}

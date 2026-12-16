@@ -1,0 +1,28 @@
+# AIvalon
+
+> AIvalon is a local, single-user web app for AI roleplay with character cards, personas, lorebooks, and streamed replies from OpenAI-compatible backends.
+
+The app listens on 127.0.0.1:4140 by default. Page links below are relative to the running instance. The UI ships in English and French.
+
+## Docs
+
+- [README](https://github.com/Lord-ZuzurNC/AIvalon/blob/main/README.md): Install, run, and configure AIvalon.
+- [PRODUCT](https://github.com/Lord-ZuzurNC/AIvalon/blob/main/PRODUCT.md): Intended users, capabilities, and product constraints.
+- [DESIGN](https://github.com/Lord-ZuzurNC/AIvalon/blob/main/DESIGN.md): Visual system and design tokens.
+- [Technical design](https://github.com/Lord-ZuzurNC/AIvalon/blob/main/docs/DESIGN.md): Architecture, data model, and design decisions.
+- [ROADMAP](https://github.com/Lord-ZuzurNC/AIvalon/blob/main/docs/ROADMAP.md): Delivered and planned work on models, memory, and AIrena.
+- [CHANGELOG](https://github.com/Lord-ZuzurNC/AIvalon/blob/main/CHANGELOG.md): Changes by release.
+
+## App pages
+
+- [Chat](/chat): Create or continue a roleplay session.
+- [Character](/characters): Manage and import AI character cards.
+- [World](/world): Manage lorebooks and their entries.
+- [Settings](/settings): Configure AI backends, models, personas, and app settings.
+- [Model catalogue](/settings/models): Browse known models and recommended settings.
+- [Merlin's AIrena](/airena): Benchmark models on scripted roleplay scenes and compare results.
+- [About](/about): See the running version and project information.
+
+## Optional
+
+- [French README](https://github.com/Lord-ZuzurNC/AIvalon/blob/main/README_fr.md): Installation and usage in French.

@@ -14,22 +14,15 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
-templ SettingsPage(profiles []db.BackendProfile, editing *db.BackendProfile, personas []db.Persona, editingPersona *db.Persona, imagePresets []db.ImagePreset, editingImagePreset *db.ImagePreset, imagePresetErr string, appSettings db.AppSettings) {
+templ SettingsPage(profiles []db.BackendProfile, editing *db.BackendProfile, personas []db.Persona, editingPersona *db.Persona, imagePresets []db.ImagePreset, editingImagePreset *db.ImagePreset, imagePresetErr string, appSettings db.AppSettings, state settingsPageState) {
 	@Layout(i18n.T(ctx, "settings.title"), "settings") {
-		@SettingsPageBody(profiles, editing, personas, editingPersona, imagePresets, editingImagePreset, imagePresetErr, appSettings)
+		@SettingsPageBody(profiles, editing, personas, editingPersona, imagePresets, editingImagePreset, imagePresetErr, appSettings, state)
 	}
 }
 
-templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile, personas []db.Persona, editingPersona *db.Persona, imagePresets []db.ImagePreset, editingImagePreset *db.ImagePreset, imagePresetErr string, appSettings db.AppSettings) {
+templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile, personas []db.Persona, editingPersona *db.Persona, imagePresets []db.ImagePreset, editingImagePreset *db.ImagePreset, imagePresetErr string, appSettings db.AppSettings, state settingsPageState) {
 	{{
-	// Which tab opens active — defaults to "profiles", but editing a
-	// persona (reached via /settings/personas/{id}/edit) must land on
-	// the Persona tab directly: the panel it's hardcoded as hidden
-	// (hidden ancestors hide a plain-attribute <dialog> too, open or
-	// not) meant the first click just silently did nothing until a
-	// second click on the Persona tab actually revealed the already-
-	// open modal underneath (Lord's bug report).
-	activeTab := "profiles"
+	activeTab := state.tab
 	if editingPersona != nil {
 		activeTab = "persona"
 	}
@@ -37,181 +30,175 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 		activeTab = "image-presets"
 	}
 	}}
-	<h1>{ i18n.T(ctx, "settings.title") }</h1>
+	<h1 id="settings-title">{ i18n.T(ctx, "settings.title") }</h1>
+	if state.saved {
+		<p role="status">{ i18n.T(ctx, "settings.saved") }</p>
+	}
 	<div class="tabs">
-		<div role="tablist" class="tab-list">
-			<button type="button" role="tab" class="tab-btn" data-tab-target="profiles" aria-selected={ fmt.Sprintf("%t", activeTab == "profiles") } onclick="switchTabs(this)">{ i18n.T(ctx, "settings.tab_profiles") }</button>
-			<button type="button" role="tab" class="tab-btn" data-tab-target="persona" aria-selected={ fmt.Sprintf("%t", activeTab == "persona") } onclick="switchTabs(this)">{ i18n.T(ctx, "settings.tab_persona") }</button>
-			<button type="button" role="tab" class="tab-btn" data-tab-target="prompt" aria-selected={ fmt.Sprintf("%t", activeTab == "prompt") } onclick="switchTabs(this)">{ i18n.T(ctx, "settings.tab_prompt") }</button>
-			<button type="button" role="tab" class="tab-btn" data-tab-target="imports" aria-selected={ fmt.Sprintf("%t", activeTab == "imports") } onclick="switchTabs(this)">{ i18n.T(ctx, "settings.tab_imports") }</button>
-			<button type="button" role="tab" class="tab-btn" data-tab-target="image-presets" aria-selected={ fmt.Sprintf("%t", activeTab == "image-presets") } onclick="switchTabs(this)">{ i18n.T(ctx, "settings.tab_image_presets") }</button>
+		<div role="tablist" class="tab-list tab-list-wrap" aria-labelledby="settings-title">
+			@tabButton("settings", "profiles", i18n.T(ctx, "settings.tab_profiles"), activeTab == "profiles")
+			@tabButton("settings", "persona", i18n.T(ctx, "settings.tab_persona"), activeTab == "persona")
+			@tabButton("settings", "prompt", i18n.T(ctx, "settings.tab_prompt"), activeTab == "prompt")
+			@tabButton("settings", "imports", i18n.T(ctx, "settings.tab_imports"), activeTab == "imports")
+			@tabButton("settings", "image-presets", i18n.T(ctx, "settings.tab_image_presets"), activeTab == "image-presets")
 		</div>
 
-		<div data-tab-panel="profiles" hidden?={ activeTab != "profiles" }>
+		<div data-tab-panel="profiles" role="tabpanel" id="settings-panel-profiles" aria-labelledby="settings-tab-profiles" tabindex="0" hidden?={ activeTab != "profiles" }>
 			<p><a href="/settings/models">{ i18n.T(ctx, "settings.catalogue_browse") }</a></p>
 			if len(profiles) == 0 {
 				<p><em>{ i18n.T(ctx, "settings.profiles_empty") }</em></p>
 			} else {
-				<table>
-					<thead>
-						<tr>
-							<th></th>
-							<th>{ i18n.T(ctx, "settings.col_name") }</th>
-							<th>{ i18n.T(ctx, "settings.col_kind") }</th>
-							<th>{ i18n.T(ctx, "settings.col_base_url") }</th>
-							<th>{ i18n.T(ctx, "settings.col_model") }</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, p := range profiles {
-							<tr id={ fmt.Sprintf("backend-profile-%d", p.ID) }>
-								<td hx-get={ fmt.Sprintf("/settings/backend-profiles/%d/ping", p.ID) } hx-trigger="load, every 5s" hx-swap="innerHTML">
-									@PingDot(false)
-								</td>
-								<td><a href={ templ.URL(fmt.Sprintf("/settings/backend-profiles/%d/edit", p.ID)) }>{ p.Name }</a></td>
-								<td>{ p.Kind }</td>
-								<td>{ p.BaseURL }</td>
-								<td>{ p.Model }</td>
-								<td>
-									@OptionsMenu(fmt.Sprintf("options-profile-%d", p.ID), []MenuAction{
-										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/settings/backend-profiles/%d/delete", p.ID), Danger: true},
-									})
-								</td>
+				<div class="table-scroll" role="region" aria-label={ i18n.T(ctx, "settings.tab_profiles") } tabindex="0">
+					<table>
+						<thead>
+							<tr>
+								<th></th>
+								<th>{ i18n.T(ctx, "settings.col_name") }</th>
+								<th>{ i18n.T(ctx, "settings.col_kind") }</th>
+								<th>{ i18n.T(ctx, "settings.col_base_url") }</th>
+								<th>{ i18n.T(ctx, "settings.col_model") }</th>
+								<th></th>
 							</tr>
-						}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							for _, p := range profiles {
+								<tr id={ fmt.Sprintf("backend-profile-%d", p.ID) }>
+									<td hx-get={ fmt.Sprintf("/settings/backend-profiles/%d/ping", p.ID) } hx-trigger="load, every 5s[document.visibilityState==='visible']" hx-swap="innerHTML">
+										@PingDot(false)
+									</td>
+									<td><a href={ templ.URL(fmt.Sprintf("/settings/backend-profiles/%d/edit", p.ID)) }>{ p.Name }</a></td>
+									<td>{ p.Kind }</td>
+									<td>{ p.BaseURL }</td>
+									<td>{ p.Model }</td>
+									<td>
+										@OptionsMenu(fmt.Sprintf("options-profile-%d", p.ID), []MenuAction{
+											{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/settings/backend-profiles/%d/delete", p.ID), Danger: true},
+										})
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
 			}
 
-			<button type="button" onclick="document.getElementById('profile-modal').setAttribute('open','')">{ i18n.T(ctx, "settings.add_profile") }</button>
+			<button type="button" data-open-dialog="profile-modal">{ i18n.T(ctx, "settings.add_profile") }</button>
 
-			<dialog id="profile-modal" open?={ editing != nil }>
+			<dialog id="profile-modal" open?={ editing != nil } aria-modal="true" aria-labelledby="profile-modal-title">
 				<article>
-					<header>
-						<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-						<strong>
-							if editing != nil {
-								{ i18n.T(ctx, "settings.edit_profile") }
-							} else {
-								{ i18n.T(ctx, "settings.add_profile") }
-							}
-						</strong>
-					</header>
+					{{ profileTitleKey := "settings.add_profile" }}
+					if editing != nil {
+						{{ profileTitleKey = "settings.edit_profile" }}
+					}
+					@libraryDialogHeader(i18n.T(ctx, profileTitleKey), "profile-modal-title")
 					@backendProfileForm(editing)
 				</article>
 			</dialog>
 		</div>
 
-		<div data-tab-panel="persona" hidden?={ activeTab != "persona" }>
+		<div data-tab-panel="persona" role="tabpanel" id="settings-panel-persona" aria-labelledby="settings-tab-persona" tabindex="0" hidden?={ activeTab != "persona" }>
 			<p>{ i18n.T(ctx, "settings.persona_intro") }</p>
 			if len(personas) == 0 {
 				<p><em>{ i18n.T(ctx, "settings.persona_empty") }</em></p>
 			} else {
-				<table>
-					<thead>
-						<tr>
-							<th>{ i18n.T(ctx, "settings.col_name") }</th>
-							<th>{ i18n.T(ctx, "settings.col_chats") }</th>
-							<th>{ i18n.T(ctx, "settings.col_description") }</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, p := range personas {
+				<div class="table-scroll" role="region" aria-label={ i18n.T(ctx, "settings.tab_persona") } tabindex="0">
+					<table>
+						<thead>
 							<tr>
-								<td>@Avatar(p.ImagePath, p.Name)<a href={ templ.URL(fmt.Sprintf("/settings/personas/%d/edit", p.ID)) }>{ p.Name }</a></td>
-								<td>{ fmt.Sprintf("%d", p.ChatCount) }</td>
-								<td>{ p.Description }</td>
-								<td>
-									@OptionsMenu(fmt.Sprintf("options-persona-%d", p.ID), []MenuAction{
-										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/settings/personas/%d/delete", p.ID), Danger: true},
-									})
-								</td>
+								<th>{ i18n.T(ctx, "settings.col_name") }</th>
+								<th>{ i18n.T(ctx, "settings.col_chats") }</th>
+								<th>{ i18n.T(ctx, "settings.col_description") }</th>
+								<th></th>
 							</tr>
-						}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							for _, p := range personas {
+								<tr>
+									<td>@Avatar(p.ImagePath, p.Name, "")<a href={ templ.URL(fmt.Sprintf("/settings/personas/%d/edit", p.ID)) }>{ p.Name }</a></td>
+									<td>{ fmt.Sprintf("%d", p.ChatCount) }</td>
+									<td>{ p.Description }</td>
+									<td>
+										@OptionsMenu(fmt.Sprintf("options-persona-%d", p.ID), []MenuAction{
+											{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/settings/personas/%d/delete", p.ID), Danger: true},
+										})
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
 			}
 
-			<button type="button" onclick="document.getElementById('persona-modal').setAttribute('open','')">{ i18n.T(ctx, "settings.add_persona") }</button>
+			<button type="button" data-open-dialog="persona-modal">{ i18n.T(ctx, "settings.add_persona") }</button>
 
-			<dialog id="persona-modal" open?={ editingPersona != nil }>
+			<dialog id="persona-modal" open?={ editingPersona != nil } aria-modal="true" aria-labelledby="persona-modal-title">
 				<article>
-					<header>
-						<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-						<strong>
-							if editingPersona != nil {
-								{ i18n.T(ctx, "settings.edit_persona") }
-							} else {
-								{ i18n.T(ctx, "settings.add_persona") }
-							}
-						</strong>
-					</header>
+					{{ personaTitleKey := "settings.add_persona" }}
+					if editingPersona != nil {
+						{{ personaTitleKey = "settings.edit_persona" }}
+					}
+					@libraryDialogHeader(i18n.T(ctx, personaTitleKey), "persona-modal-title")
 					@personaForm(editingPersona)
 				</article>
 			</dialog>
 		</div>
 
-		<div data-tab-panel="prompt" hidden?={ activeTab != "prompt" }>
+		<div data-tab-panel="prompt" role="tabpanel" id="settings-panel-prompt" aria-labelledby="settings-tab-prompt" tabindex="0" hidden?={ activeTab != "prompt" }>
 			@templ.Raw(i18n.T(ctx, "settings.prompt_help_html"))
 			@systemPromptForm(appSettings.SystemPromptTemplate)
-			@contextBudgetForm(appSettings.ContextBudgetChars)
+			@contextBudgetForm(appSettings.ContextBudgetChars, state.invalidBudget)
 		</div>
 
-		<div data-tab-panel="imports" hidden?={ activeTab != "imports" }>
+		<div data-tab-panel="imports" role="tabpanel" id="settings-panel-imports" aria-labelledby="settings-tab-imports" tabindex="0" hidden?={ activeTab != "imports" }>
 			@importWhitelistForm(appSettings.PNGImportWhitelist)
 		</div>
 
-		<div data-tab-panel="image-presets" hidden?={ activeTab != "image-presets" }>
+		<div data-tab-panel="image-presets" role="tabpanel" id="settings-panel-image-presets" aria-labelledby="settings-tab-image-presets" tabindex="0" hidden?={ activeTab != "image-presets" }>
 			<p>{ i18n.T(ctx, "settings.image_presets_intro") }</p>
 			if len(imagePresets) == 0 {
 				<p><em>{ i18n.T(ctx, "settings.image_presets_empty") }</em></p>
 			} else {
-				<table>
-					<thead>
-						<tr>
-							<th>{ i18n.T(ctx, "settings.col_name") }</th>
-							<th>{ i18n.T(ctx, "settings.col_steps") }</th>
-							<th>{ i18n.T(ctx, "settings.col_cfg") }</th>
-							<th>{ i18n.T(ctx, "settings.col_size") }</th>
-							<th>{ i18n.T(ctx, "settings.col_sampler") }</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, p := range imagePresets {
+				<div class="table-scroll" role="region" aria-label={ i18n.T(ctx, "settings.tab_image_presets") } tabindex="0">
+					<table>
+						<thead>
 							<tr>
-								<td><a href={ templ.URL(fmt.Sprintf("/settings/image-presets/%d/edit", p.ID)) }>{ p.Name }</a></td>
-								<td>{ strconv.Itoa(p.Steps) }</td>
-								<td>{ strconv.FormatFloat(p.CFGScale, 'f', -1, 64) }</td>
-								<td>{ fmt.Sprintf("%d×%d", p.Width, p.Height) }</td>
-								<td>{ p.SamplerName }</td>
-								<td>
-									@OptionsMenu(fmt.Sprintf("options-image-preset-%d", p.ID), []MenuAction{
-										{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/settings/image-presets/%d/delete", p.ID), Danger: true},
-									})
-								</td>
+								<th>{ i18n.T(ctx, "settings.col_name") }</th>
+								<th>{ i18n.T(ctx, "settings.col_steps") }</th>
+								<th>{ i18n.T(ctx, "settings.col_cfg") }</th>
+								<th>{ i18n.T(ctx, "settings.col_size") }</th>
+								<th>{ i18n.T(ctx, "settings.col_sampler") }</th>
+								<th></th>
 							</tr>
-						}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							for _, p := range imagePresets {
+								<tr>
+									<td><a href={ templ.URL(fmt.Sprintf("/settings/image-presets/%d/edit", p.ID)) }>{ p.Name }</a></td>
+									<td>{ strconv.Itoa(p.Steps) }</td>
+									<td>{ strconv.FormatFloat(p.CFGScale, 'f', -1, 64) }</td>
+									<td>{ fmt.Sprintf("%d×%d", p.Width, p.Height) }</td>
+									<td>{ p.SamplerName }</td>
+									<td>
+										@OptionsMenu(fmt.Sprintf("options-image-preset-%d", p.ID), []MenuAction{
+											{Label: i18n.T(ctx, "common.action_delete"), Action: fmt.Sprintf("/settings/image-presets/%d/delete", p.ID), Danger: true},
+										})
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
 			}
 
-			<button type="button" onclick="document.getElementById('image-preset-modal').setAttribute('open','')">{ i18n.T(ctx, "settings.add_preset") }</button>
+			<button type="button" data-open-dialog="image-preset-modal">{ i18n.T(ctx, "settings.add_preset") }</button>
 
-			<dialog id="image-preset-modal" open?={ editingImagePreset != nil }>
+			<dialog id="image-preset-modal" open?={ editingImagePreset != nil } aria-modal="true" aria-labelledby="image-preset-modal-title">
 				<article>
-					<header>
-						<button aria-label={ i18n.T(ctx, "common.close") } rel="prev" onclick="this.closest('dialog').removeAttribute('open')"></button>
-						<strong>
-							if editingImagePreset != nil && editingImagePreset.ID != 0 {
-								{ i18n.T(ctx, "settings.edit_preset") }
-							} else {
-								{ i18n.T(ctx, "settings.add_preset") }
-							}
-						</strong>
-					</header>
+					{{ presetTitleKey := "settings.add_preset" }}
+					if editingImagePreset != nil && editingImagePreset.ID != 0 {
+						{{ presetTitleKey = "settings.edit_preset" }}
+					}
+					@libraryDialogHeader(i18n.T(ctx, presetTitleKey), "image-preset-modal-title")
 					@imagePresetForm(editingImagePreset, imagePresetErr, imageProfiles(profiles))
 				</article>
 			</dialog>
@@ -226,6 +213,14 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 		// != nil), the relevant tab is switched to automatically so
 		// the opened dialog isn't hidden behind the wrong panel.
 		(function () {
+			if (location.pathname === "/settings") {
+				document.querySelectorAll(".lang-switcher form").forEach(function (form) {
+					form.addEventListener("submit", function () {
+						var tab = document.querySelector(".tabs .tab-btn[aria-selected='true']");
+						form.elements.redirect.value = "/settings?tab=" + encodeURIComponent(tab.dataset.tabTarget);
+					});
+				});
+			}
 			var openDialog = document.querySelector(".tabs dialog[open]");
 			if (openDialog) {
 				var panel = openDialog.closest("[data-tab-panel]");
@@ -245,18 +240,32 @@ templ systemPromptForm(template string) {
 		<textarea name="system_prompt_template" rows="16">{ template }</textarea>
 		<button type="submit">{ i18n.T(ctx, "common.action_save") }</button>
 	</form>
-	<form method="post" action="/settings/system-prompt/reset" style="display:inline">
-		<button type="submit">{ i18n.T(ctx, "settings.reset_default") }</button>
+	<form method="post" action="/settings/system-prompt/reset" class="inline-form">
+		<button type="submit" data-open-dialog="reset-prompt-dialog" aria-haspopup="dialog">{ i18n.T(ctx, "settings.reset_default") }</button>
 	</form>
+	@resetPromptDialog("")
+}
+
+templ resetPromptDialog(cancelHref string) {
+	@actionConfirmationDialog("reset-prompt", "", "settings.reset_default", "settings.reset_prompt_warning", "settings.reset_default", "/settings/system-prompt/reset", cancelHref)
+}
+
+templ resetPromptConfirmPage() {
+	@Layout(i18n.T(ctx, "settings.reset_default"), "settings") {
+		@resetPromptDialog("/settings?tab=prompt")
+	}
 }
 
 // contextBudgetForm is AppSettings.ContextBudgetChars' editor — see
 // truncateHistoryToBudget (handlers_chat.go) for what it actually cuts.
-templ contextBudgetForm(budget int) {
+templ contextBudgetForm(budget int, invalid bool) {
 	<form method="post" action="/settings/context-budget">
+		if invalid {
+			@modalError(i18n.T(ctx, "settings.context_budget_invalid"))
+		}
 		<label>
 			{ i18n.T(ctx, "settings.context_budget_label") }
-			<input type="number" name="context_budget_chars" value={ strconv.Itoa(budget) } min="0" step="1000"/>
+			<input type="number" name="context_budget_chars" value={ strconv.Itoa(budget) } min="0" step="1" inputmode="numeric" required/>
 			<small>{ i18n.T(ctx, "settings.context_budget_help") }</small>
 		</label>
 		<button type="submit">{ i18n.T(ctx, "common.action_save") }</button>
@@ -375,7 +384,7 @@ templ backendProfileForm(editing *db.BackendProfile) {
 			<button type="button" class="secondary" hx-post="/settings/backend-profiles/test" hx-include="closest form" hx-target="#test-result" hx-swap="innerHTML" hx-indicator="#test-spinner">{ i18n.T(ctx, "settings.test_connection") }</button>
 			<span id="test-spinner" class="htmx-indicator">{ i18n.T(ctx, "settings.testing") }</span>
 		</div>
-		<div id="test-result"></div>
+		<div id="test-result" role="status" aria-live="polite"></div>
 		<button type="submit">
 			if editing != nil {
 				{ i18n.T(ctx, "common.action_save") }
@@ -509,6 +518,7 @@ templ personaForm(editing *db.Persona) {
 
 templ modelCatalogue(models []*catalogue.Model, total int, installed map[string][]string, tags []string, query url.Values) {
 	@Layout(i18n.T(ctx, "settings.catalogue_title"), "settings") {
+		@BackLink("/settings", i18n.T(ctx, "nav.settings"))
 		<h1>{ i18n.T(ctx, "settings.catalogue_title") }</h1>
 		<form method="get" action="/settings/models" class="catalogue-filters">
 			<label>
@@ -524,7 +534,7 @@ templ modelCatalogue(models []*catalogue.Model, total int, installed map[string]
 			<label><input type="checkbox" name="installed" value="1" checked?={ query.Has("installed") }/>{ i18n.T(ctx, "settings.catalogue_only") }</label>
 			<button type="submit">{ i18n.T(ctx, "settings.catalogue_apply") }</button>
 		</form>
-		<p>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_count"), len(models), total) }</p>
+		<p>{ i18n.T(ctx, "settings.catalogue_count", "count", fmt.Sprint(len(models)), "total", fmt.Sprint(total)) }</p>
 		<div class="catalogue-grid">
 			for _, model := range models {
 				@modelCard(model, "", true, installed[model.ID])
@@ -548,7 +558,7 @@ templ modelCard(model *catalogue.Model, quant string, detailed bool, installed [
 			if installed != nil {
 				<strong>
 					if len(installed) > 0 {
-						{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_quants"), strings.Join(installed, ", ")) }
+						{ i18n.T(ctx, "settings.catalogue_quants", "quants", strings.Join(installed, ", ")) }
 					} else {
 						{ i18n.T(ctx, "settings.catalogue_installed") }
 					}
@@ -558,28 +568,28 @@ templ modelCard(model *catalogue.Model, quant string, detailed bool, installed [
 				if fallback {
 					{ i18n.T(ctx, "settings.model_recommended_quant") }
 				}
-				{ q.Name } · { fmt.Sprintf(i18n.T(ctx, "settings.model_size"), q.SizeGB, q.VRAM) }
+				{ q.Name } · { i18n.T(ctx, "settings.model_size", "size", fmt.Sprint(q.SizeGB), "vram", fmt.Sprint(q.VRAM)) }
 			</div>
 			if detailed {
 				<ul>
 					for _, option := range model.Quantizations {
-						<li>{ option.Name } · { fmt.Sprintf(i18n.T(ctx, "settings.model_size"), option.SizeGB, option.VRAM) }</li>
+						<li>{ option.Name } · { i18n.T(ctx, "settings.model_size", "size", fmt.Sprint(option.SizeGB), "vram", fmt.Sprint(option.VRAM)) }</li>
 					}
 				</ul>
-				<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_arch"), model.Architecture) }</div>
+				<div>{ i18n.T(ctx, "settings.catalogue_arch", "architecture", model.Architecture) }</div>
 				if model.MaxContext > 0 {
-					<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_max"), model.MaxContext) }</div>
+					<div>{ i18n.T(ctx, "settings.catalogue_max", "count", fmt.Sprint(model.MaxContext)) }</div>
 				}
-				<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_languages"), cmp.Or(strings.Join(model.Languages, ", "), "—")) }</div>
-				<div>{ fmt.Sprintf(i18n.T(ctx, "settings.catalogue_license"), cmp.Or(model.License, "—")) }</div>
+				<div>{ i18n.T(ctx, "settings.catalogue_languages", "languages", cmp.Or(strings.Join(model.Languages, ", "), "—")) }</div>
+				<div>{ i18n.T(ctx, "settings.catalogue_license", "license", cmp.Or(model.License, "—")) }</div>
 			}
 			if model.Benchmark != "" {
 				<div>{ i18n.T(ctx, "arena.benchmark", "score", model.Benchmark) }</div>
 			} else if detailed {
 				<div>{ i18n.T(ctx, "settings.catalogue_benchmark_" + model.BenchmarkStatus) }</div>
 			}
-			<div>{ fmt.Sprintf(i18n.T(ctx, "settings.model_context"), model.RecommendedContext) }</div>
-			<div>{ fmt.Sprintf(i18n.T(ctx, "settings.model_template"), model.ChatTemplate) }</div>
+			<div>{ i18n.T(ctx, "settings.model_context", "count", fmt.Sprint(model.RecommendedContext)) }</div>
+			<div>{ i18n.T(ctx, "settings.model_template", "template", model.ChatTemplate) }</div>
 			<div>
 				for _, tag := range model.Tags {
 					<small>{ i18n.T(ctx, "settings.model_tag_" + tag) }</small>
@@ -603,7 +613,7 @@ templ modelCard(model *catalogue.Model, quant string, detailed bool, installed [
 templ modelFieldInput(model string) {
 	<label>
 		{ i18n.T(ctx, "settings.field_model") }
-		<input type="text" name="model" hx-get="/settings/model-card" hx-target="#model-card" hx-sync="#model-card:replace" hx-params="model" hx-trigger="load, input changed delay:250ms, change" value={ model } placeholder="llama3.1 (some backends ignore this)"/>
+		<input type="text" name="model" hx-get="/settings/model-card" hx-target="#model-card" hx-sync="#model-card:replace" hx-params="model" hx-trigger="load, input changed delay:250ms, change" value={ model } placeholder={ i18n.T(ctx, "settings.model_placeholder") }/>
 	</label>
 }
 
@@ -629,7 +639,7 @@ templ modelFieldSelect(current string, models []string) {
 				}
 			}
 			if current != "" && !currentInList {
-				<option value={ current } selected="selected">{ fmt.Sprintf(i18n.T(ctx, "settings.model_current_not_in_list"), current) }</option>
+				<option value={ current } selected="selected">{ i18n.T(ctx, "settings.model_current_not_in_list", "model", current) }</option>
 			}
 		</select>
 	</label>
@@ -640,11 +650,14 @@ templ modelFieldSelect(current string, models []string) {
 // swaps it in place, so the dot's color always reflects the latest
 // poll without a page reload.
 templ PingDot(reachable bool) {
+	{{ key := "settings.ping_unreachable" }}
 	if reachable {
-		<span class="ping-dot ping-ok" title={ i18n.T(ctx, "settings.ping_reachable") }>●</span>
-	} else {
-		<span class="ping-dot ping-down" title={ i18n.T(ctx, "settings.ping_unreachable") }>●</span>
+		{{ key = "settings.ping_reachable" }}
 	}
+	<span class={ "ping-dot", templ.KV("ping-ok", reachable), templ.KV("ping-down", !reachable) } role="img" aria-label={ i18n.T(ctx, key) } title={ i18n.T(ctx, key) }>
+		<span aria-hidden="true">●</span>
+		<span class="visually-hidden">{ i18n.T(ctx, key) }</span>
+	</span>
 }
 
 // TestResult is the Test button's own fragment — a real HTTP
@@ -657,13 +670,22 @@ templ PingDot(reachable bool) {
 // a backend that lists nothing leaves the plain text field alone.
 templ TestResult(err error, models []string, currentModel string) {
 	if err != nil {
-		<p class="test-result test-fail">❌ { err.Error() }</p>
+		<p class="test-result test-fail">
+			{ i18n.T(ctx, "settings.test_failed") }<br/>
+			@technicalDetails(err.Error())
+		</p>
 	} else if len(models) > 0 {
-		<p class="test-result test-ok">✅ { i18n.T(ctx, "settings.test_reachable") } — { fmt.Sprintf(i18n.T(ctx, "settings.test_models_listed"), len(models)) }</p>
+		<p class="test-result test-ok">
+			if len(models) == 1 {
+				{ i18n.T(ctx, "settings.test_model_listed") }
+			} else {
+				{ i18n.T(ctx, "settings.test_models_listed", "count", fmt.Sprint(len(models))) }
+			}
+		</p>
 		<div id="model-field" hx-swap-oob="true">
 			@modelFieldSelect(currentModel, models)
 		</div>
 	} else {
-		<p class="test-result test-ok">✅ { i18n.T(ctx, "settings.test_reachable") }</p>
+		<p class="test-result test-ok">{ i18n.T(ctx, "settings.test_reachable") }</p>
 	}
 }

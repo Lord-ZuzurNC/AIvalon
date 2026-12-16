@@ -18,7 +18,7 @@ func TestLorebookModalAndSingleCollapse(t *testing.T) {
 	f := newFixture(t)
 	h := WorldHandlers{DB: f.db}
 	if _, err := db.CreateLorebookEntry(f.db, db.LorebookEntry{
-		LorebookID: f.lorebook, Keys: []string{"one", "two", "three"},
+		LorebookID: f.lorebook, Keys: []string{"one", "two", "three"}, Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +34,25 @@ func TestLorebookModalAndSingleCollapse(t *testing.T) {
 	}
 	if strings.Count(body, `class="keys-toggle`) != 1 || !strings.Contains(body, "data-collapse-label") {
 		t.Fatal("expected one key toggle with a collapse label")
+	}
+	if _, err := db.CreateLorebookEntry(f.db, db.LorebookEntry{LorebookID: f.lorebook}); err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	h.Show(w, r)
+	body = w.Body.String()
+	for _, want := range []string{
+		`<h2 class="dialog-title" id="lorebook-detail-title">`,
+		`<h3>Entries</h3>`,
+		`role="region" aria-label="Entries" tabindex="0"><table>`,
+		`aria-label="Enabled" aria-pressed="true"`,
+		`aria-label="Enabled" aria-pressed="false"`,
+		`class="visually-hidden">Options</span>`,
+		`<span aria-hidden="true">▾</span> <span>3 keys</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("lorebook fragment missing %q", want)
+		}
 	}
 }
 
@@ -105,7 +124,7 @@ func TestVaultSharedListings(t *testing.T) {
 		`src="/vault/image/lorebooks/cover.png"`,
 		fmt.Sprintf(`hx-get="/world/%d"`, f.lorebook),
 		`hx-target="#lorebook-detail-modal"`,
-		fmt.Sprintf(`data-open-dialog="unhide-modal-worlds-%d"`, f.lorebook),
+		fmt.Sprintf(`data-open-dialog="unhide-modal" data-dialog-action="/vault/worlds/%d/out"`, f.lorebook),
 	} {
 		if !strings.Contains(body, marker) {
 			t.Errorf("vault listing missing %s", marker)
@@ -208,7 +227,7 @@ func TestLorebookModalEntryActions(t *testing.T) {
 	if body := post(path+"?page=1", "keys=modal-edited&content=Edited&enabled=on"); !strings.Contains(body, "modal-edited") {
 		t.Fatal("edited entry missing from the modal")
 	}
-	if body := post(path+"/toggle?page=1", ""); !strings.Contains(body, "❌") {
+	if body := post(path+"/toggle?page=1", ""); !strings.Contains(body, `aria-label="Enabled" aria-pressed="false"`) {
 		t.Fatal("disabled entry missing from the modal")
 	}
 	if body := post(path+"/delete?page=1", ""); strings.Contains(body, "modal-edited") {

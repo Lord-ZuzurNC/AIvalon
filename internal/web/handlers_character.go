@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
 type CharacterHandlers struct {
@@ -40,7 +41,7 @@ func (h CharacterHandlers) listPage(r *http.Request) ([]db.CharacterCard, Pager,
 func (h CharacterHandlers) EditForm(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	card, err := db.GetCharacterCard(h.DB, id)
@@ -106,7 +107,7 @@ func (h CharacterHandlers) Create(w http.ResponseWriter, r *http.Request) {
 func (h CharacterHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	// Loaded before mutating anything: the GET-side pages already
@@ -221,12 +222,12 @@ func (h CharacterHandlers) saveImageFromBytes(raw []byte, id int64) error {
 func (h CharacterHandlers) PromoteImage(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	imageID, err := strconv.ParseInt(r.PathValue("imageID"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid image id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	// Without this, a crafted request naming a DIFFERENT character's
@@ -254,12 +255,12 @@ func (h CharacterHandlers) PromoteImage(w http.ResponseWriter, r *http.Request) 
 func (h CharacterHandlers) DeleteImage(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	imageID, err := strconv.ParseInt(r.PathValue("imageID"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid image id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	img, err := db.GetCharacterCardImage(h.DB, imageID)
@@ -282,7 +283,7 @@ func (h CharacterHandlers) DeleteImage(w http.ResponseWriter, r *http.Request) {
 func (h CharacterHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
 	card, err := db.GetCharacterCard(h.DB, id)

@@ -3,15 +3,10 @@ package web
 import "net/http"
 
 // AppVersion must match the installer tag in both install scripts each release.
-const AppVersion = "v0.4-beta-5"
+const AppVersion = "v0.4-beta-6"
 
-// RepoURL and License back AboutPage's disclosure — kept as named
-// constants (not inlined in the templ) so they're easy to find if
-// either ever changes.
-const (
-	RepoURL = "https://github.com/Lord-ZuzurNC/AIvalon"
-	License = "GNU Affero General Public License v3.0 (AGPL-3.0)"
-)
+// RepoURL is the source link on the About page.
+const RepoURL = "https://github.com/Lord-ZuzurNC/AIvalon"
 
 // About serves the "About" page linked from the sidebar footer — pure
 // static content, no DB access needed.

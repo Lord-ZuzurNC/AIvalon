@@ -1,0 +1,206 @@
+/* DESIGN.md theme token names and their CSS custom properties.
+   Both themes use the same properties with theme-specific values.
+   Color tokens:
+   primary / lantern-gold  -> --pico-primary
+   lantern-gold-fill      -> --pico-primary-background
+   lantern-gold-bright    -> --pico-primary-hover
+   ember-ink              -> --pico-primary-inverse
+   night-canvas           -> --pico-background-color
+   parchment              -> --aivalon-parchment (also --pico-color)
+   mist-muted / shore-line -> --pico-muted-color / --pico-muted-border-color
+   twilight-lilac / twilight-fill / twilight-fill-hover
+     -> --pico-secondary / --pico-secondary-background / --pico-secondary-hover-background
+   vault-violet           -> --pico-tertiary
+   heading-gold-1/2/3     -> --pico-h1-color / --pico-h2-color / --pico-h3-color
+   card-night / card-night-raised
+     -> --pico-card-background-color / --pico-card-sectioning-background-color
+   field-night / field-border / placeholder-mist
+     -> --pico-form-element-background-color / --pico-form-element-border-color / --pico-form-element-placeholder-color
+   dusk-blue / lantern-yellow -> --aivalon-dusk-blue / --aivalon-lantern-yellow
+   Status colors, sky-violet-haze and scrim tokens share their names
+   with the CSS properties (e.g. --danger-rose and --night-scrim).
+   Shape tokens: rounded.base -> --pico-border-radius.
+   rounded.bubble-speaker-corner -> --bubble-speaker-corner.
+   typography.button.fontSize -> --button-font-size.
+   shadows.dropdown-shadow -> --dropdown-shadow.
+*/
+
+/* ============================================================
+   THEME — "Avalon": a dark, literary AI-RPG palette.
+   Deep indigo-black canvas, warm aged-gold accent (one accent,
+   rationed hard — see character.ai's design language: the accent
+   marks CTAs/links/active state and nothing else), parchment-warm
+   body text instead of stark white. Overriding Pico's own custom
+   properties means every component Pico already themes (buttons,
+   inputs, tables, dialogs, nav) picks this up for free instead of
+   needing its own override rule. System font stacks only — no
+   Google Fonts/CDN dependency, since AIvalon ships as one binary
+   that works offline.
+   ============================================================ */
+:root[data-theme="dark"] {
+	--pico-background-color: #121020;
+	--aivalon-parchment: #e8e2d4;
+	--pico-color: var(--aivalon-parchment);
+	--pico-text-selection-color: rgba(204, 159, 69, 0.3);
+	--pico-muted-color: #938c9c;
+	--pico-muted-border-color: #2a2740;
+	--aivalon-dusk-blue: #6b95cc;
+	--aivalon-lantern-yellow: #b39d60;
+
+	--pico-primary: #cc9f45;
+	--pico-primary-background: #c0923a;
+	--pico-primary-border: var(--pico-primary-background);
+	--pico-primary-underline: rgba(204, 159, 69, 0.5);
+	--pico-primary-hover: #e4bd6c;
+	--pico-primary-hover-background: #d4af5c;
+	--pico-primary-hover-border: var(--pico-primary-hover-background);
+	--pico-primary-focus: rgba(204, 159, 69, 0.35);
+	--pico-primary-inverse: #1c1526;
+
+	--pico-secondary: #9b94b3;
+	--pico-secondary-background: #433e63;
+	--pico-secondary-border: var(--pico-secondary-background);
+	--pico-secondary-hover: #b3acc9;
+	--pico-secondary-hover-background: #534c78;
+	--pico-secondary-inverse: var(--pico-color);
+
+	/* Not a Pico token — AIvalon's own "vaulted/hidden" counterpart to
+	   gold (the vignette's swapped x/y count pills, the vault marker).
+	   A saturated dark purple: same depth as the near-black canvas but
+	   clearly hue-shifted from #121020/#1d1a30, and nothing like the
+	   pale --pico-secondary. Gold #cc9f45 on it (and it on gold) is
+	   ~5.6:1 — clears WCAG AA's 4.5:1 for small text both ways round. */
+	--pico-tertiary: #3b1f5e;
+
+	--pico-h1-color: #e4c583;
+	--pico-h2-color: #d4af6a;
+	--pico-h3-color: #c7a263;
+	--pico-h4-color: var(--pico-color);
+	--pico-h5-color: var(--pico-color);
+	--pico-h6-color: var(--pico-muted-color);
+
+	--pico-card-background-color: #181527;
+	--pico-card-sectioning-background-color: #1d1a30;
+	--pico-card-border-color: var(--pico-muted-border-color);
+
+	--pico-form-element-background-color: #19172a;
+	--pico-form-element-active-background-color: var(--pico-form-element-background-color);
+	--pico-form-element-border-color: #332e4d;
+	--pico-form-element-color: var(--pico-color);
+	--pico-form-element-placeholder-color: #8d86a0;
+	--pico-form-element-active-border-color: var(--pico-primary);
+	--pico-form-element-focus-color: var(--pico-primary-focus);
+
+	--pico-code-background-color: #1d1a30;
+	--pico-code-color: #a79fc2;
+
+	--pico-border-radius: 0.5rem;
+	--button-font-size: 0.9375rem;
+	--dropdown-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.4);
+	--bubble-speaker-corner: 0.25rem;
+	--danger-rose: #e06c75;
+	--danger-rose-bright: #ff8690;
+	--success-green: #7fd88f;
+	--sky-violet-haze: rgba(108, 79, 168, 0.28);
+	--image-scrim: rgba(0, 0, 0, 0.85);
+	--pin-scrim: rgba(0, 0, 0, 0.6);
+	--image-label-shadow: rgba(0, 0, 0, 0.8);
+	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
+	/* Glass over chat background images: darker than the canvas so text
+	   holds on light pictures while the art still shows through. */
+	--glass-ink: #08070f;
+	--glass-ink-raised: #17142a;
+	--pico-button-hover-box-shadow: none;
+	--image-label-color: var(--pico-color);
+	--image-control-color: var(--aivalon-parchment);
+	--vault-badge-gold: var(--pico-primary);
+	--danger-inverse: var(--pico-primary-inverse);
+	--pin-validate-fill: #4caf7d;
+	--gold-speaker-rule: color-mix(in srgb, var(--pico-primary) 45%, transparent);
+	--pin-glow: color-mix(in srgb, var(--pico-primary) 55%, transparent);
+	--sky-gold-top: rgba(204, 159, 69, 0.22);
+	--sky-gold-edge: rgba(204, 159, 69, 0.16);
+	--skydust: var(--aivalon-parchment);
+	--glass-opacity: 65%;
+	--glass-raised-opacity: 70%;
+}
+
+:root[data-theme="light"] {
+	--pico-background-color: #f4efe4;
+	--aivalon-parchment: #2a2238;
+	--pico-color: var(--aivalon-parchment);
+	--pico-text-selection-color: color-mix(in srgb, var(--pico-primary) 20%, transparent);
+	--pico-muted-color: #5e5569;
+	--pico-muted-border-color: #e0d7c6;
+	--aivalon-dusk-blue: #2f578d;
+	--aivalon-lantern-yellow: #6c5218;
+
+	--pico-primary: #745017;
+	--pico-primary-background: #c0923a;
+	--pico-primary-border: var(--pico-primary-background);
+	--pico-primary-underline: color-mix(in srgb, var(--pico-primary) 50%, transparent);
+	--pico-primary-hover: #62400e;
+	--pico-primary-hover-background: #ab7e2c;
+	--pico-primary-hover-border: var(--pico-primary-hover-background);
+	--pico-primary-focus: color-mix(in srgb, var(--pico-primary) 35%, transparent);
+	--pico-primary-inverse: #1c1526;
+
+	--pico-secondary: #5d5480;
+	--pico-secondary-background: #e3ddf0;
+	--pico-secondary-border: var(--pico-secondary-background);
+	--pico-secondary-hover: #4c436b;
+	--pico-secondary-hover-background: #d6cfe8;
+	--pico-secondary-inverse: var(--pico-color);
+
+	--pico-tertiary: #3b1f5e;
+
+	--pico-h1-color: #744f16;
+	--pico-h2-color: #754f20;
+	--pico-h3-color: #765124;
+	--pico-h4-color: var(--pico-color);
+	--pico-h5-color: var(--pico-color);
+	--pico-h6-color: var(--pico-muted-color);
+
+	--pico-card-background-color: #fbf8f1;
+	--pico-card-sectioning-background-color: #efe8da;
+	--pico-card-border-color: var(--pico-muted-border-color);
+
+	--pico-form-element-background-color: #fffdf8;
+	--pico-form-element-active-background-color: var(--pico-form-element-background-color);
+	--pico-form-element-border-color: #d8cfbd;
+	--pico-form-element-color: var(--pico-color);
+	--pico-form-element-placeholder-color: var(--pico-muted-color);
+	--pico-form-element-active-border-color: var(--pico-primary);
+	--pico-form-element-focus-color: var(--pico-primary-focus);
+
+	--pico-code-background-color: var(--pico-card-sectioning-background-color);
+	--pico-code-color: var(--pico-secondary);
+
+	--pico-border-radius: 0.5rem;
+	--button-font-size: 0.9375rem;
+	--dropdown-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.18);
+	--bubble-speaker-corner: 0.25rem;
+	--danger-rose: #a82c3a;
+	--danger-rose-bright: #852130;
+	--success-green: #28643a;
+	--sky-violet-haze: rgba(187, 165, 218, 0.19);
+	--image-scrim: rgba(0, 0, 0, 0.85);
+	--pin-scrim: rgba(0, 0, 0, 0.6);
+	--image-label-shadow: rgba(0, 0, 0, 0.8);
+	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
+	--glass-ink: #f7f3ea;
+	--glass-ink-raised: #efe8da;
+	--pico-button-hover-box-shadow: none;
+	--image-label-color: #f7f3ea;
+	--image-control-color: var(--image-label-color);
+	--vault-badge-gold: #cea052;
+	--danger-inverse: #fffdf8;
+	--pin-validate-fill: #72b58c;
+	--gold-speaker-rule: color-mix(in srgb, var(--pico-primary) 45%, transparent);
+	--pin-glow: color-mix(in srgb, var(--pico-primary) 22%, transparent);
+	--sky-gold-top: rgba(230, 177, 127, 0.18);
+	--sky-gold-edge: rgba(225, 179, 105, 0.12);
+	--skydust: #a98b59;
+	--glass-opacity: 93%;
+	--glass-raised-opacity: 96%;
+}

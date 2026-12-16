@@ -7,8 +7,12 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
-templ stateBadge(count int) {
-	<span class="state-count" hidden?={ count == 0 }>{ fmt.Sprint(count) }</span>
+templ stateBadge(id string, count int, oob bool) {
+	<span id={ id } class="state-count" if oob { hx-swap-oob="true" } hidden?={ count == 0 }>
+		<span data-state-number>{ fmt.Sprint(count) }</span>
+		<span class="visually-hidden" data-state-singular hidden?={ count != 1 }>{ i18n.T(ctx, "chat.state_suggestion") }</span>
+		<span class="visually-hidden" data-state-plural hidden?={ count == 1 }>{ i18n.T(ctx, "chat.state_suggestions") }</span>
+	</span>
 }
 
 templ gameRow(cat string, row db.StateEntry) {
@@ -19,8 +23,8 @@ templ gameRow(cat string, row db.StateEntry) {
 	</div>
 }
 
-templ gameRows(state db.GameState) {
-	<div id="game-rows">
+templ gameRows(state db.GameState, oob bool) {
+	<div id="game-rows" if oob { hx-swap-oob="true" }>
 		for _, cat := range db.StateCategories {
 			<fieldset>
 				<legend class="appearance-heading">{ i18n.T(ctx, "chat.state_"+cat) }</legend>
@@ -34,44 +38,71 @@ templ gameRows(state db.GameState) {
 	</div>
 }
 
-templ gameSuggestions(s db.Session, running bool) {
-	<div id="game-suggestions" data-running={ fmt.Sprint(running) } data-version={ suggestionVersion(s.GameStateSuggestions) }>
+templ gameSuggestions(s db.Session, running, initial bool) {
+	{{ path := fmt.Sprintf("/chat/%d/game-state", s.ID) }}
+	<div id="game-suggestions" data-running={ fmt.Sprint(running) }
+		hx-get={ path + "/status" } hx-target="this" hx-swap="outerHTML settle:0ms" hx-sync="#session-tabpanel-state:abort"
+		if initial {
+			hx-trigger="load, state-refresh"
+		} else if running {
+			hx-trigger="every 2s, state-refresh"
+		} else {
+			hx-trigger="state-refresh"
+		}
+	>
 		if running {
 			<small role="status">{ i18n.T(ctx, "chat.state_running") }</small>
 		}
 		if len(s.GameStateSuggestions) > 0 {
 			<h3 class="appearance-heading">{ i18n.T(ctx, "chat.state_changes") }</h3>
-			for i, c := range s.GameStateSuggestions {
-				<div class="state-change">
-					<div>
-						{ i18n.T(ctx, "chat.state_"+c.Op, "category", i18n.T(ctx, "chat.state_"+c.Category), "name", c.Name) }
-						if c.Op != "remove" && c.Value != "" {
-							if c.Op == "update" {
-								{ " → " + c.Value }
-							} else {
-								{ " — " + c.Value }
+			<div hx-include="#game-suggestions input[name=version]" hx-params="version" hx-sync="#session-tabpanel-state:queue all">
+				<input type="hidden" name="version" value={ suggestionVersion(s.GameStateSuggestions) }/>
+				for i, c := range s.GameStateSuggestions {
+					{{ category := i18n.T(ctx, "chat.state_"+c.Category) }}
+					<div class="state-change">
+						<div>
+							{ i18n.T(ctx, "chat.state_"+c.Op, "category", category, "name", c.Name) }
+							if c.Op != "remove" && c.Value != "" {
+								if c.Op == "update" {
+									{ " → " + c.Value }
+								} else {
+									{ " — " + c.Value }
+								}
 							}
-						}
+						</div>
+						<button type="button" class="secondary" hx-post={ fmt.Sprintf("%s/suggestions/%d/accept", path, i) } data-state-requires-clean data-state-review aria-label={ i18n.T(ctx, "chat.state_accept_label", "category", category, "name", c.Name) }>{ i18n.T(ctx, "chat.state_accept") }</button>
+						<button type="button" class="secondary" hx-post={ fmt.Sprintf("%s/suggestions/%d/dismiss", path, i) } data-state-review aria-label={ i18n.T(ctx, "chat.state_dismiss_label", "category", category, "name", c.Name) }>{ i18n.T(ctx, "chat.state_dismiss") }</button>
 					</div>
-					<button type="button" class="secondary" data-review={ fmt.Sprintf("%d/accept", i) }>{ i18n.T(ctx, "chat.state_accept") }</button>
-					<button type="button" class="secondary" data-review={ fmt.Sprintf("%d/dismiss", i) }>{ i18n.T(ctx, "chat.state_dismiss") }</button>
-				</div>
-			}
-			<button type="button" class="secondary" data-review="accept-all">{ i18n.T(ctx, "chat.state_accept_all") }</button>
-			<button type="button" class="secondary" data-review="dismiss-all">{ i18n.T(ctx, "chat.state_dismiss_all") }</button>
+				}
+				<button type="button" class="secondary" hx-post={ path + "/suggestions/accept-all" } data-state-requires-clean data-state-review>{ i18n.T(ctx, "chat.state_accept_all") }</button>
+				<button type="button" class="secondary" hx-post={ path + "/suggestions/dismiss-all" } data-state-review>{ i18n.T(ctx, "chat.state_dismiss_all") }</button>
+			</div>
 		}
 	</div>
 }
 
+templ gameStateFragment(s db.Session, running, includeRows bool) {
+	@gameSuggestions(s, running, false)
+	@stateBadge("story-state-count", len(s.GameStateSuggestions), true)
+	@stateBadge("tab-state-count", len(s.GameStateSuggestions), true)
+	if includeRows {
+		@gameRows(s.GameState, true)
+	}
+}
+
 templ gamePanel(s db.Session) {
-	<div id="session-tabpanel-state" role="tabpanel" aria-labelledby="session-tab-state" tabindex="0" hidden="hidden">
-		<label><input type="checkbox" id="state-auto" checked?={ s.GameStateSuggest }/>{ i18n.T(ctx, "chat.state_auto") }</label>
+	{{ path := fmt.Sprintf("/chat/%d/game-state", s.ID) }}
+	<div id="session-tabpanel-state" role="tabpanel" aria-labelledby="session-tab-state" tabindex="0" hidden="hidden"
+		hx-target="#game-suggestions" hx-swap="outerHTML settle:0ms" hx-sync="#session-tabpanel-state:queue all">
+		<label><input type="checkbox" id="state-auto" checked?={ s.GameStateSuggest }
+			hx-post={ path + "/auto" } hx-trigger="change" hx-swap="none"
+			hx-vals="js:{enabled: this.checked}" hx-params="enabled" hx-disabled-elt="this"/>{ i18n.T(ctx, "chat.state_auto") }</label>
 		<small>{ i18n.T(ctx, "chat.state_cost") }</small>
-		<div><button type="button" class="secondary" id="state-suggest">{ i18n.T(ctx, "chat.state_now") }</button></div>
+		<div><button type="button" class="secondary" id="state-suggest" hx-post={ path + "/suggest" } data-state-requires-clean data-state-review>{ i18n.T(ctx, "chat.state_now") }</button></div>
 		<small role="status" id="state-status" data-failed={ i18n.T(ctx, "chat.state_failed") } data-dirty={ i18n.T(ctx, "chat.state_dirty") } data-saved={ i18n.T(ctx, "chat.summary_saved") }></small>
-		@gameSuggestions(s, false)
-		<form id="game-state" method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/game-state", s.ID)) }>
-			@gameRows(s.GameState)
+		@gameSuggestions(s, false, true)
+		<form id="game-state" method="post" action={ templ.URL(path) } hx-post={ path } hx-swap="none">
+			@gameRows(s.GameState, false)
 			<button type="submit" class="secondary">{ i18n.T(ctx, "common.action_save") }</button>
 		</form>
 	</div>
@@ -83,7 +114,7 @@ templ gamePanel(s db.Session) {
 			const auto = panel.querySelector("#state-auto");
 			const suggest = panel.querySelector("#state-suggest");
 			let dirty = false;
-			let timer, request;
+			let checking = false;
 			let replyPending = false;
 
 			function edited() {
@@ -108,91 +139,63 @@ templ gamePanel(s db.Session) {
 				edited();
 			});
 
-			async function post(path, body) {
-				const response = await fetch(form.action + path, {method: "POST", body});
-				if (!response.ok) {
-					status.textContent = response.status === 422 ? await response.text() : status.dataset.failed;
-					throw new Error(response.status);
-				}
-				return response;
+			// Keep unsaved rows in place and surface errors from these requests.
+			function refresh() {
+				htmx.trigger(panel.querySelector("#game-suggestions"), "state-refresh");
 			}
 
-			auto.addEventListener("change", async () => {
-				auto.disabled = true;
-				try {
-					await post("/auto", new URLSearchParams({enabled: auto.checked}));
-				} catch (_) {
-					auto.checked = !auto.checked;
-					status.textContent = status.dataset.failed;
-				} finally { auto.disabled = false; }
-			});
-
-			form.addEventListener("submit", async event => {
-				event.preventDefault();
-				const data = new URLSearchParams(new FormData(form));
-				form.inert = true;
-				try {
-					await post("", data);
-					dirty = false;
-					status.textContent = status.dataset.saved;
-				} catch (_) { status.textContent = status.dataset.failed; }
-				finally { form.inert = false; }
-			});
-
-			async function refresh(path, version) {
-				clearTimeout(timer);
-				if (request) request.abort();
-				const controller = new AbortController();
-				request = controller;
-				try {
-					const response = path ? await post(path, new URLSearchParams({version})) :
-						await fetch(form.action + "/status", {signal: controller.signal});
-					if (!response.ok) throw new Error(response.status);
-					const fragment = document.createElement("template");
-					fragment.innerHTML = await response.text();
-					if (controller.signal.aborted) return;
-					const list = fragment.content.querySelector("#game-suggestions");
-					const rows = fragment.content.querySelector("#game-rows");
-					if (rows) form.querySelector("#game-rows").replaceWith(rows);
-					panel.querySelector("#game-suggestions").replaceWith(list);
-					const count = list.querySelectorAll(".state-change").length;
-					document.querySelectorAll(".state-count").forEach(badge => {
-						badge.hidden = !count;
-						badge.textContent = count;
-					});
-					suggest.disabled = list.dataset.running === "true";
-					if (suggest.disabled) timer = setTimeout(refresh, 2000);
-				} catch (error) {
-					if (controller.signal.aborted) return;
-					if (error.message !== "422") status.textContent = status.dataset.failed;
-					if (path) refresh();
-				}
-			}
-
-			panel.addEventListener("click", async event => {
-				const action = event.target.dataset.review;
-				if (!action && event.target !== suggest) return;
-				if (dirty && (!action || action.includes("accept"))) {
+			panel.addEventListener("htmx:beforeRequest", event => {
+				const {elt: source, requestConfig} = event.detail;
+				if (requestConfig.verb === "get") {
+					checking = true;
+				} else if (dirty && source.hasAttribute("data-state-requires-clean")) {
+					event.preventDefault();
 					status.textContent = status.dataset.dirty;
-					return;
-				}
-				status.textContent = "";
-				panel.inert = true;
-				try {
-					await refresh(action ? "/suggestions/" + action : "/suggest", panel.querySelector("#game-suggestions").dataset.version);
-				} finally {
-					panel.inert = false;
-					if (replyPending) refresh();
-					replyPending = false;
+				} else if (source.hasAttribute("data-state-review")) {
+					status.textContent = "";
+					panel.inert = true;
+				} else if (source === form) {
+					form.inert = true;
 				}
 			});
 
+			panel.addEventListener("htmx:afterSwap", event => {
+				if (event.detail.elt.id === "game-suggestions") {
+					suggest.disabled = event.detail.elt.dataset.running === "true";
+				}
+			});
+
+			panel.addEventListener("htmx:afterRequest", event => {
+				const {xhr, requestConfig, successful} = event.detail;
+				// htmx reports the nearest surviving ancestor after an outer swap.
+				const {elt: source, verb} = requestConfig;
+				if (verb === "get") checking = false;
+				const review = source.hasAttribute("data-state-review");
+				if (review) panel.inert = false;
+				if (source === form) form.inert = false;
+				if (successful) {
+					if (source === form) {
+						dirty = false;
+						status.textContent = status.dataset.saved;
+					}
+				} else if (xhr.status || verb === "post") {
+					if (source === auto) auto.checked = !auto.checked;
+					status.textContent = review && xhr.status === 422 ? xhr.responseText : status.dataset.failed;
+				}
+				if ((review && !successful) || (replyPending && (xhr.status || verb === "post"))) {
+					replyPending = false;
+					// htmx releases hx-sync after dispatching afterRequest.
+					setTimeout(refresh, 0);
+				}
+			});
+			panel.addEventListener("htmx:sendError", event => {
+				if (event.detail.requestConfig.verb === "get") status.textContent = status.dataset.failed;
+			});
 			document.addEventListener("htmx:sseMessage", event => {
 				if (event.detail.type !== "message" || !auto.checked) return;
-				if (panel.inert) replyPending = true;
+				if (checking || panel.inert || form.inert || auto.disabled) replyPending = true;
 				else refresh();
 			});
-			refresh();
 		})();
 	</script>
 }

@@ -9,8 +9,7 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
-// vaultPinHashScript hashes a PIN client-side (SHA-256 of salt+pin via
-// the Web Crypto API) before any <form class="pin-form"> on the page
+// vaultPinHashScript hashes a PIN client-side (SHA-256 of salt+pin) before any <form class="pin-form"> on the page
 // ever submits — so a glance at the browser's own DevTools Network tab
 // during unlock shows a hash, not the raw digits (Lord caught this: the
 // payload used to carry "pin: 564546" in the clear). The salt itself
@@ -23,69 +22,127 @@ import (
 // informational — see db.VaultPIN.Digits — never a security boundary,
 // since nothing server-side actually gates on it).
 templ vaultPinHashScript() {
-	<script>
-		async function aivalonSha256Hex(text) {
-			var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-			return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-		}
-		(document.currentScript.closest("[data-pin-scope]") || document).querySelectorAll("form.pin-form").forEach(function (form) {
-			form.addEventListener("submit", async function (e) {
-				e.preventDefault();
-				if (form.dataset.pending === "true") return;
-				form.dataset.pending = "true";
-				var salt = form.querySelector('input[name="salt"]').value;
-				var pinInputs = form.querySelectorAll("input[data-pin]");
-				var firstLen = pinInputs.length ? pinInputs[0].value.length : 0;
-				for (var i = 0; i < pinInputs.length; i++) {
-					var pinInput = pinInputs[i];
-					var hashField = form.querySelector('input[name="' + pinInput.dataset.hashField + '"]');
-					hashField.value = await aivalonSha256Hex(salt + pinInput.value);
-					// encHashField (only the real vault-unlock pad sets
-					// data-enc-hash-field): a second hash of the same PIN,
-					// domain-separated so it can never be the same value
-					// as the auth hash above — see vault_crypto.go.
-					var encHashFieldName = pinInput.dataset.encHashField;
-					if (encHashFieldName) {
-						var encHashField = form.querySelector('input[name="' + encHashFieldName + '"]');
-						encHashField.value = await aivalonSha256Hex("aivalon-vault-enc:" + salt + pinInput.value);
+	<script data-hash-error={ i18n.T(ctx, "vault.hash_failed") }>
+		(function () {
+			// SHA-256 (FIPS 180-4) for browsers without Web Crypto on plain HTTP.
+			function sha256Fallback(bytes) {
+				const k = [
+					0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+					0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+					0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+					0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+					0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+					0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+					0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+					0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+				];
+				const state = new Uint32Array([
+					0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+					0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+				]);
+				const padded = new Uint8Array(64 * Math.ceil((bytes.length + 9) / 64));
+				padded.set(bytes);
+				padded[bytes.length] = 0x80;
+				const data = new DataView(padded.buffer);
+				const bitLength = 8 * bytes.length;
+				data.setUint32(padded.length - 8, Math.floor(bitLength / 0x100000000));
+				data.setUint32(padded.length - 4, bitLength);
+
+				const words = new Uint32Array(64);
+				const rotate = (value, bits) => (value >>> bits) | (value << (32 - bits));
+				for (let block = 0; block < padded.length; block += 64) {
+					for (let i = 0; i < 16; i++) {
+						words[i] = data.getUint32(block + 4 * i);
 					}
-					pinInput.value = "";
-					pinInput.dispatchEvent(new Event("input", { bubbles: true }));
-					pinInput.removeAttribute("name");
-					// Emptied above: htmx.ajax validates the form, and a still-required
-					// empty field would cancel the request silently.
-					pinInput.required = false;
+					for (let i = 16; i < 64; i++) {
+						const x = words[i - 15], y = words[i - 2];
+						const sigma0 = rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3);
+						const sigma1 = rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10);
+						words[i] = words[i - 16] + sigma0 + words[i - 7] + sigma1;
+					}
+					let [a, b, c, d, e, f, g, h] = state;
+					for (let i = 0; i < 64; i++) {
+						const sigma1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
+						const choice = (e & f) ^ (~e & g);
+						const t1 = h + sigma1 + choice + k[i] + words[i];
+						const sigma0 = rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22);
+						const majority = (a & b) ^ (a & c) ^ (b & c);
+						h = g;
+						g = f;
+						f = e;
+						e = (d + t1) >>> 0;
+						d = c;
+						c = b;
+						b = a;
+						a = (t1 + sigma0 + majority) >>> 0;
+					}
+					[a, b, c, d, e, f, g, h].forEach((value, i) => { state[i] += value; });
 				}
-				var digitsField = form.querySelector('input[name="digits"]');
-				if (digitsField) {
-					digitsField.value = String(firstLen);
-				}
-				// Mark the enclosing dialog (if any) as "really
-				// submitting" before handing off to the real POST —
-				// so the dialog's own "close" listener (see
-				// pinPadScript) can tell a genuine submit apart from
-				// a cancel/backdrop-click/Escape dismissal, which is
-				// what should redirect away (see data-cancel-redirect).
-				var dialog = form.closest("dialog");
-				if (dialog) {
-					dialog.dataset.submitted = "true";
-				}
-				if (form.hasAttribute("data-pin-ajax") && window.htmx) {
-					htmx.ajax("POST", form.action, {
-						source: form,
-						target: form.querySelector("[data-pin-error]"),
-						swap: "innerHTML"
-					}).finally(function () {
-						delete form.dataset.pending;
-						if (form.closest("dialog").open && form.contains(document.activeElement)) {
-							form.querySelector("[data-pin]").focus();
+				return Array.from(state, word => word.toString(16).padStart(8, "0")).join("");
+			}
+
+			async function aivalonSha256Hex(text) {
+				const bytes = new TextEncoder().encode(text);
+				const subtle = globalThis.crypto?.subtle;
+				if (!subtle) return sha256Fallback(bytes);
+				const digest = await subtle.digest("SHA-256", bytes);
+				return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+			}
+
+			const script = document.currentScript;
+			const scope = script.closest("[data-pin-scope]") || document;
+			scope.querySelectorAll("form.pin-form").forEach(function (form) {
+				form.addEventListener("submit", async function (event) {
+					event.preventDefault();
+					if (form.dataset.pending === "true") return;
+					form.dataset.pending = "true";
+					const dialog = form.closest("dialog");
+					const errorSlot = form.querySelector("[data-pin-error]");
+					const ajax = form.hasAttribute("data-pin-ajax") && window.htmx;
+					const pinInputs = Array.from(form.querySelectorAll("input[data-pin]"));
+					let navigating = false;
+					try {
+						const salt = form.elements.salt.value;
+						const firstLen = pinInputs[0]?.value.length || 0;
+						for (const pin of pinInputs) {
+							const value = pin.value;
+							form.elements[pin.dataset.hashField].value = await aivalonSha256Hex(salt + value);
+							// Domain-separate the encryption key from the authentication hash.
+							if (pin.dataset.encHashField) {
+								form.elements[pin.dataset.encHashField].value = await aivalonSha256Hex("aivalon-vault-enc:" + salt + value);
+							}
 						}
-					});
-				} else {
-					form.submit();
-				}
+						// Clear the visible inputs only after all hashes succeed.
+						for (const pin of pinInputs) {
+							pin.value = "";
+							pin.dispatchEvent(new Event("input", { bubbles: true }));
+							pin.removeAttribute("name");
+							pin.required = false; // htmx validates the form again.
+						}
+						if (form.elements.digits) {
+							form.elements.digits.value = String(firstLen);
+						}
+						if (dialog) {
+							dialog.dataset.submitted = "true";
+						}
+						if (ajax) {
+							await htmx.ajax("POST", form.action, { source: form, target: errorSlot, swap: "innerHTML" });
+						} else {
+							form.submit();
+							navigating = true;
+						}
+					} catch {
+						if (dialog) delete dialog.dataset.submitted;
+						errorSlot.textContent = script.dataset.hashError;
+					} finally {
+						if (!navigating) delete form.dataset.pending;
+						if (ajax && dialog?.open && form.contains(document.activeElement)) {
+							pinInputs[0]?.focus();
+						}
+					}
+				});
 			});
-		});
+		})();
 	</script>
 }
 
@@ -100,19 +157,6 @@ templ vaultPinHashScript() {
 // stays focused (digit clicks refocus it immediately after writing),
 // so "use the pad" and "type on the keyboard" are just two ways of
 // changing the same value, never a choice the markup has to branch on.
-//
-// It also owns every ".pin-pad-modal" dialog's open/close behavior:
-// dialogs marked data-autoopen="true" pop open via showModal() as soon
-// as the script runs (VaultUnlockPage's dialog is the whole point of
-// that page, and a re-rendered Unhide dialog after a wrong PIN needs
-// to come back up already open rather than making Lord re-click
-// "Unhide"); clicking the backdrop closes a dialog the same as
-// pressing Escape already does natively; and closing *without* having
-// actually submitted (tracked by vaultPinHashScript's submit handler
-// above) sends the browser to data-cancel-redirect if the dialog has
-// one — Lord's bug report: dismissing the Unlock pad without entering
-// a PIN used to strand him on a near-empty "Vault" page instead of
-// going back to Chat.
 templ pinPadScript() {
 	<script>
 		(function () {
@@ -128,8 +172,8 @@ templ pinPadScript() {
 
 			function renderShapes(pad) {
 				var input = pad.querySelector("input[data-pin]");
-				var tray = pad.querySelector(".pin-shapes");
-				if (!input || !tray) {
+				var shapes = pad.querySelector(".pin-shape-list");
+				if (!input || !shapes) {
 					return;
 				}
 				var len = input.value.length;
@@ -137,10 +181,25 @@ templ pinPadScript() {
 					pad._pinShapeNames.push(NAMES[Math.floor(Math.random() * NAMES.length)]);
 				}
 				pad._pinShapeNames.length = len;
-				tray.innerHTML = pad._pinShapeNames.map(function (name) {
+				shapes.innerHTML = pad._pinShapeNames.map(function (name) {
 					return '<svg class="pin-shape" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + SHAPES[name] + "</svg>";
 				}).join("");
 			}
+
+			scope.querySelector("#unhide-modal")?.addEventListener("aivalon:dialog-prepare", function (event) {
+				const trigger = event.detail;
+				const form = this.querySelector("form");
+				const pin = form.querySelector("[data-pin]");
+				if (form.getAttribute("action") !== trigger.dataset.dialogAction) {
+					pin.value = "";
+					pin.dispatchEvent(new Event("input", { bubbles: true }));
+				}
+				form.action = trigger.dataset.dialogAction;
+				pin.setAttribute("aria-label", trigger.dataset.dialogLabel);
+				this.setAttribute("aria-label", trigger.dataset.dialogLabel);
+				const error = form.querySelector("[data-unhide-error]");
+				if (error) error.hidden = error.dataset.unhideError !== trigger.dataset.dialogAction;
+			});
 
 			scope.querySelectorAll(".pin-pad").forEach(function (pad) {
 				pad._pinShapeNames = [];
@@ -148,8 +207,12 @@ templ pinPadScript() {
 				if (!input) {
 					return;
 				}
-				var maxLen = parseInt(pad.dataset.maxLen || "8", 10);
+				var coarsePointer = matchMedia("(pointer: coarse)").matches;
+				input.inputMode = coarsePointer ? "none" : "numeric";
+				input.autofocus = !coarsePointer;
+				var maxLen = input.maxLength;
 				input.addEventListener("input", function () {
+					input.value = input.value.replace(/[^0-9]/g, "").slice(0, maxLen);
 					renderShapes(pad);
 				});
 				pad.querySelectorAll("button[data-digit]").forEach(function (btn) {
@@ -171,39 +234,6 @@ templ pinPadScript() {
 					});
 				}
 			});
-
-			scope.querySelectorAll("[data-open-dialog]").forEach(function (btn) {
-				btn.addEventListener("click", function () {
-					var dialog = document.getElementById(btn.dataset.openDialog);
-					if (dialog) {
-						dialog.showModal();
-					}
-				});
-			});
-			scope.querySelectorAll("[data-close-dialog]").forEach(function (btn) {
-				btn.addEventListener("click", function () {
-					var dialog = btn.closest("dialog");
-					if (dialog) {
-						dialog.close();
-					}
-				});
-			});
-
-			scope.querySelectorAll("dialog.pin-pad-modal").forEach(function (dialog) {
-				if (dialog.dataset.autoopen === "true" && !dialog.open) {
-					dialog.showModal();
-				}
-				dialog.addEventListener("click", function (e) {
-					if (e.target === dialog) {
-						dialog.close();
-					}
-				});
-				dialog.addEventListener("close", function () {
-					if (dialog.dataset.cancelRedirect && dialog.dataset.submitted !== "true") {
-						window.location.href = dialog.dataset.cancelRedirect;
-					}
-				});
-			});
 		})();
 	</script>
 }
@@ -212,11 +242,7 @@ templ pinPadScript() {
 // 0 / validate — the validate button always ends up bottom-right, per
 // Lord's spec) plus the shape tray above it, wrapping a real
 // password-type input[data-pin] that stays in the DOM so keyboard
-// typing works alongside pad clicks (see pinPadScript). dialogID is
-// used by callers that open this pad inside a <dialog> they control
-// themselves (the vault list's per-session "Unhide" pads); pass ""
-// when the pad is the only thing on the page (Unlock) and doesn't
-// need a close button. errMsg renders inside the pad (and so inside
+// typing works alongside pad clicks (see pinPadScript). showCancel adds a dismiss button for pads inside the Vault list. errMsg renders inside the pad (and so inside
 // the enclosing <dialog>) — a <dialog> is in the browser's "top
 // layer" once opened via showModal(), so an error message left
 // outside it in the normal page flow ends up visually underneath it;
@@ -230,27 +256,29 @@ templ pinPadScript() {
 // input the caller provides. The per-item "Unhide" pads don't need
 // this: they run inside an already-unlocked vault session, which is
 // already holding the key from the real unlock.
-templ pinPad(hashField, placeholder, dialogID, errMsg, encHashField string) {
-	<div class="pin-pad" data-max-len="8">
+templ pinPad(hashField, placeholder string, showCancel bool, errMsg, encHashField string) {
+	<div class="pin-pad">
 		if errMsg != "" {
-			<p class="danger-text">{ errMsg }</p>
+			@modalError(errMsg)
 		}
-		<div class="pin-shapes" aria-hidden="true"></div>
-		<input
-			type="password"
-			inputmode="numeric"
-			pattern="[0-9]*"
-			data-pin
-			data-hash-field={ hashField }
-			if encHashField != "" {
-				data-enc-hash-field={ encHashField }
-			}
-			autocomplete="current-password"
-			autofocus="autofocus"
-			required="required"
-			class="pin-pad-real-input"
-			aria-label={ placeholder }
-		/>
+		<div class="pin-shapes">
+			<span class="pin-shape-list" aria-hidden="true"></span>
+			<input
+				type="password"
+				inputmode="numeric"
+				pattern="[0-9]*"
+				maxlength="8"
+				data-pin
+				data-hash-field={ hashField }
+				if encHashField != "" {
+					data-enc-hash-field={ encHashField }
+				}
+				autocomplete="off"
+				required="required"
+				class="pin-pad-real-input"
+				aria-label={ placeholder }
+			/>
+		</div>
 		<div class="pin-pad-grid">
 			for _, d := range []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"} {
 				<button type="button" data-digit={ d }>{ d }</button>
@@ -259,8 +287,8 @@ templ pinPad(hashField, placeholder, dialogID, errMsg, encHashField string) {
 			<button type="button" data-digit="0">0</button>
 			<button type="submit" class="pin-pad-validate" aria-label={ i18n.T(ctx, "vault.validate") }>✓</button>
 		</div>
-		if dialogID != "" {
-			<button type="button" class="pin-pad-cancel" data-close-dialog="true">{ i18n.T(ctx, "common.cancel") }</button>
+		if showCancel {
+			<button type="button" class="pin-pad-cancel" data-close-dialog>{ i18n.T(ctx, "common.cancel") }</button>
 		}
 	</div>
 }
@@ -304,12 +332,12 @@ templ VaultUnlockPage(errMsg, salt string) {
 
 templ vaultAccessDialog(errMsg, salt string, setup, ajax bool) {
 	<div data-pin-scope>
-		<dialog class="pin-pad-modal" data-native-dialog data-autoopen="true" aria-labelledby="vault-access-title"
+		<dialog class="pin-pad-modal" data-autoopen="true" aria-labelledby="vault-access-title"
 			if !ajax { data-cancel-redirect="/chat" }>
 			<article>
 				<header>
-					<button type="button" aria-label={ i18n.T(ctx, "common.close") } rel="prev" data-close-dialog></button>
-					<strong id="vault-access-title">{ i18n.T(ctx, "common.nav_vault") }</strong>
+					@dialogCloseButton()
+					<h2 class="dialog-title" id="vault-access-title">{ i18n.T(ctx, "common.nav_vault") }</h2>
 				</header>
 				if setup {
 					@templ.Raw(i18n.T(ctx, "vault.setup_intro_html"))
@@ -320,11 +348,11 @@ templ vaultAccessDialog(errMsg, salt string, setup, ajax bool) {
 						<input type="hidden" name="digits"/>
 						<label>
 							{ i18n.T(ctx, "vault.pin_label") }
-							<input type="password" inputmode="numeric" pattern="[0-9]*" data-pin data-hash-field="pin_hash" autocomplete="new-password" required="required"/>
+							<input type="password" inputmode="numeric" maxlength="8" pattern="[0-9]{4}(?:[0-9]{2}){0,2}" data-pin data-hash-field="pin_hash" autocomplete="new-password" required="required"/>
 						</label>
 						<label>
 							{ i18n.T(ctx, "vault.confirm_pin_label") }
-							<input type="password" inputmode="numeric" pattern="[0-9]*" data-pin data-hash-field="confirm_hash" autocomplete="new-password" required="required"/>
+							<input type="password" inputmode="numeric" maxlength="8" pattern="[0-9]{4}(?:[0-9]{2}){0,2}" data-pin data-hash-field="confirm_hash" autocomplete="new-password" required="required"/>
 						</label>
 						@vaultAccessErrorSlot(errMsg)
 						<button type="submit">{ i18n.T(ctx, "vault.set_pin_submit") }</button>
@@ -334,7 +362,7 @@ templ vaultAccessDialog(errMsg, salt string, setup, ajax bool) {
 						<input type="hidden" name="salt" value={ salt }/>
 						<input type="hidden" name="pin_hash"/>
 						<input type="hidden" name="enc_key_hash"/>
-						@pinPad("pin_hash", i18n.T(ctx, "vault.pin_placeholder"), "", "", "enc_key_hash")
+						@pinPad("pin_hash", i18n.T(ctx, "vault.pin_placeholder"), false, "", "enc_key_hash")
 						@vaultAccessErrorSlot(errMsg)
 					</form>
 				}
@@ -358,17 +386,14 @@ templ VaultListPage(v VaultContents, salt string) {
 }
 
 type vaultTab struct {
-	Kind, Label, Noun, Empty, Create, Import string
+	Kind, Label, Empty, Create, Import string
 	IDs []int64
-}
-
-func unhideDialogID(kind string, id int64) string {
-	return fmt.Sprintf("unhide-modal-%s-%d", kind, id)
 }
 
 func libraryVaultAction(ctx context.Context, kind string, id int64, vaulted bool) MenuAction {
 	if vaulted {
-		return MenuAction{Label: i18n.T(ctx, "vault.action_unhide"), DialogID: unhideDialogID(kind, id)}
+		return MenuAction{Label: i18n.T(ctx, "vault.action_unhide"), DialogID: "unhide-modal",
+			Action: fmt.Sprintf("/vault/%s/%d/out", kind, id), DialogLabel: i18n.T(ctx, "vault.pin_to_unhide_"+kind)}
 	}
 	key := map[string]string{"chats": "chat", "characters": "character", "worlds": "world"}[kind]
 	return MenuAction{Label: i18n.T(ctx, key+".hide_into_vault"), Action: fmt.Sprintf("/vault/%s/%d/in", kind, id)}
@@ -376,9 +401,9 @@ func libraryVaultAction(ctx context.Context, kind string, id int64, vaulted bool
 
 func vaultTabs(ctx context.Context, v VaultContents) []vaultTab {
 	tabs := []vaultTab{
-		{Kind: "chats", Label: i18n.T(ctx, "nav.chats"), Noun: i18n.T(ctx, "vault.noun_session"), Empty: i18n.T(ctx, "vault.empty_chats")},
-		{Kind: "characters", Label: i18n.T(ctx, "nav.characters"), Noun: i18n.T(ctx, "vault.noun_character"), Empty: i18n.T(ctx, "vault.empty_characters")},
-		{Kind: "worlds", Label: i18n.T(ctx, "nav.worlds"), Noun: i18n.T(ctx, "vault.noun_lorebook"), Empty: i18n.T(ctx, "vault.empty_worlds")},
+		{Kind: "chats", Label: i18n.T(ctx, "nav.chats"), Empty: i18n.T(ctx, "vault.empty_chats")},
+		{Kind: "characters", Label: i18n.T(ctx, "nav.characters"), Empty: i18n.T(ctx, "vault.empty_characters")},
+		{Kind: "worlds", Label: i18n.T(ctx, "nav.worlds"), Empty: i18n.T(ctx, "vault.empty_worlds")},
 	}
 	tabs[1].Create, tabs[2].Create = "character-modal", "lorebook-modal"
 	tabs[1].Import, tabs[2].Import = "character-import-modal-vault", "lorebook-import-modal-vault"
@@ -430,9 +455,9 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 	@Layout(i18n.T(ctx, "common.nav_vault"), "vault") {
 		{{ tabs := vaultTabs(ctx, v) }}
 		<div class="vault-heading">
-			<h1>{ i18n.T(ctx, "common.nav_vault") }</h1>
+			<h1 id="vault-title">{ i18n.T(ctx, "common.nav_vault") }</h1>
 			<form method="post" action="/vault/lock" class="vault-lock-form">
-				<button type="submit" class="icon-btn" aria-label={ i18n.T(ctx, "vault.lock_now") } title={ i18n.T(ctx, "vault.lock_now") }>
+				<button type="submit" class="icon-btn icon-btn-gold" aria-label={ i18n.T(ctx, "vault.lock_now") } title={ i18n.T(ctx, "vault.lock_now") }>
 					@lockIcon()
 				</button>
 			</form>
@@ -440,26 +465,27 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 				@trashIcon()
 			</button>
 		</div>
-		<dialog id="reset-vault-modal" class="pin-pad-modal" data-autoopen={ fmt.Sprintf("%t", errKind == "reset") }>
+		<dialog id="reset-vault-modal" class="pin-pad-modal" aria-label={ i18n.T(ctx, "vault.delete_vault_tooltip") } data-autoopen={ fmt.Sprintf("%t", errKind == "reset") }>
 			<form method="post" action="/vault/reset" class="pin-form">
 				@templ.Raw(i18n.T(ctx, "vault.reset_warning_html"))
 				<input type="hidden" name="salt" value={ salt }/>
 				<input type="hidden" name="pin_hash"/>
+				@vaultAccessErrorSlot("")
 				if errKind == "reset" {
-					@pinPad("pin_hash", i18n.T(ctx, "vault.pin_to_delete"), "reset-vault-modal", errMsg, "")
+					@pinPad("pin_hash", i18n.T(ctx, "vault.pin_to_delete"), true, errMsg, "")
 				} else {
-					@pinPad("pin_hash", i18n.T(ctx, "vault.pin_to_delete"), "reset-vault-modal", "", "")
+					@pinPad("pin_hash", i18n.T(ctx, "vault.pin_to_delete"), true, "", "")
 				}
 			</form>
 		</dialog>
 		<div class="tabs">
-			<div role="tablist" class="tab-list">
+			<div role="tablist" class="tab-list tab-list-wrap" aria-labelledby="vault-title">
 				for _, t := range tabs {
-					<button type="button" role="tab" class="tab-btn" data-tab-target={ t.Kind } aria-selected={ fmt.Sprintf("%t", activeTab == t.Kind) } onclick="switchTabs(this)">{ fmt.Sprintf("%s (%d)", t.Label, len(t.IDs)) }</button>
+					@tabButton("vault", t.Kind, i18n.T(ctx, "vault.tab_count", "count", fmt.Sprint(len(t.IDs)), "label", t.Label), activeTab == t.Kind)
 				}
 			</div>
 			for _, t := range tabs {
-				<div data-tab-panel={ t.Kind } role="tabpanel" hidden?={ activeTab != t.Kind }>
+				<div role="tabpanel" id={ "vault-panel-" + t.Kind } aria-labelledby={ "vault-tab-" + t.Kind } tabindex="0" hidden?={ activeTab != t.Kind }>
 					if t.Create != "" || t.Import != "" || t.Kind != "chats" {
 						<div class="vault-tab-actions">
 							if t.Kind == "characters" {
@@ -468,10 +494,10 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 								@viewToggle("world")
 							}
 							if t.Import != "" {
-								<button type="button" class="import-trigger" aria-label={ fmt.Sprintf(i18n.T(ctx, "vault.import_hidden"), t.Noun) } title={ fmt.Sprintf(i18n.T(ctx, "vault.import_hidden"), t.Noun) } data-modal-id={ t.Import } onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')">⤓</button>
+								<button type="button" class="import-trigger" aria-label={ i18n.T(ctx, "vault.import_hidden_" + t.Kind) } title={ i18n.T(ctx, "vault.import_hidden_" + t.Kind) } data-open-dialog={ t.Import }>⤓</button>
 							}
 							if t.Create != "" {
-								<button type="button" class="create-button" aria-label={ fmt.Sprintf(i18n.T(ctx, "vault.new_hidden"), t.Noun) } title={ fmt.Sprintf(i18n.T(ctx, "vault.new_hidden"), t.Noun) } data-modal-id={ t.Create } onclick="document.getElementById(this.dataset.modalId).setAttribute('open','')">+</button>
+								<button type="button" class="create-button" aria-label={ i18n.T(ctx, "vault.new_hidden_" + t.Kind) } title={ i18n.T(ctx, "vault.new_hidden_" + t.Kind) } data-open-dialog={ t.Create }>+</button>
 							}
 						</div>
 					}
@@ -486,26 +512,13 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 							case "worlds":
 								@worldListing(v.Lorebooks, Pager{}, true)
 						}
-						for _, id := range t.IDs {
-							{{ dialogID := unhideDialogID(t.Kind, id) }}
-							{{ isErrTarget := t.Kind == errKind && id == errID }}
-							<dialog id={ dialogID } class="pin-pad-modal" data-autoopen={ fmt.Sprintf("%t", isErrTarget) }>
-								<form method="post" action={ templ.URL(fmt.Sprintf("/vault/%s/%d/out", t.Kind, id)) } class="vault-out-form pin-form">
-									<input type="hidden" name="salt" value={ salt }/>
-									<input type="hidden" name="pin_hash"/>
-									<input type="hidden" name="enc_key_hash"/>
-									if isErrTarget {
-										@pinPad("pin_hash", fmt.Sprintf(i18n.T(ctx, "vault.pin_to_unhide"), t.Noun), dialogID, errMsg, "enc_key_hash")
-									} else {
-										@pinPad("pin_hash", fmt.Sprintf(i18n.T(ctx, "vault.pin_to_unhide"), t.Noun), dialogID, "", "enc_key_hash")
-									}
-								</form>
-							</dialog>
-						}
 					}
 				</div>
 			}
 		</div>
+		if len(v.Sessions)+len(v.Characters)+len(v.Lorebooks) > 0 {
+			@vaultUnhideDialog(salt, errMsg, errKind, errID)
+		}
 		@searchFilterScript()
 		if len(v.Profiles) > 0 {
 			@sessionModal(v.Profiles, v.Personas, v.PickCharacters, v.PickLorebooks, v.ImagePresets, v.HasImageProfiles, true)
@@ -522,6 +535,25 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 	}
 }
 
+templ vaultUnhideDialog(salt, errMsg, errKind string, errID int64) {
+	{{ action, label := "", i18n.T(ctx, "vault.action_unhide") }}
+	if errID != 0 {
+		{{ action = fmt.Sprintf("/vault/%s/%d/out", errKind, errID); label = i18n.T(ctx, "vault.pin_to_unhide_" + errKind) }}
+	}
+	<dialog id="unhide-modal" class="pin-pad-modal" aria-label={ label } data-autoopen={ fmt.Sprint(errID != 0) }>
+		<form method="post" class="vault-out-form pin-form" action={ templ.URL(action) }>
+			<input type="hidden" name="salt" value={ salt }/>
+			<input type="hidden" name="pin_hash"/>
+			<input type="hidden" name="enc_key_hash"/>
+			@vaultAccessErrorSlot("")
+			if errID != 0 {
+				<div data-unhide-error={ action }>@modalError(errMsg)</div>
+			}
+			@pinPad("pin_hash", label, true, "", "enc_key_hash")
+		</form>
+	</dialog>
+}
+
 templ vaultChatListing(sessions []db.SessionPreview) {
 	@searchFilterInput("chat")
 	{{ now := time.Now() }}
@@ -530,10 +562,14 @@ templ vaultChatListing(sessions []db.SessionPreview) {
 			<li data-search-name={ session.Title }>
 				<a class="chat-list-link" href={ templ.URL(fmt.Sprintf("/vault/chat/%d", session.ID)) }>
 					{{ avatarName := session.CharacterName }}
+					{{ alt := avatarName }}
+					if alt == session.Title {
+						{{ alt = "" }}
+					}
 					if avatarName == "" {
 						{{ avatarName = session.Title }}
 					}
-					@Avatar(session.CharacterImage, avatarName)
+					@Avatar(session.CharacterImage, avatarName, alt)
 					<span class="chat-list-copy">
 						<strong class="chat-list-title">{ session.Title }</strong>
 						if excerpt := chatExcerpt(session.LastMessage); excerpt != "" {
@@ -552,5 +588,5 @@ templ vaultChatListing(sessions []db.SessionPreview) {
 			</li>
 		}
 	</ul>
-	@chatDeleteDialog("session-delete", "chat-list", "chat.delete_session_title", "chat.delete_session_warning")
+	@deleteConfirmationDialog("session-delete", "chat-list", "chat.delete_session_title", "chat.delete_session_warning")
 }

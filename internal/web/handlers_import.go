@@ -492,7 +492,7 @@ func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Reque
 			}
 			renderImportOutcome(w, r, ImportCrossConfirmPage(
 				"worlds",
-				fmt.Sprintf(i18n.T(r.Context(), "import.cross_character"), who),
+				i18n.T(r.Context(), "import.cross_character", "name", who),
 				"/characters/import/resume", vaultHome("worlds", vaulted), token,
 			))
 			return
@@ -613,7 +613,7 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 			who := nameFromUpload(filename)
 			renderImportOutcome(w, r, ImportCrossConfirmPage(
 				"characters",
-				fmt.Sprintf(i18n.T(r.Context(), "import.cross_lorebook"), who, len(entries)),
+				i18n.T(r.Context(), "import.cross_lorebook", "entries", entryCountLabel(r.Context(), len(entries)), "name", who),
 				"/world/import/resume", vaultHome("characters", vaulted), token,
 			))
 			return

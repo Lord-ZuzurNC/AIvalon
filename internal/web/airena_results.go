@@ -95,7 +95,7 @@ func (h *SettingsHandlers) LoadReference(path string) error {
 			if g.Total != nil {
 				score = fmt.Sprintf("%.1f / 95", *g.Total)
 			}
-			card.Benchmark = fmt.Sprintf("%s · %s · %s", score, contextLabel(g.Size), g.Language)
+			card.Benchmark = fmt.Sprintf("%s · %s · %s", score, contextLabel(g.Size), languageDisplayName(g.Language, ""))
 		}
 	}
 	h.Reference = ref

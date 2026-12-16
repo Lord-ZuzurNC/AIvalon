@@ -31,7 +31,7 @@ func TestVaultListRowActions(t *testing.T) {
 		`class="card-grid"`,
 		`class="vignette-card"`,
 		`class="options-trigger"`,
-		fmt.Sprintf(`data-open-dialog="unhide-modal-characters-%d"`, f.cardA),
+		fmt.Sprintf(`data-open-dialog="unhide-modal" data-dialog-action="/vault/characters/%d/out"`, f.cardA),
 	} {
 		if !strings.Contains(body, marker) {
 			t.Errorf("vault character listing missing %s", marker)

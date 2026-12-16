@@ -40,3 +40,22 @@ aivalon.instance.json
 /dist/*
 !/dist/aivalon-linux-x64.tar.gz
 !/dist/aivalon-windows-x64.zip
+
+# SQLite WAL side files
+*.db-wal
+*.db-shm
+
+# Runtime files AIvalon writes next to the database (repo root when run from a clone)
+llama-server.log
+llama-models.ini
+airena-user-results.json
+
+# Claude Code: personal settings, notes and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
+# Impeccable local caches
+.impeccable/hook.cache.json
+.impeccable/hook.pending.json
+.impeccable/config.local.json

@@ -1,178 +1,3 @@
-/* ============================================================
-   THEME — "Avalon": a dark, literary AI-RPG palette.
-   Deep indigo-black canvas, warm aged-gold accent (one accent,
-   rationed hard — see character.ai's design language: the accent
-   marks CTAs/links/active state and nothing else), parchment-warm
-   body text instead of stark white. Overriding Pico's own custom
-   properties means every component Pico already themes (buttons,
-   inputs, tables, dialogs, nav) picks this up for free instead of
-   needing its own override rule. System font stacks only — no
-   Google Fonts/CDN dependency, since AIvalon ships as one binary
-   that works offline.
-   ============================================================ */
-:root[data-theme="dark"] {
-	--pico-background-color: #121020;
-	--aivalon-parchment: #e8e2d4;
-	--pico-color: var(--aivalon-parchment);
-	--pico-text-selection-color: rgba(204, 159, 69, 0.3);
-	--pico-muted-color: #938c9c;
-	--pico-muted-border-color: #2a2740;
-	--aivalon-dusk-blue: #6b95cc;
-	--aivalon-lantern-yellow: #b39d60;
-
-	--pico-primary: #cc9f45;
-	--pico-primary-background: #c0923a;
-	--pico-primary-border: var(--pico-primary-background);
-	--pico-primary-underline: rgba(204, 159, 69, 0.5);
-	--pico-primary-hover: #e4bd6c;
-	--pico-primary-hover-background: #d4af5c;
-	--pico-primary-hover-border: var(--pico-primary-hover-background);
-	--pico-primary-focus: rgba(204, 159, 69, 0.35);
-	--pico-primary-inverse: #1c1526;
-
-	--pico-secondary: #9b94b3;
-	--pico-secondary-background: #433e63;
-	--pico-secondary-border: var(--pico-secondary-background);
-	--pico-secondary-hover: #b3acc9;
-	--pico-secondary-hover-background: #534c78;
-	--pico-secondary-inverse: var(--pico-color);
-
-	/* Not a Pico token — AIvalon's own "vaulted/hidden" counterpart to
-	   gold (the vignette's swapped x/y count pills, the vault marker).
-	   A saturated dark purple: same depth as the near-black canvas but
-	   clearly hue-shifted from #121020/#1d1a30, and nothing like the
-	   pale --pico-secondary. Gold #cc9f45 on it (and it on gold) is
-	   ~5.6:1 — clears WCAG AA's 4.5:1 for small text both ways round. */
-	--pico-tertiary: #3b1f5e;
-
-	--pico-h1-color: #e4c583;
-	--pico-h2-color: #d4af6a;
-	--pico-h3-color: #c7a263;
-	--pico-h4-color: var(--pico-color);
-	--pico-h5-color: var(--pico-color);
-	--pico-h6-color: var(--pico-muted-color);
-
-	--pico-card-background-color: #181527;
-	--pico-card-sectioning-background-color: #1d1a30;
-	--pico-card-border-color: var(--pico-muted-border-color);
-
-	--pico-form-element-background-color: #19172a;
-	--pico-form-element-border-color: #332e4d;
-	--pico-form-element-color: var(--pico-color);
-	--pico-form-element-placeholder-color: #8d86a0;
-	--pico-form-element-active-border-color: var(--pico-primary);
-	--pico-form-element-focus-color: var(--pico-primary-focus);
-
-	--pico-code-background-color: #1d1a30;
-	--pico-code-color: #a79fc2;
-
-	--pico-border-radius: 0.5rem;
-	--bubble-speaker-corner: 0.25rem;
-	--danger-rose: #e06c75;
-	--danger-rose-bright: #ff8690;
-	--success-green: #7fd88f;
-	--sky-violet-haze: rgba(108, 79, 168, 0.28);
-	--image-scrim: rgba(0, 0, 0, 0.85);
-	--pin-scrim: rgba(0, 0, 0, 0.6);
-	--image-label-shadow: rgba(0, 0, 0, 0.8);
-	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
-	/* Glass over chat background images: darker than the canvas so text
-	   holds on light pictures while the art still shows through. */
-	--glass-ink: #08070f;
-	--glass-ink-raised: #17142a;
-	--pico-button-hover-box-shadow: none;
-	--image-label-color: var(--pico-color);
-	--image-control-color: var(--aivalon-parchment);
-	--vault-badge-gold: var(--pico-primary);
-	--danger-inverse: var(--pico-primary-inverse);
-	--pin-validate-fill: #4caf7d;
-	--gold-speaker-rule: color-mix(in srgb, var(--pico-primary) 45%, transparent);
-	--pin-glow: color-mix(in srgb, var(--pico-primary) 55%, transparent);
-	--sky-gold-top: rgba(204, 159, 69, 0.22);
-	--sky-gold-edge: rgba(204, 159, 69, 0.16);
-	--skydust: var(--aivalon-parchment);
-	--glass-opacity: 65%;
-	--glass-raised-opacity: 70%;
-}
-
-:root[data-theme="light"] {
-	--pico-background-color: #f4efe4;
-	--aivalon-parchment: #2a2238;
-	--pico-color: var(--aivalon-parchment);
-	--pico-text-selection-color: color-mix(in srgb, var(--pico-primary) 20%, transparent);
-	--pico-muted-color: #5e5569;
-	--pico-muted-border-color: #e0d7c6;
-	--aivalon-dusk-blue: #2f578d;
-	--aivalon-lantern-yellow: #6c5218;
-
-	--pico-primary: #745017;
-	--pico-primary-background: #c0923a;
-	--pico-primary-border: var(--pico-primary-background);
-	--pico-primary-underline: color-mix(in srgb, var(--pico-primary) 50%, transparent);
-	--pico-primary-hover: #62400e;
-	--pico-primary-hover-background: #ab7e2c;
-	--pico-primary-hover-border: var(--pico-primary-hover-background);
-	--pico-primary-focus: color-mix(in srgb, var(--pico-primary) 35%, transparent);
-	--pico-primary-inverse: #1c1526;
-
-	--pico-secondary: #5d5480;
-	--pico-secondary-background: #e3ddf0;
-	--pico-secondary-border: var(--pico-secondary-background);
-	--pico-secondary-hover: #4c436b;
-	--pico-secondary-hover-background: #d6cfe8;
-	--pico-secondary-inverse: var(--pico-color);
-
-	--pico-tertiary: #3b1f5e;
-
-	--pico-h1-color: #744f16;
-	--pico-h2-color: #754f20;
-	--pico-h3-color: #765124;
-	--pico-h4-color: var(--pico-color);
-	--pico-h5-color: var(--pico-color);
-	--pico-h6-color: var(--pico-muted-color);
-
-	--pico-card-background-color: #fbf8f1;
-	--pico-card-sectioning-background-color: #efe8da;
-	--pico-card-border-color: var(--pico-muted-border-color);
-
-	--pico-form-element-background-color: #fffdf8;
-	--pico-form-element-border-color: #d8cfbd;
-	--pico-form-element-color: var(--pico-color);
-	--pico-form-element-placeholder-color: var(--pico-muted-color);
-	--pico-form-element-active-border-color: var(--pico-primary);
-	--pico-form-element-focus-color: var(--pico-primary-focus);
-
-	--pico-code-background-color: var(--pico-card-sectioning-background-color);
-	--pico-code-color: var(--pico-secondary);
-
-	--pico-border-radius: 0.5rem;
-	--bubble-speaker-corner: 0.25rem;
-	--danger-rose: #a82c3a;
-	--danger-rose-bright: #852130;
-	--success-green: #28643a;
-	--sky-violet-haze: rgba(187, 165, 218, 0.19);
-	--image-scrim: rgba(0, 0, 0, 0.85);
-	--pin-scrim: rgba(0, 0, 0, 0.6);
-	--image-label-shadow: rgba(0, 0, 0, 0.8);
-	--night-scrim: color-mix(in srgb, var(--pico-background-color) 72%, transparent);
-	--glass-ink: #f7f3ea;
-	--glass-ink-raised: #efe8da;
-	--pico-button-hover-box-shadow: none;
-	--pico-form-element-active-background-color: var(--pico-form-element-background-color);
-	--image-label-color: #f7f3ea;
-	--image-control-color: var(--image-label-color);
-	--vault-badge-gold: #cea052;
-	--danger-inverse: #fffdf8;
-	--pin-validate-fill: #72b58c;
-	--gold-speaker-rule: color-mix(in srgb, var(--pico-primary) 45%, transparent);
-	--pin-glow: color-mix(in srgb, var(--pico-primary) 22%, transparent);
-	--sky-gold-top: rgba(230, 177, 127, 0.18);
-	--sky-gold-edge: rgba(225, 179, 105, 0.12);
-	--skydust: #a98b59;
-	--glass-opacity: 93%;
-	--glass-raised-opacity: 96%;
-}
-
 .visually-hidden,
 .chat-bubbles .message-user:not(.editing) .message-speaker {
 	position: absolute;
@@ -223,7 +48,7 @@ button,
 [role="button"] {
 	--pico-form-element-spacing-vertical: 0.45rem;
 	--pico-form-element-spacing-horizontal: 0.9rem;
-	font-size: 0.9375rem;
+	font-size: var(--button-font-size);
 }
 
 /* Keyboard focus ring. Pico's own default draws it in
@@ -239,6 +64,8 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible,
+[role="button"]:focus-visible,
+[contenteditable]:focus-visible,
 [tabindex]:focus-visible {
 	outline: 2px solid var(--pico-primary);
 	outline-offset: 2px;
@@ -370,20 +197,14 @@ body.chat-screen .message-header p {
 	max-width: 120ch;
 }
 
-/* --- Sidebar nav (replaces Pico's horizontal top bar) ---
-   header/main stay direct children of body on purpose: Pico's classless
-   build styles `body>header`/`body>main` directly (confirmed via grep on
-   the vendored file, not assumed), including the max-width rule above.
-   Introducing a wrapper <div> between body and them would silently drop
-   those rules; flexing body itself keeps header and main siblings while
-   turning header into a fixed-width rail instead of a full-width bar. */
+/* Keep the sidebar and main as flex siblings so Pico still sizes main. */
 body {
 	display: flex;
 	align-items: stretch;
 	min-height: 100vh;
 }
 
-body > header {
+body > #site-sidebar {
 	flex: 0 0 220px;
 	max-width: 220px;
 	width: auto;
@@ -457,13 +278,22 @@ body > main {
 	white-space: nowrap;
 }
 
-body > header nav ul {
+body > #site-sidebar nav,
+body > #site-sidebar nav ul {
+	display: flex;
+}
+
+body > #site-sidebar nav ul {
 	flex-direction: column;
 	align-items: stretch;
 	gap: 0.125rem;
 }
 
-body > header nav a {
+body > #site-sidebar nav li {
+	padding: var(--pico-nav-element-spacing-vertical) var(--pico-nav-element-spacing-horizontal);
+}
+
+body > #site-sidebar nav a {
 	--pico-color: var(--aivalon-parchment);
 	display: flex;
 	align-items: center;
@@ -474,12 +304,12 @@ body > header nav a {
 	white-space: nowrap;
 }
 
-body > header nav a[aria-current="page"] {
+body > #site-sidebar nav a[aria-current="page"] {
 	background: var(--pico-primary-background);
 	color: var(--pico-primary-inverse);
 }
 
-body > header nav a:not([aria-current="page"]):is(:hover, :focus) {
+body > #site-sidebar nav a:not([aria-current="page"]):is(:hover, :focus) {
 	color: var(--pico-primary-hover);
 	background: var(--pico-secondary-background);
 }
@@ -521,7 +351,7 @@ body > header nav a:not([aria-current="page"]):is(:hover, :focus) {
    script, before first paint — see Layout) rather than <body>: these
    selectors target html.sidebar-collapsed and reach down to the
    actual elements instead of matching on body directly. */
-html.sidebar-collapsed > body > header {
+html.sidebar-collapsed > body > #site-sidebar {
 	flex-basis: 56px;
 	max-width: 56px;
 	padding-right: 0.5rem;
@@ -590,7 +420,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	transition: none;
 }
 
-.chat-delete-dialog::backdrop {
+dialog::backdrop {
 	background: transparent;
 }
 
@@ -1048,7 +878,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	white-space: nowrap;
 }
 
-.chat-count-badge > span {
+.chat-count-badge > :is(.chat-count-visible, .chat-count-vaulted) {
 	padding: 0.1rem 0.5rem;
 	border-radius: 0.4rem;
 	border: 1px solid var(--pico-primary);
@@ -1245,7 +1075,7 @@ html.sidebar-collapsed #sidebar-toggle {
 	background: var(--pico-card-background-color);
 	border: 1px solid var(--pico-muted-border-color);
 	border-radius: var(--pico-border-radius);
-	font-size: 0.9rem;
+	font-size: 1rem;
 	overflow-wrap: anywhere;
 }
 
@@ -1285,9 +1115,11 @@ html.sidebar-collapsed #sidebar-toggle {
 	color: var(--danger-rose);
 }
 
-/* The ✅/❌ cell in LorebookPage's entries table is the toggle itself
-   now — a bare emoji button, no button chrome, so it reads as a
-   clickable status icon rather than a form control. */
+.dialog-title {
+	margin: 0;
+	font-size: 1.2rem;
+}
+
 .enabled-toggle {
 	display: inline-block;
 	margin: 0;
@@ -1296,13 +1128,19 @@ html.sidebar-collapsed #sidebar-toggle {
 .enabled-toggle button {
 	width: auto;
 	margin: 0;
-	padding: 0;
-	background: none;
-	border: none;
+	min-width: 2rem;
+	padding: 0.25rem 0.5rem;
+	background: var(--pico-secondary-background);
+	border: 1px solid var(--pico-secondary-border);
+	color: var(--pico-secondary-inverse);
 	box-shadow: none;
 	font-size: 1rem;
 	line-height: 1;
-	cursor: pointer;
+}
+
+.enabled-toggle button[aria-pressed="true"] {
+	color: var(--success-green);
+	background: var(--pico-card-background-color);
 }
 
 .import-confirm-actions button,
@@ -1393,6 +1231,16 @@ html.sidebar-collapsed #sidebar-toggle {
 	}
 }
 
+@media (prefers-reduced-motion: reduce) {
+	.loading-dots span {
+		animation: none;
+	}
+
+	body > #site-sidebar {
+		transition: none;
+	}
+}
+
 /* Full-screen startup view (LoadingScreen, loading.templ) shown while
    the local backend boots. Reuses the .loading-dots indicator above. */
 .loading-screen {
@@ -1469,11 +1317,11 @@ html.sidebar-collapsed #sidebar-toggle {
 	max-width: 15rem;
 	margin-top: 0.25rem;
 	padding: 0.25rem;
-	font-size: 0.875rem;
+	font-size: 0.8rem;
 	background: var(--pico-card-background-color);
 	border: 1px solid var(--pico-muted-border-color);
 	border-radius: var(--pico-border-radius, 0.5rem);
-	box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.4);
+	box-shadow: var(--dropdown-shadow);
 }
 
 .options-dropdown[hidden] {
@@ -1736,15 +1584,24 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	min-height: 1.6rem;
 	margin-top: -0.4rem;
 	padding: 0.5rem 1rem;
-	border: 1px solid var(--pico-primary);
+	border: 1px solid var(--pico-muted-border-color);
 	border-radius: var(--pico-border-radius, 0.5rem);
-	box-shadow: 0 0 0.9rem var(--pin-glow);
+}
+
+.pin-shapes:focus-within {
+	outline: 2px solid var(--pico-primary);
+	outline-offset: 2px;
+}
+
+.pin-shape-list {
+	display: contents;
 }
 
 .pin-shape {
 	width: 1.1rem;
 	height: 1.1rem;
 	color: var(--pico-primary);
+	filter: drop-shadow(0 0 0.9rem var(--pin-glow));
 }
 
 .pin-pad-grid {
@@ -1870,6 +1727,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .session-panel h3 {
+	font-family: var(--pico-font-family-sans-serif);
 	font-size: 1rem;
 	font-weight: 600;
 }
@@ -1888,8 +1746,15 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	transition: none;
 }
 
+.session-panel-header button[rel="prev"] {
+	background-image: var(--pico-icon-close);
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: 1rem;
+}
+
 .session-panel-header button:hover {
-	background: var(--pico-secondary-background);
+	background-color: var(--pico-secondary-background);
 	box-shadow: none;
 }
 
@@ -1915,7 +1780,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 #story-summary button {
 	width: auto;
 	padding: 0.3rem 0.75rem;
-	font-size: 0.85rem;
+	font-size: 0.8rem;
 }
 
 #game-rows fieldset {
@@ -1954,12 +1819,13 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 }
 
 .state-count {
-	padding: 0.1rem 0.35rem;
-	border-radius: 1rem;
-	font-size: 0.75rem;
+	padding: 0.1rem 0.5rem;
+	border-radius: 0.4rem;
+	font-size: 0.8rem;
+	font-weight: 700;
 	font-variant-numeric: tabular-nums;
-	background: var(--pico-primary-background);
-	color: var(--pico-primary-inverse);
+	background: var(--pico-secondary-background);
+	color: var(--pico-secondary-inverse);
 }
 
 .session-panel-toggle .state-count {
@@ -2050,6 +1916,7 @@ body > main:has(.chat-page-bg) {
 }
 
 .chat-page-bg {
+	background-image: var(--chat-bg, none);
 	--chat-message-inset: 0.9rem;
 	border-radius: var(--pico-border-radius, 0.5rem);
 	display: flex;
@@ -2193,6 +2060,20 @@ body.chat-screen main {
 	list-style: none;
 }
 
+.tab-list-wrap {
+	flex-wrap: wrap;
+}
+
+.tab-list-wrap .tab-btn {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.technical-details {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 .tab-btn {
 	width: auto;
 	margin: 0;
@@ -2319,8 +2200,7 @@ body.chat-screen main {
 	font-variant-numeric: tabular-nums;
 }
 
-/* Gold variant of .icon-btn (which defaults to the guarded-action
-   red) — for icon buttons that reveal/restore rather than destroy. */
+/* Gold variant of .icon-btn for non-destructive actions. */
 .icon-btn-gold {
 	color: var(--pico-primary);
 }
@@ -2345,7 +2225,7 @@ body.chat-screen main {
    session panel, multi-column tables, portrait vignettes).
    ============================================================ */
 @media (max-width: 640px) {
-	/* Same narrow rail as html.sidebar-collapsed > body > header on
+	/* Same narrow rail as html.sidebar-collapsed > body > #site-sidebar on
 	   desktop, just a touch narrower still — Lord's call: a phone's
 	   width is the one place where 56px genuinely competes with the
 	   chat/content it's sitting next to, and every control here is
@@ -2353,14 +2233,14 @@ body.chat-screen main {
 	   Position/height/border stay as set in the unconditional rule
 	   above (sticky, full height, right border) so it still reads as
 	   a left-hand rail, not a bar. */
-	body > header,
-	html.sidebar-collapsed > body > header {
+	body > #site-sidebar,
+	html.sidebar-collapsed > body > #site-sidebar {
 		flex: 0 0 48px;
 		max-width: 48px;
 		padding: 0.75rem 1px;
 	}
 
-	body.chat-screen > header {
+	body.chat-screen > #site-sidebar {
 		display: none;
 		position: fixed;
 		inset: 0 auto 0 0;
@@ -2369,7 +2249,7 @@ body.chat-screen main {
 		transition: none;
 	}
 
-	body.chat-screen.chat-nav-open > header {
+	body.chat-screen.chat-nav-open > #site-sidebar {
 		display: flex;
 		width: min(220px, calc(100vw - 44px));
 		max-width: none;
@@ -2399,16 +2279,16 @@ body.chat-screen main {
 		background: var(--night-scrim);
 	}
 
-	body > header nav ul {
+	body > #site-sidebar nav ul {
 		width: 100%;
 		margin-inline: 0;
 	}
 
-	body > header nav li {
+	body > #site-sidebar nav li {
 		padding-inline: 0;
 	}
 
-	body > header nav a {
+	body > #site-sidebar nav a {
 		min-width: 44px;
 		min-height: 44px;
 		margin-inline: 0;
@@ -2572,14 +2452,22 @@ body.chat-screen main {
 		padding-right: 1rem;
 	}
 
-	/* A table sized for a desktop window (World/Character/Settings'
-	   lists) just scrolls horizontally rather than squeezing every
-	   column unreadably thin — the standard no-JS responsive-table
-	   fallback. */
-	table {
-		display: block;
+	.table-scroll {
 		overflow-x: auto;
+	}
+
+	.table-scroll table {
 		white-space: nowrap;
+	}
+
+	.session-panel :is(button, [role="button"]),
+	#arena-setup button,
+	#arena-progress button,
+	#arena-run-actions button,
+	.arena-table button,
+	.enabled-toggle button {
+		min-width: 44px;
+		min-height: 44px;
 	}
 
 	/* Smaller than desktop's 10rem minimum: at 56px now permanently
@@ -2615,7 +2503,7 @@ body.chat-screen main {
 
 /* LorebookPage's collapsible entries section: the <h2> sits inline in
    its <summary> next to the entry count, so collapsing it keeps both. */
-.entries-section > summary h2 {
+.entries-section > summary :is(h2, h3) {
 	display: inline;
 	margin: 0;
 }
@@ -2694,6 +2582,7 @@ body.chat-screen main {
 }
 
 .character-pick {
+	cursor: pointer;
 	flex: 0 0 7rem;
 	width: 7rem;
 	aspect-ratio: auto;
@@ -2714,7 +2603,7 @@ body.chat-screen main {
 	display: block;
 }
 
-.character-pick[aria-pressed="true"] {
+.character-pick:has(input:checked) {
 	border-color: var(--pico-primary);
 }
 
@@ -2737,11 +2626,11 @@ body.chat-screen main {
 	background: var(--pico-primary-background);
 }
 
-.character-pick[aria-pressed="true"] .character-pick-check {
+.character-pick:has(input:checked) .character-pick-check {
 	display: grid;
 }
 
-.character-pick:focus-visible {
+.character-pick:has(input:focus-visible) {
 	outline: 2px solid var(--pico-primary);
 	outline-offset: 2px;
 }
@@ -3021,7 +2910,7 @@ body.chat-screen main {
 .greeting-switcher {
 	order: -1;
 	margin-block: 0 0.1rem;
-	font-size: 0.7rem;
+	font-size: 0.8rem;
 	letter-spacing: 0.02em;
 }
 
@@ -3029,7 +2918,7 @@ body.chat-screen main {
 	min-width: 1.5rem;
 	min-height: 1.5rem;
 	color: var(--pico-muted-color);
-	font-size: 0.9rem;
+	font-size: 1rem;
 }
 
 .reply-alternatives button[aria-disabled="true"] {
@@ -3198,12 +3087,12 @@ body.chat-screen main {
 /* Pico lifts a <small> that follows a checkbox; keep the catalogue name inline. */
 #arena-setup label > small:not(.arena-note) {
 	display: inline;
-	margin: 0 0 0 .25rem;
+	margin: 0 0 0 0.4rem;
 	color: var(--pico-muted-color);
 }
 .arena-note {
 	display: block;
-	margin: .1rem 0 .6rem 1.8rem;
+	margin: 0.125rem 0 0.75rem 1.5rem;
 	color: var(--pico-muted-color);
 }
 .arena-sizes label {
@@ -3212,7 +3101,7 @@ body.chat-screen main {
 }
 #arena-setup output {
 	display: block;
-	margin-bottom: .75rem;
+	margin-bottom: 0.75rem;
 }
 .arena-job {
 	display: flex;
@@ -3220,24 +3109,24 @@ body.chat-screen main {
 	justify-content: space-between;
 	gap: 1rem;
 	border-top: 1px solid var(--pico-muted-border-color);
-	padding: .5rem 0;
+	padding: 0.4rem 0;
 }
 #arena-progress button, .arena-table button, form[action^="/airena/runs/"] button {
 	width: auto;
-	margin: .25rem;
-	padding: .25rem .6rem;
-	font-size: .85rem;
+	margin: 0.4rem;
+	padding: 0.4rem 0.75rem;
+	font-size: 0.8rem;
 }
 .arena-table {
 	overflow-x: auto;
 }
 .arena-table table {
-	font-size: .85rem;
+	font-size: 0.8rem;
 	font-variant-numeric: tabular-nums;
 }
 .arena-table :is(th, td) {
 	vertical-align: top;
-	padding-inline: .4rem;
+	padding-inline: 0.4rem;
 }
 .arena-table td {
 	min-width: 3.5rem;
@@ -3250,12 +3139,15 @@ body.chat-screen main {
 	overflow-wrap: anywhere;
 }
 .arena-bar {
+	height: 0.4rem;
 	background: var(--pico-muted-border-color);
-	margin: .35rem 0;
+	margin: 0.4rem 0;
+	border-radius: var(--pico-border-radius);
+	overflow: hidden;
 }
 .arena-bar > div {
-	height: .35rem;
-	background: var(--pico-primary);
+	height: 100%;
+	background: var(--pico-secondary);
 }
 .arena-reply {
 	white-space: pre-wrap;
