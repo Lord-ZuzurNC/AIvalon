@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
 
@@ -41,6 +42,13 @@ func Run(ctx context.Context, profile db.BackendProfile, contextSize int, scenar
 }
 
 func play(ctx context.Context, profile db.BackendProfile, contextSize int, s Scenario, template string, onProgress func(Progress), save func(db.Reply) error) (result Result, err error) {
+	if db.IsBundledLlama(profile) {
+		release, err := gpulock.Shared(ctx)
+		if err != nil {
+			return Result{}, err
+		}
+		defer release()
+	}
 	if template == "" {
 		template = db.DefaultSystemPromptTemplate
 	}

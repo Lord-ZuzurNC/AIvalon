@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 	chatprompt "github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
@@ -164,6 +165,13 @@ Keep existing names exactly as written. Write names and values in the language o
 	messages := []llmclient.Message{
 		{Role: "system", Content: chatprompt.LanguageInstruction(settings.Language) + "You track game state in a role-play story."},
 		{Role: "user", Content: prompt},
+	}
+	if db.IsBundledLlama(profile) {
+		release, err := gpulock.Shared(ctx)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 	err = llmclient.StreamChat(ctx, withMaxTokens(profile, 400), messages, func(token string) { out.WriteString(token) })
 	if err != nil {

@@ -415,6 +415,7 @@
   "chat.message_options_position": "Options du message — message {{position}}",
   "chat.message_speaker_system": "Système",
   "chat.action_regenerate": "Régénérer",
+  "chat.image_in_progress": "Une image est en cours de génération. Vous pourrez envoyer votre message une fois l’image prête.",
   "chat.action_branch": "Nouvelle branche de discussion",
   "chat.action_branch_help": "Copie l’histoire jusqu’ici dans une nouvelle discussion.",
   "chat.action_copy": "Copier le texte",

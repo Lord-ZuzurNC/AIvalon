@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 )
@@ -543,6 +544,34 @@ func TestPostComposerMessage(t *testing.T) {
 	}
 	if len(messages) == 0 || messages[len(messages)-1].Content != "First line\n\nSecond line" {
 		t.Fatalf("multiline content was not preserved: %+v", messages)
+	}
+}
+
+func TestSendRefusedWhileImageJobHoldsGPU(t *testing.T) {
+	f := newFixture(t)
+	var profileID int64
+	if err := f.db.QueryRow("SELECT id FROM backend_profiles WHERE name = ?", "llama.cpp (local)").Scan(&profileID); err != nil {
+		t.Fatal(err)
+	}
+	sessionID, err := db.CreateSession(f.db, db.Session{Title: "Test", BackendProfileID: profileID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, ok := gpulock.TryExclusive()
+	if !ok {
+		t.Fatal("could not acquire exclusive GPU lock")
+	}
+	defer release()
+
+	h := NewChatHandlers(f.db, nil)
+	w := postForm(h.PostMessage, sessionID, url.Values{"content": {"Go on."}, "composer": {"1"}})
+	const want = "An image is being generated. Your message can be sent once it is done."
+	messages, err := db.ListMessages(f.db, sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(w.Body.String(), want) || len(messages) != 0 {
+		t.Fatalf("send while GPU is held: status %d, body %q, messages %v", w.Code, w.Body.String(), messages)
 	}
 }
 

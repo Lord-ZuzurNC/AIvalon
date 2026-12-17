@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/langdetect"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
@@ -270,19 +271,7 @@ func translateText(ctx context.Context, profile db.BackendProfile, text, targetL
 			"Output ONLY the translated text — no preamble, no explanation, no quotation marks wrapped around it.",
 		targetLangName,
 	)
-	var buf strings.Builder
-	err := llmclient.StreamChat(ctx, withMaxTokens(profile, translateTextMaxTokens), []llmclient.Message{
-		{Role: "system", Content: sys},
-		{Role: "user", Content: text},
-	}, func(tok string) { buf.WriteString(tok) })
-	if err != nil {
-		return "", err
-	}
-	out := strings.TrimSpace(buf.String())
-	if out == "" {
-		return "", fmt.Errorf("translation returned empty output")
-	}
-	return out, nil
+	return translateWithPrompt(ctx, withMaxTokens(profile, translateTextMaxTokens), sys, text)
 }
 
 // translateKeywordText mirrors translateText but with a system prompt
@@ -309,8 +298,19 @@ func translateKeywordText(ctx context.Context, profile db.BackendProfile, text, 
 			"preamble, no explanation, no quotation marks, no trailing punctuation.",
 		targetLangName,
 	)
+	return translateWithPrompt(ctx, withMaxTokens(profile, translateKeywordMaxTokens), sys, text)
+}
+
+func translateWithPrompt(ctx context.Context, profile db.BackendProfile, sys, text string) (string, error) {
+	if db.IsBundledLlama(profile) {
+		release, err := gpulock.Shared(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer release()
+	}
 	var buf strings.Builder
-	err := llmclient.StreamChat(ctx, withMaxTokens(profile, translateKeywordMaxTokens), []llmclient.Message{
+	err := llmclient.StreamChat(ctx, profile, []llmclient.Message{
 		{Role: "system", Content: sys},
 		{Role: "user", Content: text},
 	}, func(tok string) { buf.WriteString(tok) })

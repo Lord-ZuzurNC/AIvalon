@@ -21,6 +21,13 @@ type BackendProfile struct {
 	ModelParams map[string]float64 // e.g. {"temperature": 0.8, "top_p": 0.9, "top_k": 40, "max_tokens": 512}
 }
 
+// BundledLlamaProfileName is the profile seeded by migration 00018.
+const BundledLlamaProfileName = "llama.cpp (local)"
+
+func IsBundledLlama(p BackendProfile) bool {
+	return p.Name == BundledLlamaProfileName
+}
+
 func ListBackendProfiles(db *sql.DB) ([]BackendProfile, error) {
 	rows, err := db.Query(`SELECT id, name, kind, base_url, model, api_key, model_params FROM backend_profiles ORDER BY name`)
 	if err != nil {

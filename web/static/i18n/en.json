@@ -415,6 +415,7 @@
   "chat.message_options_position": "Message options — message {{position}}",
   "chat.message_speaker_system": "System",
   "chat.action_regenerate": "Regenerate",
+  "chat.image_in_progress": "An image is being generated. Your message can be sent once it is done.",
   "chat.action_branch": "New chat branch",
   "chat.action_branch_help": "Copies the story up to here into a new chat.",
   "chat.action_copy": "Copy text",

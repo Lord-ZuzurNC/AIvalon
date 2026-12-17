@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 	chatprompt "github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
@@ -308,6 +309,13 @@ func generateSummary(ctx context.Context, profile db.BackendProfile, language, p
 const summaryCondenseAt = 3000
 
 func askSummary(ctx context.Context, profile db.BackendProfile, language, prompt string) (string, error) {
+	if db.IsBundledLlama(profile) {
+		release, err := gpulock.Shared(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer release()
+	}
 	system := chatprompt.LanguageInstruction(language) + "You keep the running summary of a role-play story."
 	// The instruction goes last in the user turn: small models otherwise tend to echo the events.
 	var output strings.Builder

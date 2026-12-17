@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
@@ -660,10 +661,12 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
-	if blocked, err := h.vaultBlocks(r, id); err != nil {
+	session, err := db.GetSession(h.DB, id)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
-	} else if blocked {
+	}
+	if session.IsVaulted && !h.Gate.Unlocked(r) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
@@ -672,6 +675,19 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 	if content == "" {
 		http.Redirect(w, r, h.sessionURL(id), http.StatusSeeOther)
 		return
+	}
+	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if db.IsBundledLlama(profile) {
+		release, ok := gpulock.TryShared()
+		if !ok {
+			http.Error(w, i18n.T(r.Context(), "chat.image_in_progress"), http.StatusConflict)
+			return
+		}
+		defer release()
 	}
 	if _, err := db.CreateMessage(h.DB, db.ChatMessage{SessionID: id, Role: "user", Content: content}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -1099,6 +1115,18 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		emitNotice("reply-error", failure)
 	}
 
+	if err != nil {
+		emitError(err)
+		return
+	}
+	if db.IsBundledLlama(profile) {
+		release, ok := gpulock.TryShared()
+		if !ok {
+			emitNotice("reply-error", chatReplyFailure{key: "chat.image_in_progress", regenerateID: targetID, continuing: continuing})
+			return
+		}
+		defer release()
+	}
 	if target == nil && messages[len(messages)-1].Stopped {
 		if resetErr := db.SetPromptStopped(h.DB, messages[len(messages)-1], false); resetErr != nil {
 			emitError(resetErr)
@@ -1107,10 +1135,6 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		h.setReplyFailure(session.ID, chatReplyFailure{})
 	}
 
-	if err != nil {
-		emitError(err)
-		return
-	}
 	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
 	if err != nil {
 		emitError(err)

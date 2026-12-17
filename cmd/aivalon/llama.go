@@ -31,8 +31,6 @@ var (
 )
 
 const (
-	// llamaProfileName is the row seeded by migration 00018.
-	llamaProfileName = "llama.cpp (local)"
 	// llamaDefaultBaseURL mirrors migration 00018's base_url; only used
 	// when that row has been deleted/renamed.
 	llamaDefaultBaseURL = "http://127.0.0.1:9931/v1"
@@ -138,14 +136,14 @@ func startLlama(sqlDB *sql.DB) (*sidecar, *llamaInstance, string) {
 	profiles, err := db.ListBackendProfiles(sqlDB)
 	if err == nil {
 		for _, p := range profiles {
-			if p.Name == llamaProfileName {
+			if db.IsBundledLlama(p) {
 				baseURL, found = p.BaseURL, true
 				break
 			}
 		}
 	}
 	if !found {
-		log.Printf("WARNING llama sidecar: no %q backend profile found, falling back to %s", llamaProfileName, llamaDefaultBaseURL)
+		log.Printf("WARNING llama sidecar: no %q backend profile found, falling back to %s", db.BundledLlamaProfileName, llamaDefaultBaseURL)
 	}
 	health, port, err := llamaHealthURL(baseURL)
 	if err != nil {
@@ -161,7 +159,7 @@ func startLlama(sqlDB *sql.DB) (*sidecar, *llamaInstance, string) {
 	hostPort := u.Host
 	if conn, err := net.DialTimeout("tcp", hostPort, 500*time.Millisecond); err == nil {
 		conn.Close()
-		log.Fatalf("FATAL llama sidecar: %s is already in use by something that doesn't answer %s with 200 {\"status\":\"ok\"} — stop whatever owns that port (or a llama-server still loading), or change the %q profile's base_url", hostPort, health, llamaProfileName)
+		log.Fatalf("FATAL llama sidecar: %s is already in use by something that doesn't answer %s with 200 {\"status\":\"ok\"} — stop whatever owns that port (or a llama-server still loading), or change the %q profile's base_url", hostPort, health, db.BundledLlamaProfileName)
 	}
 
 	logPath := filepath.Join(filepath.Dir(dbPath), "llama-server.log")

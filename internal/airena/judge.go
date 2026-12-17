@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
@@ -154,6 +155,13 @@ func judge(ctx context.Context, p db.BackendProfile, s Scenario, replies []db.Re
 	msg, err := judgePrompt(s, replies, prompt.ModelContextBudget(params, (4096-600-256)*3))
 	if err != nil {
 		return Grades{}, err
+	}
+	if db.IsBundledLlama(p) {
+		release, err := gpulock.Shared(ctx)
+		if err != nil {
+			return Grades{}, err
+		}
+		defer release()
 	}
 	for range 2 {
 		var out strings.Builder
