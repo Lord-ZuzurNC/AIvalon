@@ -74,10 +74,34 @@ func sameName(a, b string) bool {
 	return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
 }
 
+func uninstallComfyDir(folder string) (string, error) {
+	db := os.Getenv("AIVALON_DB")
+	if db == "" {
+		return filepath.Join(folder, "comfyui"), nil
+	}
+	dir, err := filepath.Abs(filepath.Dir(db))
+	if err != nil {
+		return "", err
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	return filepath.Join(dir, "comfyui"), nil
+}
+
+func installContains(folder, path string) bool {
+	rel, err := filepath.Rel(folder, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
 // planUninstall only inspects the tree. A nil pair signals an unreadable layout.
 func planUninstall(folder string, all bool, exe string) (remove, keep []string) {
 	app := []string{"llama.cpp", "run-aivalon.sh", "run-aivalon.ps1", "bin", "linux_install.sh", "windows_install.ps1", "VERSION", "llama-server.log", "llama-models.ini", "aivalon.instance.json"}
-	// Descend only along the uploads path. Collapse subtrees with nothing to keep.
+	comfyDir, err := uninstallComfyDir(folder)
+	if err != nil {
+		return nil, nil
+	}
+	// Descend along the uploads and ComfyUI paths. Collapse app subtrees with nothing to keep.
 	var scan func(string, []string) error
 	scan = func(dir string, route []string) error {
 		entries, err := os.ReadDir(dir)
@@ -87,22 +111,34 @@ func planUninstall(folder string, all bool, exe string) (remove, keep []string) 
 		for _, entry := range entries {
 			n := entry.Name()
 			p := filepath.Join(dir, n)
+			var dataRoute []string
+			switch {
+			case len(route) > 0 && sameName(n, route[0]):
+				dataRoute = route
+			case sameName(p, comfyDir), dir == folder && sameName(n, "comfyui"):
+				dataRoute = []string{n, "models"}
+			}
 			switch {
 			case all:
 				remove = append(remove, p)
-			case sameName(n, route[0]):
-				if len(route) == 1 || !entry.IsDir() {
+			case len(dataRoute) > 0:
+				if len(dataRoute) == 1 || !entry.IsDir() {
 					keep = append(keep, p)
 					continue
 				}
 				r, k := len(remove), len(keep)
-				if err := scan(p, route[1:]); err != nil {
+				if err := scan(p, dataRoute[1:]); err != nil {
 					return err
 				}
 				if len(keep) == k {
 					remove = append(remove[:r], p)
 				}
-			case dir != folder || sameName(p, exe) || slices.ContainsFunc(app, func(a string) bool { return sameName(n, a) }):
+			case entry.IsDir() && installContains(p, comfyDir):
+				if err := scan(p, nil); err != nil {
+					return err
+				}
+			case dir != folder && len(route) > 0 || sameName(p, exe) ||
+				dir == folder && slices.ContainsFunc(app, func(a string) bool { return sameName(n, a) }):
 				remove = append(remove, p)
 			default:
 				keep = append(keep, p)
@@ -132,6 +168,10 @@ func runUninstall(all, yes bool) error {
 	if err := validateInstall(folder, exe); err != nil {
 		return err
 	}
+	comfyDir, err := uninstallComfyDir(folder)
+	if err != nil {
+		return err
+	}
 	remove, keep := planUninstall(folder, all, exe)
 	if remove == nil {
 		return fmt.Errorf("cannot inspect install folder %q", folder)
@@ -150,6 +190,9 @@ func runUninstall(all, yes bool) error {
 	}
 	for _, p := range keep {
 		fmt.Printf("  %q\n", p)
+	}
+	if !installContains(folder, comfyDir) {
+		fmt.Printf("ComfyUI is outside the install folder and will be kept at %q.\n", comfyDir)
 	}
 	if !yes {
 		if !interactiveInput() {

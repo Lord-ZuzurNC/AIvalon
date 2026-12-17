@@ -7,8 +7,7 @@ No account system, no multi-tenancy, no network exposure by default.
 ## Scope
 
 **v1** ships text-only roleplay: chat, character cards, lorebooks, and the settings needed to point AIvalon at a local model.
-**v2** adds on-demand image generation inside a chat session. The code is in (backend profile, presets, generation endpoint) but unvalidated — no real pass against a live A1111 instance yet — so treat it as work in progress, not a shipped feature.
-Nothing in v1's data model should need to change shape to support v2 — see **Backend profiles** below.
+**v2** adds on-demand image generation inside a chat session, with local ComfyUI installation and support for existing A1111/Forge backends.
 
 ## Tech stack
 
@@ -40,8 +39,7 @@ It is a client to whatever exposes an OpenAI-compatible `chat/completions` endpo
 
 A **backend profile** holds: a name, a kind (`llm` in v1; `image` added in v2), a base URL, an optional API key, and the model parameters exposed to the user (temperature, top_p, top_k, max tokens, and so on).
 Multiple profiles can exist side by side — a user can point one profile at Ollama and another at a hosted API without AIvalon caring which is which beyond the `kind`.
-Designing the `kind` field in now, even though only `llm` is used in v1, is what lets v2's image generation slot in as a new backend profile instead of a schema migration.
-The v2 `image` kind targets the **AUTOMATIC1111 (A1111) Stable Diffusion WebUI API** (`/sdapi/v1/txt2img` and friends) — picked for being the simplest of the common options. The client code is written but unvalidated against a real A1111 instance; see **Scope** above.
+An `image` profile uses either the managed ComfyUI sidecar or the **AUTOMATIC1111 (A1111) Stable Diffusion WebUI API** (`/sdapi/v1/txt2img` and related endpoints), including Forge.
 
 ## Local llama.cpp sidecar
 
@@ -59,6 +57,29 @@ Startup: if `/health` already answers `200 {"status":"ok"}`, nothing is spawned.
 **No orphan processes.** The child runs in its own process group (`Setpgid`). On SIGINT/SIGTERM or `ListenAndServe` failing, AIvalon shuts the HTTP server down and SIGTERMs the whole group (`kill(-pid)`), waits 5s, then SIGKILLs the group. On Linux, `Pdeathsig` additionally has the kernel SIGTERM the child if AIvalon dies without cleaning up (SIGKILL, OOM). Linux is the only verified path.
 
 **Windows caveat — unverified.** The child gets `CREATE_NEW_PROCESS_GROUP`, and shutdown calls `Process.Kill`, which kills only `llama-server` itself, not any processes it spawned. Proper cleanup needs `taskkill /T /F /PID <pid>` or a job object; neither is implemented or tested. Test on real Windows before relying on it.
+
+## ComfyUI sidecar
+
+Settings → Image installs ComfyUI on demand on Linux and Windows x64. Setup downloads uv from `github.com/astral-sh/uv`, managed Python 3.13 from Astral's `github.com/astral-sh/python-build-standalone` releases, and ComfyUI from `api.github.com/repos/Comfy-Org/ComfyUI`. PyTorch comes from `download.pytorch.org` or AMD's Windows preview index at `stable.repo.amd.com`. uv uses PyPI (`pypi.org` and `files.pythonhosted.org`) for Python packages, and checkpoints come from `huggingface.co`. AMD on Windows is marked as a preview in Settings. Generation works offline after setup.
+
+The installer stores everything under `comfyui/` beside the database. The engine is in `ComfyUI/`, with `uv/`, `python/`, and `venv/` for its runtime and `models/checkpoints/` for models. `state.json` records setup progress so retries resume at the first unfinished step. Setup clears `cache/` after a successful smoke test. The sidecar uses `output/`, `temp/`, and `user/` and writes to `comfyui.log`. CLI uninstall removes the engine and keeps `models/` by default. `--all` removes the entire install folder. If the database is outside that folder, uninstall reports the external ComfyUI path and leaves it in place.
+
+AIvalon starts the sidecar on demand with custom nodes disabled and checks readiness via `/system_stats`. ComfyUI binds to `127.0.0.1` on a random free port each launch. AIvalon stops it after 10 minutes without a request and on exit. The accepted exposure is that ComfyUI has no authentication or DNS-rebinding guard. Local processes and malicious pages using DNS rebinding can reach it while it runs. The random port and idle stop limit that window.
+
+The chat model describes the scene before the player reviews it. The image job takes the app-wide GPU lock exclusively, asks the managed llama.cpp router to unload the chat model, then starts the image backend and generates the image. AIvalon saves successful results, cleans up ComfyUI output and history, frees the image model, then asks the router to reload the chat model before releasing the lock. Freeing and reloading are attempted on failure and cancellation too. AIvalon only swaps chat models on the llama.cpp sidecar it manages. A1111/Forge profiles use the same job with a single combined prompt.
+
+For ComfyUI, AIvalon maps A1111 preset sampler names to the following sampler and scheduler pairs. Unrecognized or unset names use the checkpoint's defaults.
+
+| A1111 preset sampler | ComfyUI sampler | Scheduler |
+|---|---|---|
+| Euler a | `euler_ancestral` | `normal` |
+| Euler | `euler` | `normal` |
+| DPM++ 2M | `dpmpp_2m` | `normal` |
+| DPM++ 2M Karras | `dpmpp_2m` | `karras` |
+| DPM++ SDE Karras | `dpmpp_sde` | `karras` |
+| DPM++ 2M SDE Karras | `dpmpp_2m_sde` | `karras` |
+| DDIM | `ddim` | `ddim_uniform` |
+| UniPC | `uni_pc` | `normal` |
 
 ## Stopping a generation in progress
 
@@ -82,7 +103,7 @@ An earlier draft of this document used the reversed, project-local terms `Person
 - **Message** — role, content, timestamp, and for role `image` an `image_path` to a generated picture.
   Image messages are their own role (not `system`) so they're trivially kept out of the LLM prompt history and get their own rendering; they sort like any other message, so the next turn always lands below the image.
 - **ImagePreset** — a named txt2img parameter set (steps, cfg_scale, sampler, size, seed, negative prompt) plus a style suffix appended to the prompt (`image_presets`, migration 00012; three built-ins seeded: Realistic, Manga / Anime, Cyberpunk).
-  Created, edited and deleted only in Settings → Image presets. Each session picks at most one (`sessions.image_preset_id`, migration 00013, nullable, `ON DELETE SET NULL`) from its session panel's Gallery tab; the "Generate image" dialog asks only for the prompt (and backend, if there are several) and resolves every other parameter server-side from that preset, or from A1111's defaults when none is chosen or the preset is gone.
+  Created, edited and deleted only in Settings → Image presets. Each session picks at most one (`sessions.image_preset_id`, migration 00013, nullable, `ON DELETE SET NULL`) from its session panel's Gallery tab. The "Generate image" dialog lets the player review the scene and select an image profile when the preset leaves the profile open. Unset preset fields use the image profile's model defaults where available.
 - **BackendProfile** — see above.
 
 ## Character card compatibility

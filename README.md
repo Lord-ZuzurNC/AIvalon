@@ -140,7 +140,7 @@ A PIN-gated space to pull a character card, lorebook, or whole session out of ca
 - **Lorebooks** (World Info): shared lore kept separate from character cards on purpose, with per-entry trigger strategy (`constant` or whole-word `selective`), insertion order, and probability. Importable the same way as character cards, and auto-extracted from a card that embeds one.
 - **Chat**, with multiple character cards in one session for group roleplay: streamed token-by-token over SSE, with per-message regenerate, edit, branch (fork the conversation from any point), and delete, plus session duplication and a custom background per session.
 - **Any OpenAI-compatible LLM backend**: point one or more backend profiles at Ollama, a llama.cpp server, or a hosted API, with a connection test/ping from Settings — AIvalon never embeds inference itself.
-- **On-demand image generation** *(disabled by default in release builds, not yet validated)*, against an AUTOMATIC1111 (A1111)/Forge Stable Diffusion WebUI backend. Named image presets (steps, CFG scale, sampler, size, seed, negative prompt, style suffix) are managed once in Settings, and a session just picks one; the in-chat dialog only ever asks for the prompt.
+- **Image generation.** Install ComfyUI and a recommended model from Settings → Image, or use an existing A1111/Forge backend. In Chat, choose Generate image to review and edit the scene, then start generation.
 - **The Vault** — see above.
 - **Settings**: backend profiles, personas, the system prompt template, a context budget (character cap on what's sent per reply), and the hostname whitelist for "import a card from a URL".
 

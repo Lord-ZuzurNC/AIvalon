@@ -2,12 +2,17 @@
 
 Newest release first.
 
+## Unreleased
+
+- **Generate images from your chat.** Install ComfyUI and a recommended model from Settings → Image. Review and edit the scene before generating, see the progress, and cancel if needed. Existing A1111 and Forge backends can use the same flow.
+- Uninstalling AIvalon keeps your downloaded image models by default. Use `--all` to remove them along with the rest of the install folder.
+- **Windows installer on a fresh PC.** The local AI model failed to start on Windows without the Microsoft Visual C++ runtime; the installer now installs it when missing (Windows asks for permission once).
+
 ## v0.4-beta-6
 
 Fixes from a full design, translation and accessibility pass.
 
 ### Fixes
-- **Windows installer on a fresh PC.** The local AI model failed to start on Windows without the Microsoft Visual C++ runtime; the installer now installs it when missing (Windows asks for permission once).
 - **The Vault works from a phone.** On plain HTTP over home WiFi the browser has no Web Crypto, so PIN forms did nothing; the PIN is now hashed in the page either way.
 - Escape on a full-page confirmation goes back instead of leaving a blank page.
 - A failed start of the local AI model shows a translated page instead of raw English text.

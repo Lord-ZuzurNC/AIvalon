@@ -53,9 +53,12 @@ scene can be split into layers (background plus one region per character).
 - One AIvalon executable plus `web/`, no JavaScript build step, offline after
   setup. ComfyUI is downloaded on demand, never bundled.
 - Default bind stays 127.0.0.1; ComfyUI also binds 127.0.0.1 only.
-- Downloads only from pinned hosts: `github.com/astral-sh/uv`,
+- Setup downloads use `github.com/astral-sh/uv`,
+  `github.com/astral-sh/python-build-standalone` (uv's managed Python),
   `api.github.com/repos/Comfy-Org/ComfyUI`, `download.pytorch.org`,
-  `stable.repo.amd.com` (AMD on Windows), `huggingface.co`.
+  `stable.repo.amd.com` (AMD on Windows), PyPI (`pypi.org` and
+  `files.pythonhosted.org`) for Python requirements, and `huggingface.co`,
+  including the sources' download redirects.
 - Feature stays inside the existing sections: install and models in
   Settings (new "Image" tab next to "Image presets"), generation in Chat.
 - UI strings in en.json and fr.json; NSFW content in scope, copy neutral.

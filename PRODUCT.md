@@ -37,7 +37,7 @@ A local, single-user web app for AI roleplay. It replaces rate-limited hosted ap
 - Character cards (Character Card V2/V3, PNG `tEXt` or JSON, file or URL import), personas, lorebooks (World Info), backend profiles with connection test.
 - Model catalogue with filters and recommended settings, and Merlin's AIrena for benchmarking models on scripted roleplay scenes.
 - The Vault: PIN-gated (4/6/8 digits, lockout), contents encrypted at rest (AES-256-GCM).
-- Image generation (A1111/Forge) is coded but disabled by default and unvalidated.
+- Generate images from an editable scene description in chat. Install local ComfyUI on demand from Settings → Image, or use an existing A1111/Forge backend.
 - Stack constraints: Go `net/http`, `templ`, htmx + SSE, SQLite, and classless Pico.css with theme tokens in `web/static/tokens.css` and app styles in `web/static/aivalon.css`. No JS build step, CDN, or web fonts. The release includes one AIvalon binary and a companion `web/` directory.
 - i18n: flat JSON per language in `web/static/i18n/`. English is the default, with French strings for the main screens. Copy must survive French string lengths.
 - Terminology follows the Character Card spec: **Character** = AI-played card, **Persona** = the human player.

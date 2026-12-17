@@ -2,9 +2,11 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -64,6 +66,96 @@ func TestPlanUninstall(t *testing.T) {
 	remove, keep = planUninstall(dir, true, exe)
 	checkPaths(remove, append(app[:len(app)-2:len(app)-2], "web", "models", "aivalon.db", "aivalon.db-wal", "aivalon.db-shm", "notes", "."))
 	checkPaths(keep, nil)
+}
+
+func TestUninstallRemovesComfyEngineKeepsModels(t *testing.T) {
+	for _, name := range []string{"comfyui", "data/comfyui"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			exe := installFile(t, dir, "aivalon", "")
+			engine := filepath.Join(dir, name)
+			db := installFile(t, filepath.Dir(engine), "aivalon.db", "")
+			t.Setenv("AIVALON_DB", db)
+			parts := []string{"ComfyUI", "venv", "uv", "python"}
+			for _, part := range parts {
+				installFile(t, engine, part+"/file", "")
+			}
+			installFile(t, engine, "models/checkpoints/model.safetensors", "")
+			remove, keep := planUninstall(dir, false, exe)
+			for _, part := range parts {
+				if !slices.Contains(remove, filepath.Join(engine, part)) {
+					t.Errorf("%s missing from removal plan: %v", part, remove)
+				}
+			}
+			for _, path := range []string{db, filepath.Join(engine, "models")} {
+				if !slices.Contains(keep, path) {
+					t.Errorf("%s missing from keep plan: %v", path, keep)
+				}
+			}
+		})
+	}
+}
+
+func TestUninstallAllRemovesComfyModels(t *testing.T) {
+	dir := t.TempDir()
+	exe := installFile(t, dir, "aivalon", "")
+	t.Setenv("AIVALON_DB", filepath.Join(dir, "aivalon.db"))
+	installFile(t, dir, "comfyui/models/checkpoints/model.safetensors", "")
+	remove, keep := planUninstall(dir, true, exe)
+	if !slices.Contains(remove, filepath.Join(dir, "comfyui")) || len(keep) != 0 {
+		t.Fatalf("remove all should include the ComfyUI tree: remove %v, keep %v", remove, keep)
+	}
+}
+
+func TestUninstallNamesComfyOutsideFolder(t *testing.T) {
+	if os.Getenv("AIVALON_TEST_UNINSTALL_CHILD") == "1" {
+		if err := runUninstall(true, true); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	dir, outside := t.TempDir(), t.TempDir()
+	db := installFile(t, outside, "aivalon.db", "database")
+	model := installFile(t, outside, "comfyui/models/checkpoints/model.safetensors", "checkpoint")
+	engine := installFile(t, outside, "comfyui/ComfyUI/main.py", "engine")
+	name := "aivalon"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	exe := filepath.Join(dir, name)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, binary, 0755); err != nil {
+		t.Fatal(err)
+	}
+	installFile(t, dir, "VERSION", "")
+	cmd := exec.Command(exe, "-test.run=^TestUninstallNamesComfyOutsideFolder$")
+	cmd.Dir = outside
+	cmd.Env = append(os.Environ(), "AIVALON_TEST_UNINSTALL_CHILD=1", "AIVALON_DB=aivalon.db", "HOME="+t.TempDir())
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("uninstall: %v\n%s", err, output)
+	}
+	for path, want := range map[string]string{db: "database", model: "checkpoint", engine: "engine"} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != want {
+			t.Errorf("outside file %s: got %q, err %v, want %q", path, got, err, want)
+		}
+	}
+	outside, err = filepath.EvalSymlinks(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(output), strconv.Quote(filepath.Join(outside, "comfyui"))) {
+		t.Errorf("output must name the outside ComfyUI directory: %s", output)
+	}
 }
 
 func TestValidateInstall(t *testing.T) {
