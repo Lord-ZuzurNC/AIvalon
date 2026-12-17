@@ -1,0 +1,227 @@
+[
+  {
+    "id": "cyberrealistic-final-cpu",
+    "name": "CyberRealistic Final",
+    "family": "sd15",
+    "file": "CyberRealistic_FINAL_FP16.safetensors",
+    "url": "https://huggingface.co/cyberdelia/CyberRealistic/resolve/main/CyberRealistic_FINAL_FP16.safetensors",
+    "sha256": "2209c07b331a06cb28cf7c830ec758ae5b49eb97fab21f5de6b18c7be8b41554",
+    "license": "creativeml-openrail-m",
+    "size_gb": 2.132651162,
+    "styles": [
+      "realistic"
+    ],
+    "cfg": 6,
+    "sampler": "dpmpp_2m",
+    "scheduler": "karras",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": true,
+    "min_vram_gb": 0,
+    "width": 512,
+    "height": 512,
+    "steps": 12,
+    "tiers": [
+      "cpu"
+    ]
+  },
+  {
+    "id": "counterfeit-v2-5-cpu",
+    "name": "Counterfeit V2.5",
+    "family": "sd15",
+    "file": "Counterfeit-V2.5_fp16.safetensors",
+    "url": "https://huggingface.co/gsdf/Counterfeit-V2.5/resolve/main/Counterfeit-V2.5_fp16.safetensors",
+    "sha256": "71e703a0fca0e284dd9868bca3ce63c64084db1f0d68835f0a31e1f4e5b7cca6",
+    "license": "creativeml-openrail-m",
+    "size_gb": 2.132626071,
+    "styles": [
+      "anime"
+    ],
+    "cfg": 7,
+    "sampler": "euler_ancestral",
+    "scheduler": "normal",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": false,
+    "min_vram_gb": 0,
+    "width": 512,
+    "height": 512,
+    "steps": 12,
+    "tiers": [
+      "cpu"
+    ]
+  },
+  {
+    "id": "cyberrealistic-final-small",
+    "name": "CyberRealistic Final",
+    "family": "sd15",
+    "file": "CyberRealistic_FINAL_FP16.safetensors",
+    "url": "https://huggingface.co/cyberdelia/CyberRealistic/resolve/main/CyberRealistic_FINAL_FP16.safetensors",
+    "sha256": "2209c07b331a06cb28cf7c830ec758ae5b49eb97fab21f5de6b18c7be8b41554",
+    "license": "creativeml-openrail-m",
+    "size_gb": 2.132651162,
+    "styles": [
+      "realistic"
+    ],
+    "cfg": 6,
+    "sampler": "dpmpp_2m",
+    "scheduler": "karras",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": true,
+    "min_vram_gb": 4,
+    "width": 512,
+    "height": 768,
+    "steps": 24,
+    "tiers": [
+      "small"
+    ]
+  },
+  {
+    "id": "counterfeit-v2-5-small",
+    "name": "Counterfeit V2.5",
+    "family": "sd15",
+    "file": "Counterfeit-V2.5_fp16.safetensors",
+    "url": "https://huggingface.co/gsdf/Counterfeit-V2.5/resolve/main/Counterfeit-V2.5_fp16.safetensors",
+    "sha256": "71e703a0fca0e284dd9868bca3ce63c64084db1f0d68835f0a31e1f4e5b7cca6",
+    "license": "creativeml-openrail-m",
+    "size_gb": 2.132626071,
+    "styles": [
+      "anime"
+    ],
+    "cfg": 7,
+    "sampler": "euler_ancestral",
+    "scheduler": "normal",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": false,
+    "min_vram_gb": 4,
+    "width": 512,
+    "height": 768,
+    "steps": 24,
+    "tiers": [
+      "small"
+    ]
+  },
+  {
+    "id": "juggernaut-xl-v2-medium",
+    "name": "Juggernaut XL V2",
+    "family": "sdxl",
+    "file": "juggernautXL_version2.safetensors",
+    "url": "https://huggingface.co/RunDiffusion/Juggernaut-XL/resolve/main/juggernautXL_version2.safetensors",
+    "sha256": "700528894b5ec7f8709d5a911c3c0b4e84877a0103126e5ea5cc2b003921acea",
+    "license": "creativeml-openrail-m",
+    "size_gb": 6.938040706,
+    "styles": [
+      "realistic"
+    ],
+    "cfg": 6,
+    "sampler": "dpmpp_2m",
+    "scheduler": "karras",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": true,
+    "min_vram_gb": 8,
+    "width": 832,
+    "height": 1216,
+    "steps": 25,
+    "tiers": [
+      "medium"
+    ]
+  },
+  {
+    "id": "animagine-xl-3-1-medium",
+    "name": "Animagine XL 3.1",
+    "family": "sdxl",
+    "file": "animagine-xl-3.1.safetensors",
+    "url": "https://huggingface.co/cagliostrolab/animagine-xl-3.1/resolve/main/animagine-xl-3.1.safetensors",
+    "sha256": "e3c47aedb06418c6c331443cd89f2b3b3b34b7ed2102a3d4c4408a8d35aad6b0",
+    "license": "openrail++",
+    "size_gb": 6.938325776,
+    "styles": [
+      "anime"
+    ],
+    "cfg": 7,
+    "sampler": "euler_ancestral",
+    "scheduler": "normal",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": false,
+    "min_vram_gb": 8,
+    "width": 832,
+    "height": 1216,
+    "steps": 25,
+    "tiers": [
+      "medium"
+    ]
+  },
+  {
+    "id": "juggernaut-xl-v2-large",
+    "name": "Juggernaut XL V2",
+    "family": "sdxl",
+    "file": "juggernautXL_version2.safetensors",
+    "url": "https://huggingface.co/RunDiffusion/Juggernaut-XL/resolve/main/juggernautXL_version2.safetensors",
+    "sha256": "700528894b5ec7f8709d5a911c3c0b4e84877a0103126e5ea5cc2b003921acea",
+    "license": "creativeml-openrail-m",
+    "size_gb": 6.938040706,
+    "styles": [
+      "realistic"
+    ],
+    "cfg": 6,
+    "sampler": "dpmpp_2m",
+    "scheduler": "karras",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": true,
+    "min_vram_gb": 16,
+    "width": 1024,
+    "height": 1024,
+    "steps": 25,
+    "tiers": [
+      "large"
+    ]
+  },
+  {
+    "id": "animagine-xl-3-1-large",
+    "name": "Animagine XL 3.1",
+    "family": "sdxl",
+    "file": "animagine-xl-3.1.safetensors",
+    "url": "https://huggingface.co/cagliostrolab/animagine-xl-3.1/resolve/main/animagine-xl-3.1.safetensors",
+    "sha256": "e3c47aedb06418c6c331443cd89f2b3b3b34b7ed2102a3d4c4408a8d35aad6b0",
+    "license": "openrail++",
+    "size_gb": 6.938325776,
+    "styles": [
+      "anime"
+    ],
+    "cfg": 7,
+    "sampler": "euler_ancestral",
+    "scheduler": "normal",
+    "negative_prompt": "blurry, low quality, distorted anatomy, watermark",
+    "default": false,
+    "min_vram_gb": 16,
+    "width": 1024,
+    "height": 1024,
+    "steps": 25,
+    "tiers": [
+      "large"
+    ]
+  },
+  {
+    "id": "flux1-schnell-fp8",
+    "name": "FLUX.1 Schnell FP8",
+    "family": "flux",
+    "file": "flux1-schnell-fp8.safetensors",
+    "url": "https://huggingface.co/Comfy-Org/Flux-1-Schnell/resolve/main/flux1-schnell-fp8.safetensors",
+    "sha256": "ead426278b49030e9da5df862994f25ce94ab2ee4df38b556ddddb3db093bf72",
+    "license": "apache-2.0",
+    "size_gb": 17.236328572,
+    "styles": [
+      "general"
+    ],
+    "cfg": 1,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "negative_prompt": "",
+    "default": false,
+    "min_vram_gb": 16,
+    "width": 1024,
+    "height": 1024,
+    "steps": 4,
+    "tiers": [
+      "large"
+    ]
+  }
+]
