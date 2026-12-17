@@ -79,6 +79,12 @@ func TestStreamWorldReplyAbortsOnRunawayRepetition(t *testing.T) {
 			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"World: \"}}]}\n\n")
 			flusher.Flush()
 		}
+		// All chunks may be written before the client's cancel lands: wait for it.
+		select {
+		case <-r.Context().Done():
+			close(disconnected)
+		case <-time.After(5 * time.Second):
+		}
 	}))
 	defer server.Close()
 
