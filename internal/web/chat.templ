@@ -8,6 +8,7 @@ import (
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+ "github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 )
 
 // MessageBlock renders one chat line plus its per-message actions in a
@@ -1495,20 +1496,18 @@ templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 							<small>{ i18n.T(ctx, "chat.image_backend_help") }</small>
 						</label>
 					}
-					<label for="image-prompt">{ i18n.T(ctx, "chat.prompt_label") }</label>
 					<div class="test-row">
 						<button
 							type="button"
 							class="secondary"
-							hx-post={ fmt.Sprintf("/chat/%d/images/suggest-prompt", sessionID) }
+							hx-post={ fmt.Sprintf("/chat/%d/images/scene", sessionID) }
 							hx-target="#image-prompt-field"
 							hx-swap="outerHTML"
 							hx-indicator="#suggest-spinner"
-						>{ i18n.T(ctx, "chat.suggest_prompt") }</button>
+						>{ i18n.T(ctx, "chat.describe_scene") }</button>
 						<span id="suggest-spinner" class="htmx-indicator">{ i18n.T(ctx, "chat.thinking") }</span>
 					</div>
-					@imagePromptSuggestion("", "")
-					<small id="image-prompt-help">{ i18n.T(ctx, "chat.prompt_help") }</small>
+					@imageSceneReview(nil, "", "")
 					<p>
 						<small>
 							if preset.Name == "" {
@@ -1531,16 +1530,54 @@ templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 	</dialog>
 }
 
-// imagePromptSuggestion is the swappable prompt field — SuggestImagePrompt replaces it via htmx with either a filled
-// textarea (ready to review/edit, never auto-submitted) or an error,
-// without touching the rest of the dialog/form state.
-templ imagePromptSuggestion(value, errMsg string) {
-	<div id="image-prompt-field">
-		if errMsg != "" {
-			<p class="danger-text" role="alert">{ errMsg }</p>
-		}
-		<textarea id="image-prompt" name="prompt" rows="3" aria-describedby="image-prompt-help" required="required">{ value }</textarea>
-	</div>
+// imageSceneReview replaces just the prompt fields inside the generation form.
+templ imageSceneReview(scene *imagegen.Scene, value, errMsg string) {
+    <div id="image-prompt-field">
+        if errMsg != "" {
+            <p class="danger-text" role="alert">{ errMsg }</p>
+        }
+        if scene == nil {
+            <label for="image-prompt">{ i18n.T(ctx, "chat.prompt_label") }</label>
+            <textarea id="image-prompt" name="prompt" rows="3" aria-describedby="image-prompt-help" required="required">{ value }</textarea>
+            <small id="image-prompt-help">{ i18n.T(ctx, "chat.prompt_help") }</small>
+        } else {
+            <label>
+                { i18n.T(ctx, "chat.scene_background") }
+                <input name="background" value={ scene.Background }/>
+            </label>
+            <label>
+                { i18n.T(ctx, "chat.scene_shot") }
+                <input name="shot" value={ scene.Shot }/>
+            </label>
+            for _, c := range scene.Characters {
+                <fieldset>
+                    if c.Name != "" {
+                        <legend>{ c.Name }</legend>
+                    }
+                    <label>
+                        { i18n.T(ctx, "chat.scene_appearance") }
+                        <input name="appearance" value={ c.Appearance }/>
+                    </label>
+                    <label>
+                        { i18n.T(ctx, "chat.scene_clothing") }
+                        <input name="clothing" value={ c.Clothing }/>
+                    </label>
+                    <label>
+                        { i18n.T(ctx, "chat.scene_action") }
+                        <input name="action" value={ c.Action }/>
+                    </label>
+                    <label>
+                        { i18n.T(ctx, "chat.scene_position") }
+                        <select name="position">
+                            <option value="left" selected?={ c.Position == "left" }>{ i18n.T(ctx, "chat.scene_left") }</option>
+                            <option value="center" selected?={ c.Position == "center" }>{ i18n.T(ctx, "chat.scene_center") }</option>
+                            <option value="right" selected?={ c.Position == "right" }>{ i18n.T(ctx, "chat.scene_right") }</option>
+                        </select>
+                    </label>
+                </fieldset>
+            }
+        }
+    </div>
 }
 
 templ imageGenerationError(err error) {

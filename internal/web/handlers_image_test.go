@@ -356,33 +356,33 @@ func TestGenerateImageUsesSessionPreset(t *testing.T) {
 	}
 }
 
-// mockLLM answers chat/completions SSE with reply token-by-token (one
-// token per rune group isn't needed — a single data: line is enough
-// for these tests) and reports the last request's decoded messages.
-func mockLLM(t *testing.T, reply string) (*httptest.Server, func() []llmclient.Message) {
+// mockLLM supplies a streamed reply and records the last request and call count.
+func mockLLM(t *testing.T, reply string) (string, func() ([]llmclient.Message, int)) {
 	t.Helper()
-	var (
-		mu   sync.Mutex
-		last []llmclient.Message
-	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	const baseURL = "http://scene-model.test/v1"
+	var last []llmclient.Message
+	var calls int
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	http.DefaultTransport = replyTestTransport(func(r *http.Request) (*http.Response, error) {
+		if got := r.URL.String(); got != baseURL+"/chat/completions" {
+			t.Errorf("unexpected LLM URL: %s", got)
+		}
 		var body struct {
 			Messages []llmclient.Message `json:"messages"`
 		}
-		json.NewDecoder(r.Body).Decode(&body)
-		mu.Lock()
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			return nil, err
+		}
 		last = body.Messages
-		mu.Unlock()
+		calls++
+		w := httptest.NewRecorder()
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", reply)
 		fmt.Fprint(w, "data: [DONE]\n\n")
-	}))
-	t.Cleanup(srv.Close)
-	return srv, func() []llmclient.Message {
-		mu.Lock()
-		defer mu.Unlock()
-		return last
-	}
+		return w.Result(), nil
+	})
+	return baseURL, func() ([]llmclient.Message, int) { return last, calls }
 }
 
 // TestGenerateImageUnloadsCheckpointAfterSuccess is Lord's VRAM
@@ -459,10 +459,10 @@ func TestDemoModeDisablesGeneration(t *testing.T) {
 		t.Fatalf("DemoMode still created an image message: %d", n)
 	}
 
-	w = postForm(h.SuggestImagePrompt, f.session, nil)
+	w = postForm(h.DescribeScene, f.session, nil)
 	for _, want := range []string{"disabled in this demo build", `role="alert"`, `id="image-prompt"`, `aria-describedby="image-prompt-help"`} {
 		if !strings.Contains(w.Body.String(), want) {
-			t.Errorf("SuggestImagePrompt under DemoMode missing %q in %s", want, w.Body.String())
+			t.Errorf("DescribeScene under DemoMode missing %q in %s", want, w.Body.String())
 		}
 	}
 
@@ -476,18 +476,18 @@ func TestDemoModeDisablesGeneration(t *testing.T) {
 	}
 }
 
-// TestSuggestImagePromptUsesLLMAndSubstitutesMacros is Lord's "one
+// TestDescribeSceneUsesLLMAndSubstitutesMacros is Lord's "one
 // click" request: the session's own LLM backend writes a candidate
 // prompt, and the character context it's given must already have
 // {{user}}/{{char}} resolved — a macro leak into this side-channel
 // request would be just as wrong as leaking into the chat itself.
-func TestSuggestImagePromptUsesLLMAndSubstitutesMacros(t *testing.T) {
+func TestDescribeSceneUsesLLMAndSubstitutesMacros(t *testing.T) {
 	f := newFixture(t)
 	if err := db.UpdateCharacterCard(f.db, db.CharacterCard{ID: f.cardA, Name: "Merlin", Description: "{{char}} watches over {{user}}."}); err != nil {
 		t.Fatal(err)
 	}
-	srv, received := mockLLM(t, "an old wizard in a stone tower, warm candlelight, detailed robes")
-	llmProfile, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "chat-llm", Kind: "llm", BaseURL: srv.URL})
+	baseURL, received := mockLLM(t, `{"background":"stone tower","shot":"wide","characters":[{"name":"Merlin","appearance":"an old wizard","clothing":"detailed robes","action":"reading","position":"left"}]}`)
+	llmProfile, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "chat-llm", Kind: "llm", BaseURL: baseURL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,16 +496,21 @@ func TestSuggestImagePromptUsesLLMAndSubstitutesMacros(t *testing.T) {
 	}
 
 	h := ChatHandlers{DB: f.db}
-	w := postForm(h.SuggestImagePrompt, f.session, nil)
+	w := postForm(h.DescribeScene, f.session, nil)
 	body := w.Body.String()
-	if !strings.Contains(body, "an old wizard in a stone tower, warm candlelight, detailed robes") {
-		t.Fatalf("suggested prompt missing from the response fragment: %s", body)
+	for _, want := range []string{`name="background"`, `value="stone tower"`, `value="an old wizard"`, `value="detailed robes"`, `value="left" selected`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("scene review missing %q in %s", want, body)
+		}
 	}
 	if !strings.Contains(body, `id="image-prompt-field"`) {
 		t.Fatalf("response isn't the swappable fragment: %s", body)
 	}
 
-	msgs := received()
+	msgs, calls := received()
+	if calls != 1 {
+		t.Errorf("LLM calls = %d, want 1", calls)
+	}
 	if len(msgs) < 2 {
 		t.Fatalf("expected at least a system+user message sent to the LLM, got %+v", msgs)
 	}
@@ -518,6 +523,27 @@ func TestSuggestImagePromptUsesLLMAndSubstitutesMacros(t *testing.T) {
 	}
 	if !strings.Contains(joined, "hello") { // f.cardA's "hello" message, seeded by newFixture
 		t.Fatalf("recent conversation missing from the LLM request:\n%s", joined)
+	}
+}
+
+func TestDescribeSceneFallsBackAfterTwoBadReplies(t *testing.T) {
+	f := newFixture(t)
+	const prose = "An old wizard reads by candlelight."
+	baseURL, received := mockLLM(t, prose)
+	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "chat-llm", Kind: "llm", BaseURL: baseURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE sessions SET backend_profile_id = ? WHERE id = ?`, profileID, f.session); err != nil {
+		t.Fatal(err)
+	}
+	w := postForm(ChatHandlers{DB: f.db}.DescribeScene, f.session, nil)
+	body := w.Body.String()
+	if !strings.Contains(body, `<textarea id="image-prompt" name="prompt"`) || !strings.Contains(body, ">"+prose+"</textarea>") {
+		t.Fatalf("free-text prompt missing from response: %s", body)
+	}
+	if _, calls := received(); calls != 2 {
+		t.Errorf("LLM calls = %d, want 2", calls)
 	}
 }
 

@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
@@ -87,6 +89,21 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseForm()
 	prompt := strings.TrimSpace(r.FormValue("prompt"))
+	if r.PostForm.Has("background") {
+		scene := imagegen.Scene{Background: r.PostForm.Get("background"), Shot: r.PostForm.Get("shot")}
+		appearances, clothing := r.PostForm["appearance"], r.PostForm["clothing"]
+		actions, positions := r.PostForm["action"], r.PostForm["position"]
+		if len(appearances) == len(clothing) && len(appearances) == len(actions) && len(appearances) == len(positions) {
+			for i, appearance := range appearances {
+				if strings.TrimSpace(appearance) != "" {
+					scene.Characters = append(scene.Characters, imagegen.Character{
+						Appearance: appearance, Clothing: clothing[i], Action: actions[i], Position: positions[i],
+					})
+				}
+			}
+		}
+		prompt = imagegen.FlattenScene(scene)
+	}
 	if prompt == "" {
 		fail(errors.New("a prompt is required"))
 		return
@@ -216,19 +233,10 @@ func (h ChatHandlers) SetImagePreset(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, h.sessionURL(id), http.StatusSeeOther)
 }
 
-// suggestPromptTimeout bounds the one-shot LLM call: short relative to
-// generateTimeout, since this is a few sentences of tags, not a full
-// reply — a hung backend shouldn't leave the dialog spinning forever.
-const suggestPromptTimeout = 60 * time.Second
+const describeSceneTimeout = 60 * time.Second
 
-// SuggestImagePrompt is the "one click, get an image" half of Lord's
-// request: instead of staring at an empty textarea, the session's own
-// LLM writes a candidate Stable Diffusion prompt from the current
-// scene. The result comes back for review/editing (Lord's call — not
-// a silent auto-send straight to the image backend) via the dialog's
-// textarea fragment; nothing here is stored as a chat message, it's a
-// throwaway side request.
-func (h ChatHandlers) SuggestImagePrompt(w http.ResponseWriter, r *http.Request) {
+// DescribeScene asks the session's chat model for a scene to review.
+func (h ChatHandlers) DescribeScene(w http.ResponseWriter, r *http.Request) {
 	sessionID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
@@ -241,9 +249,10 @@ func (h ChatHandlers) SuggestImagePrompt(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	fail := func(msg string) { render(w, r, imagePromptSuggestion("", msg)) }
+	ctx := r.Context()
+	fail := func(msg string) { render(w, r, imageSceneReview(nil, "", msg)) }
 	if DemoMode {
-		fail("prompt suggestion is disabled in this demo build")
+		fail(i18n.T(ctx, "chat.scene_demo_disabled"))
 		return
 	}
 
@@ -254,7 +263,7 @@ func (h ChatHandlers) SuggestImagePrompt(w http.ResponseWriter, r *http.Request)
 	}
 	profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
 	if err != nil || profile.Kind != "llm" {
-		fail("no LLM backend configured for this session")
+		fail(i18n.T(ctx, "chat.scene_no_model"))
 		return
 	}
 	characters, err := db.ListCharacterCardsForSession(h.DB, sessionID)
@@ -263,57 +272,59 @@ func (h ChatHandlers) SuggestImagePrompt(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), suggestPromptTimeout)
+	ctx, cancel := context.WithTimeout(ctx, describeSceneTimeout)
 	defer cancel()
-	var out strings.Builder
-	instruction := buildImagePromptInstruction(h.resolvePersona(session), characters, messages)
-	if err := llmclient.StreamChat(ctx, profile, instruction, func(tok string) { out.WriteString(tok) }); err != nil {
-		fail(fmt.Sprintf("asking the model for a prompt: %v", err))
-		return
+	instruction := buildSceneInstruction(h.resolvePersona(session), characters, messages)
+	var reply string
+	for range 2 {
+		reply, err = askScene(ctx, profile, instruction)
+		if err != nil {
+			fail(i18n.T(ctx, "chat.scene_failed", "error", err.Error()))
+			return
+		}
+		if scene, err := imagegen.ParseScene(reply); err == nil {
+			render(w, r, imageSceneReview(&scene, "", ""))
+			return
+		}
 	}
-	suggestion := strings.TrimSpace(out.String())
-	if suggestion == "" {
-		fail("the model returned nothing — try again, or write the prompt by hand")
-		return
-	}
-	render(w, r, imagePromptSuggestion(suggestion, ""))
+	render(w, r, imageSceneReview(nil, reply, ""))
 }
 
-// buildImagePromptInstruction is a one-shot, out-of-band request to
-// the session's own LLM backend — not a chat turn, nothing here gets
-// stored as a message. It asks for a plain comma-separated Stable
-// Diffusion prompt, grounded in the characters' own cards (macros
-// already resolved by prompt.RenderCharactersBlock, same as the narrator's
-// real context — a {{user}}/{{char}} leak here would be just as wrong
-// as in the chat itself) plus a short tail of the recent conversation
-// so the image matches the scene as it stands right now.
-func buildImagePromptInstruction(persona db.Persona, characters []db.CharacterCard, messages []db.ChatMessage) []llmclient.Message {
-	const system = "You write prompts for a Stable Diffusion image generator. " +
-		"Reply with ONLY a comma-separated list of visual tags/phrases describing what the image should show — " +
-		"appearance, pose, expression, setting, lighting. No narration, no quotes, no explanation, under 60 words. " +
-		"Stable Diffusion does not know fictional proper names: NEVER write a character's name (e.g. \"Headmaster Alaric\") " +
-		"— describe how they look instead (age, build, clothing, notable features). If the source material gives no " +
-		"physical description for a named character, invent a brief plausible one rather than falling back to the name. " +
-		"Favor a wide establishing shot of the actual setting and any crowd present over a single close-up portrait, " +
-		"unless the scene is clearly about one character alone."
-	recent := messages
-	if n := len(messages); n > 6 {
-		recent = messages[n-6:]
+func askScene(ctx context.Context, profile db.BackendProfile, instruction []llmclient.Message) (string, error) {
+	if db.IsBundledLlama(profile) {
+		release, err := gpulock.Shared(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer release()
+	}
+	var out strings.Builder
+	err := llmclient.StreamChat(ctx, profile, instruction, func(token string) { out.WriteString(token) })
+	return out.String(), err
+}
+
+func buildSceneInstruction(persona db.Persona, characters []db.CharacterCard, messages []db.ChatMessage) []llmclient.Message {
+	const system = `Describe the current scene for an image generator. Reply with only one JSON object in this shape:
+{"background":"","shot":"","characters":[{"name":"","appearance":"","clothing":"","action":"","position":""}]}
+Describe the setting and lighting in background and the framing in shot. Include only characters present in the scene. Use their cards to describe visible features such as age, build, and hair in appearance, and use the recent conversation for clothing and action. If looks are unspecified, supply brief plausible details. Use character names only in the name field. Position must be left, center, or right. Use an empty characters array if nobody is present. Favor a wide establishing shot unless the scene is clearly focused on one character.`
+	start, count := len(messages), 0
+	for start > 0 && count < 6 {
+		start--
+		if messages[start].Role != "image" {
+			count++
+		}
 	}
 	var scene strings.Builder
 	scene.WriteString(prompt.RenderCharactersBlock(characters, persona.Name))
-	var hasRecent bool
-	for _, m := range recent {
-		if m.Role == "image" {
-			continue // a picture already generated, not scene description
+	if count > 0 {
+		scene.WriteString("\n\nRecent conversation:")
+		for _, m := range messages[start:] {
+			if m.Role != "image" {
+				fmt.Fprintf(&scene, "\n%s", prompt.NamePrefixed(m, characters))
+			}
 		}
-		if !hasRecent {
-			scene.WriteString("\n\nRecent conversation:")
-			hasRecent = true
-		}
-		fmt.Fprintf(&scene, "\n%s", prompt.NamePrefixed(m, characters))
 	}
-	scene.WriteString("\n\nWrite the image prompt now.")
+	scene.WriteString("\n\nDescribe the scene as JSON now.")
 	return []llmclient.Message{
 		{Role: "system", Content: system},
 		{Role: "user", Content: scene.String()},
