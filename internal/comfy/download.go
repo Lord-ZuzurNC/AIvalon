@@ -65,11 +65,17 @@ func allowRedirect(req *http.Request, via []*http.Request) error {
 		if (host == origin && allowedDownload(u)) ||
 			(origin == "github.com" && host == "release-assets.githubusercontent.com") ||
 			(origin == "api.github.com" && host == "codeload.github.com" && strings.HasPrefix(u.Path, "/Comfy-Org/ComfyUI/")) ||
-			(origin == "huggingface.co" && (host == "cas-bridge.xethub.hf.co" || host == "cdn-lfs.huggingface.co" || strings.HasSuffix(host, ".cdn-lfs.huggingface.co"))) {
+			(origin == "huggingface.co" && huggingFaceCDN(host)) {
 			return nil
 		}
 	}
 	return errors.New("download redirect is outside the allowed origins")
+}
+
+// huggingFaceCDN: Hugging Face serves files from its own CDN hosts (xet, LFS);
+// the sha256 check still guards what is written.
+func huggingFaceCDN(host string) bool {
+	return host == "cdn-lfs.huggingface.co" || strings.HasSuffix(host, ".cdn-lfs.huggingface.co") || strings.HasSuffix(host, ".hf.co")
 }
 
 func (realRunner) Download(ctx context.Context, rawURL, dest, checksum string, progress func(int64, int64)) error {
