@@ -20,14 +20,20 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
 
 type ChatHandlers struct {
-	DB   *sql.DB
-	Gate *VaultGate
+	DB    *sql.DB
+	Gate  *VaultGate
+	Comfy interface {
+		Ensure(context.Context) (string, error)
+		Touch()
+		RemoveOutput(imageclient.Output) error
+	}
 
 	replyFailures *chatReplyFailures
 	activeReplies *sync.Map // session ID to activeReply

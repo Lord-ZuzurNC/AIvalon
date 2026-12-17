@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Lord-ZuzurNC/AIvalon/internal/comfy"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
@@ -781,11 +782,26 @@ func TestGenerateRefusedWhileReplyStreams(t *testing.T) {
 	}
 }
 
+type testComfyEngine struct {
+	*comfy.Sidecar
+	url string
+}
+
+func (s testComfyEngine) Ensure(context.Context) (string, error) { return s.url, nil }
+
 func TestVaultedSaveFailureStillDeletesComfyOutput(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
 	png, err := base64.StdEncoding.DecodeString(tinyPNGBase64)
 	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "output", "nested", "scene.png")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, png, 0600); err != nil {
 		t.Fatal(err)
 	}
 	deleted := make(chan string, 1)
@@ -794,10 +810,13 @@ func TestVaultedSaveFailureStillDeletesComfyOutput(t *testing.T) {
 		case "/prompt":
 			fmt.Fprint(w, `{"prompt_id":"scene-1"}`)
 		case "/history/scene-1":
-			fmt.Fprint(w, `{"scene-1":{"outputs":{"8":{"images":[{"filename":"scene.png","type":"output"}]}}}}`)
+			fmt.Fprint(w, `{"scene-1":{"outputs":{"8":{"images":[{"filename":"scene.png","subfolder":"nested","type":"output"}]}}}}`)
 		case "/view":
 			w.Write(png)
 		case "/history":
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("output must still exist when history is deleted: %v", err)
+			}
 			var body struct{ Delete []string }
 			if r.Method == http.MethodPost && json.NewDecoder(r.Body).Decode(&body) == nil && len(body.Delete) == 1 {
 				deleted <- body.Delete[0]
@@ -808,7 +827,7 @@ func TestVaultedSaveFailureStillDeletesComfyOutput(t *testing.T) {
 		}
 	})
 	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{
-		Name: "Comfy", Kind: "image", Provider: "comfyui", Model: "test.safetensors", BaseURL: srv,
+		Name: "Comfy", Kind: "image", Provider: "comfyui", Model: "test.safetensors", BaseURL: "http://unused.test",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -818,7 +837,9 @@ func TestVaultedSaveFailureStillDeletesComfyOutput(t *testing.T) {
 	}
 	gate := NewVaultGate()
 	cookie := unlockedCookie(t, gate) // Authorized to open the chat, but without an encryption key.
-	h := ChatHandlers{DB: f.db, Gate: gate}
+	h := ChatHandlers{DB: f.db, Gate: gate, Comfy: testComfyEngine{
+		Sidecar: comfy.NewSidecar(dir, imagegen.BackendCPU), url: srv,
+	}}
 	startImageJob(t, h, f.session, imageForm(profileID), cookie)
 	w := pollImage(t, h, f.session, cookie)
 	if body := w.Body.String(); w.Header().Get("HX-Redirect") != "" ||
@@ -833,6 +854,9 @@ func TestVaultedSaveFailureStillDeletesComfyOutput(t *testing.T) {
 		}
 	default:
 		t.Error("ComfyUI history was not deleted after the vaulted save failed")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("ComfyUI output remained after failed save: %v", err)
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM messages WHERE session_id = ? AND role = 'image'`, f.session); n != 0 {
 		t.Fatalf("failed save left %d image message(s)", n)

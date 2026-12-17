@@ -53,13 +53,13 @@ type comfyHistoryEntry struct {
 
 // Wait polls for a prompt's result. The history API exposes no sampling steps.
 func (c ComfyClient) Wait(ctx context.Context, promptID string, progress func(done, total int)) (Output, error) {
-	if progress != nil {
-		progress(0, 0)
-	}
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	path := "/history/" + url.PathEscape(promptID)
 	for {
+		if progress != nil {
+			progress(0, 0)
+		}
 		var history map[string]comfyHistoryEntry
 		if err := c.jsonRequest(ctx, http.MethodGet, path, nil, &history); err != nil {
 			return Output{}, err
@@ -117,6 +117,20 @@ func (c ComfyClient) DeleteHistory(ctx context.Context, promptID string) error {
 
 func (c ComfyClient) Healthy(ctx context.Context) bool {
 	return c.jsonRequest(ctx, http.MethodGet, "/system_stats", nil, nil) == nil
+}
+
+// SystemDevice reads the primary compute device from the sidecar's health endpoint.
+func (c ComfyClient) SystemDevice(ctx context.Context) (string, error) {
+	var stats struct {
+		Devices []struct{ Name string }
+	}
+	if err := c.jsonRequest(ctx, http.MethodGet, "/system_stats", nil, &stats); err != nil {
+		return "", err
+	}
+	if len(stats.Devices) == 0 {
+		return "", nil
+	}
+	return stats.Devices[0].Name, nil
 }
 
 func (c ComfyClient) jsonRequest(ctx context.Context, method, path string, body, result any) error {

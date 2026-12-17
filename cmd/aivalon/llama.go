@@ -19,6 +19,7 @@ import (
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/procgroup"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/web"
 )
 
@@ -182,7 +183,7 @@ func startLlama(sqlDB *sql.DB) (*sidecar, *llamaInstance, string) {
 		log.Printf("llama sidecar: per-model context sizes require a newer llama.cpp with --models-preset")
 	}
 	cmd.Stdout, cmd.Stderr = logFile, logFile
-	cmd.SysProcAttr = sidecarSysProcAttr()
+	cmd.SysProcAttr = procgroup.SysProcAttr()
 	if err := cmd.Start(); err != nil {
 		log.Fatalf("FATAL llama sidecar: starting %s: %v", bin, err)
 	}
@@ -274,12 +275,12 @@ func (s *sidecar) stop() {
 	}
 	pid := s.cmd.Process.Pid
 	log.Printf("llama sidecar: stopping process group %d", pid)
-	terminateGroup(s.cmd.Process)
+	procgroup.Terminate(s.cmd.Process)
 	select {
 	case <-s.done:
 	case <-time.After(llamaStopGrace):
 		log.Printf("llama sidecar: still alive after %s, killing", llamaStopGrace)
 	}
-	killGroup(s.cmd.Process)
+	procgroup.Kill(s.cmd.Process)
 	<-s.done
 }

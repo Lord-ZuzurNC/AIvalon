@@ -13,6 +13,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/Lord-ZuzurNC/AIvalon/internal/procgroup"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/web"
 )
 
@@ -306,7 +307,7 @@ func stopInstance(path string, i *instance, verified bool) error {
 		}
 		if ownedLlama {
 			if p, err := os.FindProcess(llama.PID); err == nil {
-				terminateGroup(p)
+				procgroup.Terminate(p)
 				p.Release()
 			}
 		}

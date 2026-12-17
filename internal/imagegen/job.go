@@ -169,7 +169,7 @@ func runJob(ctx context.Context, cancel context.CancelFunc, req Request, release
 		cleanup("interrupting image backend", req.Provider.Interrupt)
 	}
 	if provider, ok := req.Provider.(interface{ cleanup(context.Context) error }); ok {
-		cleanup("deleting image history", provider.cleanup)
+		cleanup("deleting image engine output", provider.cleanup)
 	}
 	cleanup("freeing image backend", req.Provider.Free)
 	if req.UnloadChat {

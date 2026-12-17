@@ -2,6 +2,7 @@ package imagegen
 
 import (
 	"context"
+	"errors"
 	"math/rand/v2"
 	"time"
 
@@ -17,14 +18,20 @@ type Provider interface {
 }
 
 type comfyProvider struct {
-	ensure   func(context.Context) (string, error)
-	touch    func()
-	client   imageclient.ComfyClient
-	promptID string
+	ensure       func(context.Context) (string, error)
+	touch        func()
+	removeOutput func(imageclient.Output) error
+	client       imageclient.ComfyClient
+	promptID     string
+	output       imageclient.Output
 }
 
 func NewComfyProvider(ensure func(context.Context) (baseURL string, err error), touch func()) Provider {
-	return &comfyProvider{ensure: ensure, touch: touch}
+	return NewComfyProviderWithOutputCleanup(ensure, touch, nil)
+}
+
+func NewComfyProviderWithOutputCleanup(ensure func(context.Context) (string, error), touch func(), removeOutput func(imageclient.Output) error) Provider {
+	return &comfyProvider{ensure: ensure, touch: touch, removeOutput: removeOutput}
 }
 
 func (p *comfyProvider) Generate(ctx context.Context, sc Scene, st Settings, progress func(int, int)) ([]byte, int64, error) {
@@ -57,23 +64,37 @@ func (p *comfyProvider) Generate(ctx context.Context, sc Scene, st Settings, pro
 	if err != nil {
 		return nil, 0, err
 	}
-	output, err := p.client.Wait(ctx, p.promptID, progress)
+	output, err := p.client.Wait(ctx, p.promptID, func(done, total int) {
+		if p.touch != nil {
+			p.touch()
+		}
+		if progress != nil {
+			progress(done, total)
+		}
+	})
 	if err != nil {
 		return nil, 0, err
 	}
+	p.output = output
 	img, err := p.client.Fetch(ctx, output)
 	return img, st.Seed, err
 }
 
 // cleanup keeps the prompt ID available for interruption and deletes the
-// history after the job has attempted to save the image.
+// history and PNG after the job has attempted to save the image.
 func (p *comfyProvider) cleanup(ctx context.Context) error {
 	if p.promptID == "" {
 		return nil
 	}
 	id := p.promptID
 	p.promptID = ""
-	return p.client.DeleteHistory(ctx, id)
+	err := p.client.DeleteHistory(ctx, id)
+	output := p.output
+	p.output = imageclient.Output{}
+	if p.removeOutput != nil && output.Filename != "" {
+		err = errors.Join(err, p.removeOutput(output))
+	}
+	return err
 }
 
 func (p *comfyProvider) Free(ctx context.Context) error {

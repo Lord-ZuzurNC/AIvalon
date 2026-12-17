@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package procgroup
 
 import (
 	"os"
@@ -16,10 +16,10 @@ import (
 // it spawned (router mode's per-model instances), which can be orphaned.
 // A real fix needs `taskkill /T /F /PID <pid>` or a job object with
 // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE — neither is implemented here.
-func sidecarSysProcAttr() *syscall.SysProcAttr {
+func SysProcAttr() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
 }
 
 // No graceful signal on Windows; both steps are a hard kill of the leader only.
-func terminateGroup(p *os.Process) { p.Kill() }
-func killGroup(p *os.Process)      { p.Kill() }
+func Terminate(p *os.Process) { p.Kill() }
+func Kill(p *os.Process)      { p.Kill() }

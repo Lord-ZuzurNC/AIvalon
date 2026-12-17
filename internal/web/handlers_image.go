@@ -99,7 +99,7 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 		profileID, _ = strconv.ParseInt(r.PostForm.Get("backend_profile_id"), 10, 64)
 	}
 	profile, err := db.GetBackendProfile(h.DB, profileID)
-	if err != nil || profile.Kind != "image" {
+	if err != nil || profile.Kind != "image" || (profile.Provider == "comfyui" && h.Comfy == nil) {
 		fail("chat.image_model_invalid")
 		return
 	}
@@ -110,7 +110,7 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 	settings := resolveImageSettings(profile, preset, models)
 	chatProfile, _ := db.GetBackendProfile(h.DB, session.BackendProfileID)
 	req := imagegen.Request{
-		SessionID: session.ID, Scene: scene, Settings: settings, Provider: newImageProvider(profile),
+		SessionID: session.ID, Scene: scene, Settings: settings, Provider: h.newImageProvider(profile),
 	}
 	if db.IsBundledLlama(chatProfile) {
 		req.UnloadChat, req.ChatBaseURL, req.ChatModel = true, chatProfile.BaseURL, chatProfile.Model
@@ -187,16 +187,11 @@ func sceneFromReview(form url.Values) imagegen.Scene {
 	return scene
 }
 
-func newImageProvider(profile db.BackendProfile) imagegen.Provider {
-	if profile.Provider == "comfyui" {
-		return imagegen.NewComfyProvider(func(context.Context) (string, error) {
-			if strings.TrimSpace(profile.BaseURL) == "" {
-				return "", errors.New("the ComfyUI profile has no base URL")
-			}
-			return profile.BaseURL, nil
-		}, func() {})
+func (h ChatHandlers) newImageProvider(profile db.BackendProfile) imagegen.Provider {
+	if profile.Provider != "comfyui" {
+		return imagegen.NewA1111Provider(profile)
 	}
-	return imagegen.NewA1111Provider(profile)
+	return imagegen.NewComfyProviderWithOutputCleanup(h.Comfy.Ensure, h.Comfy.Touch, h.Comfy.RemoveOutput)
 }
 
 func resolveImageSettings(profile db.BackendProfile, preset db.ImagePreset, models []imagegen.ImageModel) imagegen.Settings {

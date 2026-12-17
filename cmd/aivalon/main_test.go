@@ -14,7 +14,7 @@ func TestLLMsRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := (&sidecar{}).gate(newMux(nil))
+	handler := (&sidecar{}).gate(newMux(nil, nil))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))
 

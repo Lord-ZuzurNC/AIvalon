@@ -21,8 +21,10 @@ import (
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/airena"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/catalogue"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/comfy"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/web"
 )
 
@@ -123,7 +125,15 @@ func serve(listener net.Listener) int {
 	defer inst.remove(path)
 	defer llama.stop()
 
-	mux := newMux(sqlDB)
+	var imageEngine *comfy.Sidecar
+	if !demo {
+		imageEngine = comfy.NewSidecar(filepath.Join(filepath.Dir(dbPath), "comfyui"), "")
+		defer func() {
+			imagegen.Cancel()
+			imageEngine.Stop()
+		}()
+	}
+	mux := newMux(sqlDB, imageEngine)
 	inst.register(mux, func() bool { return llamaHealthy(health) }, cancel)
 	app := withLanguage(sqlDB)(llama.gate(mux))
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +202,7 @@ func openBrowser(url string) {
 	}
 }
 
-func newMux(sqlDB *sql.DB) *http.ServeMux {
+func newMux(sqlDB *sql.DB, imageEngine *comfy.Sidecar) *http.ServeMux {
 	mux := http.NewServeMux()
 	vaultGate := web.NewVaultGate()
 	importCache := web.NewImportCache()
@@ -294,6 +304,9 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	mux.HandleFunc("POST /characters/{id}/images/{imageID}/delete", character.DeleteImage)
 
 	chat := web.NewChatHandlers(sqlDB, vaultGate)
+	if imageEngine != nil {
+		chat.Comfy = imageEngine
+	}
 	mux.HandleFunc("GET /chat", chat.List)
 	mux.HandleFunc("POST /chat", chat.Create)
 	mux.HandleFunc("GET /chat/{id}", chat.Show)
