@@ -1,0 +1,146 @@
+package web
+
+import (
+	"fmt"
+	"runtime"
+
+	"github.com/Lord-ZuzurNC/AIvalon/internal/comfy"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
+)
+
+templ imageInstallPanel(v imageInstallView) {
+	<section id="image-install-settings"
+		if v.busy {
+			hx-get="/settings/image/progress" hx-trigger="every 1s" hx-swap="outerHTML"
+		}
+	>
+		if v.errKey != "" {
+			<p>{ i18n.T(ctx, v.errKey) }</p>
+		} else if v.busy {
+			@imageInstallStatus(v.progress)
+		} else {
+			if v.showFinished {
+				@imageInstallStatus(v.progress)
+			}
+			<p><strong>{ i18n.T(ctx, "image_settings.machine") }</strong> { v.specs.String() }</p>
+			if v.hasState {
+				<p><strong>{ i18n.T(ctx, "image_settings.backend") }</strong> { imageBackendLabel(ctx, v.backend) }</p>
+			}
+			if len(v.installed) > 0 {
+				<h2>{ i18n.T(ctx, "image_settings.installed_models") }</h2>
+				<ul>
+					for _, model := range v.installed {
+						<li>
+							<p><strong>{ model.Name }</strong><br/>{ i18n.T(ctx, "image_settings.license", "license", model.License) }</p>
+							<form method="post" action={ templ.URL(imageModelDeleteURL(model.ID)) }>
+								<button type="submit" class="secondary">{ i18n.T(ctx, "image_settings.remove_model") }</button>
+							</form>
+						</li>
+					}
+				</ul>
+			}
+			if len(v.options) > 0 {
+				<form method="post"
+					if v.ready {
+						action="/settings/image/models"
+					} else {
+						action="/settings/image/install"
+					}
+				>
+					if !v.hasState {
+						<label>
+							{ i18n.T(ctx, "image_settings.backend") }
+							<select name="backend" hx-get="/settings/image/progress" hx-trigger="change" hx-target="#image-model-options" hx-swap="outerHTML">
+								for _, backend := range imageBackends {
+									<option value={ string(backend) } selected?={ v.backend == backend }>{ imageBackendLabel(ctx, backend) }</option>
+								}
+							</select>
+						</label>
+					} else if !v.ready {
+						<input type="hidden" name="backend" value={ string(v.backend) }/>
+					}
+					@imageModelChoices(v)
+					if !v.engineInstalled {
+						<p>{ i18n.T(ctx, "image_settings.engine_download") }</p>
+					}
+					<p>{ i18n.T(ctx, "image_settings.internet") }</p>
+					if v.ready {
+						<button type="submit">{ i18n.T(ctx, "image_settings.add_model") }</button>
+					} else {
+						<button type="submit">{ i18n.T(ctx, "image_settings.install") }</button>
+					}
+				</form>
+			} else {
+				<p>{ i18n.T(ctx, "image_settings.tier_" + string(v.tier)) }</p>
+				<p>{ i18n.T(ctx, "image_settings.no_models") }</p>
+			}
+			if v.hasState {
+				<form method="post" action="/settings/image/remove" class="inline-form">
+					<button type="submit" class="button-danger" data-open-dialog="remove-image-install-dialog" aria-haspopup="dialog">{ i18n.T(ctx, "image_settings.remove") }</button>
+				</form>
+				@removeImageInstallDialog("")
+			}
+		}
+	</section>
+}
+
+templ imageModelChoices(v imageInstallView) {
+	<div id="image-model-options">
+		<p>{ i18n.T(ctx, "image_settings.tier_" + string(v.tier)) }</p>
+		if runtime.GOOS == "windows" && v.backend == imagegen.BackendAMD {
+			<p>{ i18n.T(ctx, "image_settings.amd_preview") }</p>
+		}
+		<fieldset>
+			<legend>{ i18n.T(ctx, "image_settings.model") }</legend>
+			for i, model := range v.options {
+				<label class="image-model-choice">
+					<input type="radio" name="model" value={ model.ID } checked?={ i == 0 } required/>
+					<span>
+						<strong>{ model.Name }</strong>
+						if model.Default {
+							<br/>{ i18n.T(ctx, "image_settings.recommended") }
+						}
+						<br/>{ i18n.T(ctx, "image_settings.license", "license", model.License) }
+						<br/>{ imageModelDownload(ctx, model, v.engineInstalled) }
+					</span>
+				</label>
+			}
+		</fieldset>
+	</div>
+}
+
+templ imageInstallStatus(p comfy.InstallProgress) {
+	<div role="status" aria-live="polite">
+		if !p.Finished {
+			<p>
+				if p.Step == "" {
+					{ i18n.T(ctx, "image_settings.starting") }
+				} else {
+					{ i18n.T(ctx, "image_settings.step_" + string(p.Step)) }
+				}
+			</p>
+			if p.Total > 0 {
+				<progress value={ fmt.Sprint(p.Done) } max={ fmt.Sprint(p.Total) } aria-label={ i18n.T(ctx, "image_settings.download_progress") }></progress>
+			}
+		} else if p.Err != "" {
+			<p>{ i18n.T(ctx, "image_settings.install_failed") }</p>
+			<details>
+				<summary>{ i18n.T(ctx, "chat.technical_details") }</summary>
+				<p class="technical-details">{ p.Err }</p>
+			</details>
+		} else {
+			<p>{ i18n.T(ctx, "image_settings.install_finished") }</p>
+		}
+	</div>
+}
+
+templ removeImageInstallDialog(cancelHref string) {
+	@actionConfirmationDialog("remove-image-install", "", "image_settings.remove", "image_settings.remove_warning", "image_settings.remove", "/settings/image/remove", cancelHref)
+}
+
+templ removeImageInstallConfirmPage() {
+	@Layout(i18n.T(ctx, "image_settings.remove"), "settings") {
+		@removeImageInstallDialog(imageSettingsURL)
+	}
+}

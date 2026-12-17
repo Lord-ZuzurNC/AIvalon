@@ -29,6 +29,8 @@ type Installer struct {
 	Backend imagegen.GPUBackend
 	Model   imagegen.ImageModel
 	Runner  Runner
+	// OnSuccess runs before the background job publishes completion.
+	OnSuccess func() error
 }
 
 type InstallStep string
@@ -271,7 +273,6 @@ func StartInstall(i Installer) error {
 	installJob.progress = InstallProgress{}
 	installJob.Unlock()
 	go func() {
-		defer installMu.Unlock()
 		err := i.run(context.Background(), func(step InstallStep) {
 			installJob.Lock()
 			installJob.progress = InstallProgress{Step: step}
@@ -281,12 +282,16 @@ func StartInstall(i Installer) error {
 			installJob.progress.Done, installJob.progress.Total = done, total
 			installJob.Unlock()
 		})
+		if err == nil && i.OnSuccess != nil {
+			err = i.OnSuccess()
+		}
 		installJob.Lock()
 		defer installJob.Unlock()
 		installJob.progress.Finished = true
 		if err != nil {
 			installJob.progress.Err = err.Error()
 		}
+		installMu.Unlock()
 	}()
 	return nil
 }

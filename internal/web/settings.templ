@@ -40,6 +40,7 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 			@tabButton("settings", "persona", i18n.T(ctx, "settings.tab_persona"), activeTab == "persona")
 			@tabButton("settings", "prompt", i18n.T(ctx, "settings.tab_prompt"), activeTab == "prompt")
 			@tabButton("settings", "imports", i18n.T(ctx, "settings.tab_imports"), activeTab == "imports")
+			@tabButton("settings", "image", i18n.T(ctx, "settings.tab_image"), activeTab == "image")
 			@tabButton("settings", "image-presets", i18n.T(ctx, "settings.tab_image_presets"), activeTab == "image-presets")
 		</div>
 
@@ -151,6 +152,10 @@ templ SettingsPageBody(profiles []db.BackendProfile, editing *db.BackendProfile,
 
 		<div data-tab-panel="imports" role="tabpanel" id="settings-panel-imports" aria-labelledby="settings-tab-imports" tabindex="0" hidden?={ activeTab != "imports" }>
 			@importWhitelistForm(appSettings.PNGImportWhitelist)
+		</div>
+
+		<div data-tab-panel="image" role="tabpanel" id="settings-panel-image" aria-labelledby="settings-tab-image" tabindex="0" hidden?={ activeTab != "image" }>
+			@imageInstallPanel(state.image)
 		</div>
 
 		<div data-tab-panel="image-presets" role="tabpanel" id="settings-panel-image-presets" aria-labelledby="settings-tab-image-presets" tabindex="0" hidden?={ activeTab != "image-presets" }>
@@ -312,7 +317,7 @@ templ backendProfileForm(editing *db.BackendProfile) {
 		contextMin = "1024"
 	}
 	}}
-	<form method="post" action={ templ.URL(action) }>
+	<form method="post" action={ templ.URL(action) } hx-on:change="if (event.target.name === 'kind' || event.target.name === 'provider') this.elements.base_url.required = this.elements.kind.value !== 'image' || this.elements.provider.value !== 'comfyui'">
 		<input type="hidden" name="id" value={ idStr }/>
 		<label>
 			{ i18n.T(ctx, "settings.field_name") }
@@ -337,7 +342,7 @@ templ backendProfileForm(editing *db.BackendProfile) {
         </fieldset>
 		<label>
 			{ i18n.T(ctx, "settings.field_base_url") }
-			<input type="url" name="base_url" value={ baseURL } placeholder="http://127.0.0.1:11434/v1" required="required"/>
+			<input type="url" name="base_url" value={ baseURL } placeholder="http://127.0.0.1:11434/v1" required?={ kind != "image" || provider != "comfyui" }/>
 		</label>
 		<div id="model-field">
 			@modelFieldInput(model)

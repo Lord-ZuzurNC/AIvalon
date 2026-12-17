@@ -255,12 +255,26 @@ func newMux(sqlDB *sql.DB, imageEngine *comfy.Sidecar) *http.ServeMux {
 	}
 	airena.UserResults = filepath.Join(filepath.Dir(dbPath), "airena-user-results.json")
 	settings := web.SettingsHandlers{DB: sqlDB, Catalogue: models, ModelsDir: modelsDir}
+	if imageEngine != nil {
+		imageModels, err := imagegen.LoadImageCatalogue("web/static/models/image-catalogue.json")
+		if err != nil {
+			log.Printf("image catalogue: %v", err)
+		}
+		settings.ImageInstall = &web.ImageInstallSettings{
+			Dir: filepath.Join(filepath.Dir(dbPath), "comfyui"), Models: imageModels, StopSidecar: imageEngine.Stop,
+		}
+	}
 	if err := settings.LoadReference("web/static/models/airena-results.json"); err != nil {
 		log.Printf("AIrena reference results: %v", err)
 	}
 	mux.HandleFunc("GET /settings/models", settings.ModelCatalogue)
 	mux.HandleFunc("GET /settings/model-card", settings.ModelCard)
 	mux.HandleFunc("GET /settings", settings.List)
+	mux.HandleFunc("POST /settings/image/install", settings.InstallImage)
+	mux.HandleFunc("GET /settings/image/progress", settings.ImageInstallProgress)
+	mux.HandleFunc("POST /settings/image/models", settings.AddImageModel)
+	mux.HandleFunc("POST /settings/image/models/{id}/delete", settings.DeleteImageModel)
+	mux.HandleFunc("POST /settings/image/remove", settings.RemoveImageInstall)
 	mux.HandleFunc("GET /airena", settings.AIrena)
 	mux.HandleFunc("POST /airena/start", settings.AIrenaStart)
 	mux.HandleFunc("POST /airena/judge", settings.AIrenaJudge)

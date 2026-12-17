@@ -2084,6 +2084,23 @@ body.chat-screen main {
 	overflow-wrap: anywhere;
 }
 
+#settings-tab-image,
+#image-install-settings :is(button, select, [role="button"], summary),
+.image-model-choice {
+	min-height: 44px;
+}
+
+.image-model-choice {
+	display: flex;
+	align-items: baseline;
+	gap: 0.75rem;
+	overflow-wrap: anywhere;
+}
+
+.image-model-choice input {
+	flex: none;
+}
+
 .technical-details {
 	white-space: normal;
 	overflow-wrap: anywhere;

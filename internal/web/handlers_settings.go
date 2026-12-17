@@ -21,10 +21,11 @@ import (
 // *sql.DB, so a small receiver is less repetition than threading it through
 // every function signature.
 type SettingsHandlers struct {
-	DB        *sql.DB
-	Catalogue catalogue.Catalogue
-	ModelsDir string
-	Reference ReferenceResults
+	DB           *sql.DB
+	Catalogue    catalogue.Catalogue
+	ModelsDir    string
+	Reference    ReferenceResults
+	ImageInstall *ImageInstallSettings
 }
 
 func (h SettingsHandlers) ModelCard(w http.ResponseWriter, r *http.Request) {
@@ -288,7 +289,7 @@ func (h SettingsHandlers) updateAppSettings(w http.ResponseWriter, r *http.Reque
 
 func settingsTab(tab string) string {
 	switch tab {
-	case "persona", "prompt", "imports", "image-presets":
+	case "persona", "prompt", "imports", "image", "image-presets":
 		return tab
 	default:
 		return "profiles"
@@ -302,6 +303,7 @@ func settingsSavedURL(tab string) string {
 type settingsPageState struct {
 	tab                  string
 	saved, invalidBudget bool
+	image                imageInstallView
 }
 
 // imageProfiles filters to backend profiles an image preset (or the
@@ -344,6 +346,7 @@ func (h SettingsHandlers) render(w http.ResponseWriter, r *http.Request, editing
 	}
 	query := r.URL.Query()
 	state := settingsPageState{tab: settingsTab(query.Get("tab")), saved: query.Get("saved") == "1"}
+	state.image = h.imageInstallView("", query.Get("install") == "1")
 	if invalidBudget {
 		state = settingsPageState{tab: "prompt", invalidBudget: true}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

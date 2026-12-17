@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
@@ -18,6 +19,21 @@ type installState struct {
 	Completed       map[InstallStep]bool `json:"completed"`
 	InstalledModels []string             `json:"installed_models"`
 	Device          string               `json:"device,omitempty"`
+}
+
+type Installation struct {
+	Backend         imagegen.GPUBackend
+	InstalledModels []string
+	EngineInstalled bool
+	Ready           bool
+}
+
+func ReadInstallation(dir string) (Installation, error) {
+	state, err := readState(dir)
+	return Installation{
+		Backend: state.Backend, InstalledModels: state.InstalledModels,
+		EngineInstalled: state.Completed[StepRequirements], Ready: state.Completed[StepSmoke],
+	}, err
 }
 
 func readState(dir string) (installState, error) {
@@ -45,6 +61,28 @@ func (s installState) write(dir string) error {
 
 // Serialize install and removal so an incomplete operation cannot overwrite state.
 var installMu sync.Mutex
+
+func RemoveModel(dir string, model imagegen.ImageModel) error {
+	if !installMu.TryLock() {
+		return errors.New("ComfyUI installation is running")
+	}
+	defer installMu.Unlock()
+	if !filepath.IsLocal(model.File) || filepath.Base(model.File) != model.File {
+		return errors.New("invalid ComfyUI checkpoint filename")
+	}
+	state, err := readState(dir)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(state.InstalledModels, model.ID) {
+		return nil
+	}
+	if err := os.Remove(filepath.Join(dir, "models", "checkpoints", model.File)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	state.InstalledModels = slices.DeleteFunc(state.InstalledModels, func(id string) bool { return id == model.ID })
+	return state.write(dir)
+}
 
 func Remove(dir string) error {
 	if !installMu.TryLock() {
