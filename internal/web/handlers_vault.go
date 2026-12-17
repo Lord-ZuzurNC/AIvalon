@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"sync"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
@@ -15,6 +16,9 @@ type VaultHandlers struct {
 	DB   *sql.DB
 	Gate *VaultGate
 }
+
+// Keep chat vault moves and generated image saves from interleaving file writes.
+var sessionVaultMoveMu sync.Mutex
 
 // Show renders whichever of two states applies: no PIN configured yet
 // (setup form, with a freshly generated salt), or a PIN entry form
@@ -441,6 +445,10 @@ func (h VaultHandlers) MoveIn(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
+	if kindKey == "chats" {
+		sessionVaultMoveMu.Lock()
+		defer sessionVaultMoveMu.Unlock()
+	}
 	if err := kind.set(h.DB, id, true); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -503,6 +511,10 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Gate.recordSuccess()
+	if kindKey == "chats" {
+		sessionVaultMoveMu.Lock()
+		defer sessionVaultMoveMu.Unlock()
+	}
 	if err := kind.set(h.DB, id, false); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

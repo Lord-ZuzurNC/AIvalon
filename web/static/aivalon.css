@@ -636,7 +636,22 @@ dialog::backdrop {
 .chat-input-toolbar {
 	display: flex;
 	justify-content: flex-start;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.6rem;
 	margin-bottom: 0.4rem;
+}
+
+#image-result:has([data-image-running]) + #image-review-form {
+	display: none;
+}
+
+#image-review-form .test-row {
+	flex-wrap: wrap;
+}
+
+#image-result small {
+	overflow-wrap: anywhere;
 }
 
 .icon-button {

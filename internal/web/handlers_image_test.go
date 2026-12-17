@@ -16,41 +16,54 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 )
 
 const tinyPNGBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
-// mockA1111 answers txt2img with imageB64 and seed 4242 in info; the
-// returned func reports the body of the last txt2img request it
-// received. Also answers unload-checkpoint (GenerateImage calls it
-// right after a successful generation, see UnloadCheckpoint) with a
-// bare 200 so it doesn't get mistaken for — or overwrite — the
-// txt2img body callers are asserting against.
-func mockA1111(t *testing.T, imageB64 string) (*httptest.Server, func() imageclient.GenerationParams) {
+// stubImageBackend serves backend HTTP requests without opening a listening socket.
+func stubImageBackend(t *testing.T, host string, handler http.HandlerFunc) string {
+	t.Helper()
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	http.DefaultTransport = replyTestTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != host {
+			return original.RoundTrip(r)
+		}
+		w := httptest.NewRecorder()
+		handler(w, r)
+		return w.Result(), nil
+	})
+	return "http://" + host
+}
+
+func mockA1111(t *testing.T, host, imageB64 string) (string, func() imageclient.GenerationParams) {
 	t.Helper()
 	var (
 		mu   sync.Mutex
 		last imageclient.GenerationParams
 	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/sdapi/v1/unload-checkpoint" {
+	baseURL := stubImageBackend(t, host, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/sdapi/v1/unload-checkpoint":
 			json.NewEncoder(w).Encode(map[string]any{})
-			return
+		case "/sdapi/v1/txt2img":
+			var got imageclient.GenerationParams
+			json.NewDecoder(r.Body).Decode(&got)
+			mu.Lock()
+			last = got
+			mu.Unlock()
+			json.NewEncoder(w).Encode(map[string]any{"images": []string{imageB64}, "info": `{"seed":4242}`})
+		default:
+			http.NotFound(w, r)
 		}
-		var got imageclient.GenerationParams
-		json.NewDecoder(r.Body).Decode(&got)
-		mu.Lock()
-		last = got
-		mu.Unlock()
-		info, _ := json.Marshal(map[string]any{"seed": 4242})
-		json.NewEncoder(w).Encode(map[string]any{"images": []string{imageB64}, "info": string(info)})
-	}))
-	t.Cleanup(srv.Close)
-	return srv, func() imageclient.GenerationParams {
+	})
+	return baseURL, func() imageclient.GenerationParams {
 		mu.Lock()
 		defer mu.Unlock()
 		return last
@@ -75,14 +88,14 @@ func postForm(h http.HandlerFunc, sessionID int64, form url.Values) *httptest.Re
 func TestGenerateImageEndToEnd(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir()) // uploads land under ./web/static/uploads
-	srv, _ := mockA1111(t, tinyPNGBase64)
-	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv.URL})
+	srv, _ := mockA1111(t, "forge.test", tinyPNGBase64)
+	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := ChatHandlers{DB: f.db}
 
-	w := postForm(h.GenerateImage, f.session, imageForm(profileID))
+	w := generateAndPollImage(t, h, f.session, imageForm(profileID))
 	if got := w.Header().Get("HX-Redirect"); got != fmt.Sprintf("/chat/%d", f.session) {
 		t.Fatalf("HX-Redirect = %q, body: %s", got, w.Body.String())
 	}
@@ -143,11 +156,11 @@ func TestGenerateImageEndToEnd(t *testing.T) {
 func TestGenerateImageRejectsNonImageBytes(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
-	srv, _ := mockA1111(t, base64.StdEncoding.EncodeToString([]byte("<html>definitely not a png</html>")))
-	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv.URL})
+	srv, _ := mockA1111(t, "forge.test", base64.StdEncoding.EncodeToString([]byte("<html>definitely not a png</html>")))
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv})
 	before := f.count(t, `SELECT COUNT(*) FROM messages WHERE session_id = ?`, f.session)
 
-	w := postForm(ChatHandlers{DB: f.db}.GenerateImage, f.session, imageForm(profileID))
+	w := generateAndPollImage(t, ChatHandlers{DB: f.db}, f.session, imageForm(profileID))
 	if w.Header().Get("HX-Redirect") != "" || !strings.Contains(w.Body.String(), "unsupported image type") {
 		t.Fatalf("want writeImageToDisk's sniffing rejection; got redirect %q body %s", w.Header().Get("HX-Redirect"), w.Body.String())
 	}
@@ -277,12 +290,12 @@ func TestSettingsImagePresetCRUD(t *testing.T) {
 func TestGenerateImageUsesSessionPreset(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
-	srv, received := mockA1111(t, tinyPNGBase64)
-	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv.URL})
+	srv, received := mockA1111(t, "forge.test", tinyPNGBase64)
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv})
 	chat := ChatHandlers{DB: f.db}
 	generate := func(step string) imageclient.GenerationParams {
 		t.Helper()
-		if w := postForm(chat.GenerateImage, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
+		if w := generateAndPollImage(t, chat, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
 			t.Fatalf("%s: generation failed: %s", step, w.Body.String())
 		}
 		return received()
@@ -394,7 +407,7 @@ func TestGenerateImageUnloadsCheckpointAfterSuccess(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
 	var unloadCalls int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := stubImageBackend(t, "forge.test", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/sdapi/v1/unload-checkpoint" {
 			atomic.AddInt32(&unloadCalls, 1)
 			json.NewEncoder(w).Encode(map[string]any{})
@@ -402,12 +415,11 @@ func TestGenerateImageUnloadsCheckpointAfterSuccess(t *testing.T) {
 		}
 		info, _ := json.Marshal(map[string]any{"seed": 4242})
 		json.NewEncoder(w).Encode(map[string]any{"images": []string{tinyPNGBase64}, "info": string(info)})
-	}))
-	t.Cleanup(srv.Close)
-	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv.URL})
+	})
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv})
 	h := ChatHandlers{DB: f.db}
 
-	if w := postForm(h.GenerateImage, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
+	if w := generateAndPollImage(t, h, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
 		t.Fatalf("generation failed: %s", w.Body.String())
 	}
 	if n := atomic.LoadInt32(&unloadCalls); n != 1 {
@@ -422,19 +434,18 @@ func TestGenerateImageUnloadsCheckpointAfterSuccess(t *testing.T) {
 func TestGenerateImageUnloadFailureDoesntFailTheRequest(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := stubImageBackend(t, "forge.test", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/sdapi/v1/unload-checkpoint" {
 			http.Error(w, "no such endpoint", http.StatusNotFound)
 			return
 		}
 		info, _ := json.Marshal(map[string]any{"seed": 4242})
 		json.NewEncoder(w).Encode(map[string]any{"images": []string{tinyPNGBase64}, "info": string(info)})
-	}))
-	t.Cleanup(srv.Close)
-	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv.URL})
+	})
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv})
 	h := ChatHandlers{DB: f.db}
 
-	if w := postForm(h.GenerateImage, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
+	if w := generateAndPollImage(t, h, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
 		t.Fatalf("a 404 on unload must not fail the already-successful generation: %s", w.Body.String())
 	}
 }
@@ -555,10 +566,10 @@ func TestDescribeSceneFallsBackAfterTwoBadReplies(t *testing.T) {
 func TestGenerateImageUsesPresetLinkedBackend(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
-	realSrv, realReceived := mockA1111(t, tinyPNGBase64)
-	staleSrv, staleReceived := mockA1111(t, tinyPNGBase64)
-	real, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge-Juggernaut", Kind: "image", BaseURL: realSrv.URL, Model: "Juggernaut-XL_v9.safetensors"})
-	stale, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge-Pony", Kind: "image", BaseURL: staleSrv.URL, Model: "ponyDiffusionV6XL.safetensors"})
+	realSrv, realReceived := mockA1111(t, "forge.test", tinyPNGBase64)
+	staleSrv, staleReceived := mockA1111(t, "stale-forge.test", tinyPNGBase64)
+	real, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge-Juggernaut", Kind: "image", BaseURL: realSrv, Model: "Juggernaut-XL_v9.safetensors"})
+	stale, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge-Pony", Kind: "image", BaseURL: staleSrv, Model: "ponyDiffusionV6XL.safetensors"})
 
 	preset := db.ImagePreset{Name: "Realistic2", Steps: 30, CFGScale: 6, Width: 512, Height: 768, SamplerName: "DPM++ 2M Karras", Seed: -1, BackendProfileID: real}
 	preset.ID, _ = db.CreateImagePreset(f.db, preset)
@@ -570,7 +581,7 @@ func TestGenerateImageUsesPresetLinkedBackend(t *testing.T) {
 	// hidden/selected value from before the preset was linked — and it
 	// must be ignored.
 	chat := ChatHandlers{DB: f.db}
-	if w := postForm(chat.GenerateImage, f.session, imageForm(stale)); w.Header().Get("HX-Redirect") == "" {
+	if w := generateAndPollImage(t, chat, f.session, imageForm(stale)); w.Header().Get("HX-Redirect") == "" {
 		t.Fatalf("generation failed: %s", w.Body.String())
 	}
 
@@ -587,8 +598,8 @@ func TestGenerateImageUsesPresetLinkedBackend(t *testing.T) {
 func TestGenerateImageMissingPresetFallsBack(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
-	srv, received := mockA1111(t, tinyPNGBase64)
-	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv.URL})
+	srv, received := mockA1111(t, "forge.test", tinyPNGBase64)
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv})
 	// PRAGMA is per-connection: pin one, and re-enable FKs before it
 	// goes back to the pool.
 	conn, err := f.db.Conn(context.Background())
@@ -602,10 +613,356 @@ func TestGenerateImageMissingPresetFallsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := postForm(ChatHandlers{DB: f.db}.GenerateImage, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
+	if w := generateAndPollImage(t, ChatHandlers{DB: f.db}, f.session, imageForm(profileID)); w.Header().Get("HX-Redirect") == "" {
 		t.Fatalf("generation failed: %s", w.Body.String())
 	}
 	if got := received(); got.Steps != 20 || got.SamplerName != "Euler a" || got.Prompt != "a castle on a hill" {
 		t.Fatalf("backend got %+v, want defaults", got)
+	}
+}
+
+func generateAndPollImage(t *testing.T, h ChatHandlers, sessionID int64, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	startImageJob(t, h, sessionID, form, nil)
+	return pollImage(t, h, sessionID, nil)
+}
+
+func startImageJob(t *testing.T, h ChatHandlers, sessionID int64, form url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	t.Cleanup(func() {
+		if p, ok := imagegen.Status(); ok && p.SessionID == sessionID && imageJobRunning(p.Step) {
+			imagegen.CancelSession(sessionID)
+			waitForImageJob(t, sessionID)
+		}
+	})
+	r := httptest.NewRequest("POST", "/x", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("HX-Request", "true")
+	r.SetPathValue("id", fmt.Sprint(sessionID))
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	h.GenerateImage(w, r)
+	if !strings.Contains(w.Body.String(), `hx-trigger="every 1s"`) {
+		t.Fatalf("generation did not start: %s", w.Body.String())
+	}
+	return w
+}
+
+func waitForImageJob(t *testing.T, sessionID int64) imagegen.Progress {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		p, ok := imagegen.Status()
+		if ok && p.SessionID == sessionID {
+			switch p.Step {
+			case imagegen.StepDone, imagegen.StepFailed, imagegen.StepCancelled:
+				return p
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("image job for session %d did not finish: %+v", sessionID, p)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func pollImage(t *testing.T, h ChatHandlers, sessionID int64, cookie *http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	waitForImageJob(t, sessionID)
+	return imageProgressResponse(h, sessionID, cookie)
+}
+
+func imageProgressResponse(h ChatHandlers, sessionID int64, cookie *http.Cookie) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", "/x", nil)
+	r.SetPathValue("id", fmt.Sprint(sessionID))
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	h.ImageProgress(w, r)
+	return w
+}
+
+func TestGenerateStartsJobFromReviewForm(t *testing.T) {
+	f := newFixture(t)
+	t.Chdir(t.TempDir())
+	srv, received := mockA1111(t, "forge.test", tinyPNGBase64)
+	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge", Kind: "image", BaseURL: srv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := ChatHandlers{DB: f.db}
+	w := startImageJob(t, h, f.session, url.Values{
+		"backend_profile_id": {fmt.Sprint(profileID)},
+		"background":         {"a castle"}, "shot": {"wide shot"},
+		"name": {"Mira", "Arthur"}, "appearance": {"silver hair", ""},
+		"clothing": {"linen coat", "armor"}, "action": {"pointing", "running"},
+		"position": {"left", "right"},
+	}, nil)
+	if w.Header().Get("HX-Redirect") != "" || !strings.Contains(w.Body.String(), `hx-trigger="every 1s"`) ||
+		!strings.Contains(w.Body.String(), fmt.Sprintf("/chat/%d/images/cancel", f.session)) {
+		t.Errorf("start response did not contain polling and cancellation: %s", w.Body.String())
+	}
+	if w := pollImage(t, h, f.session, nil); w.Header().Get("HX-Redirect") == "" {
+		t.Fatalf("generation failed: %s", w.Body.String())
+	}
+	const want = "a castle, wide shot, silver hair, linen coat, pointing, left"
+	if got := received().Prompt; got != want {
+		t.Fatalf("prompt = %q, want %q", got, want)
+	}
+	messages, err := db.ListMessages(f.db, f.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := messages[len(messages)-1].Content; got != want+"\n(seed 4242)" {
+		t.Fatalf("saved message = %q", got)
+	}
+}
+
+func TestPresetFieldWinsCatalogueFillsBlanks(t *testing.T) {
+	models, err := imagegen.LoadImageCatalogue("../../web/static/models/image-catalogue.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := models[0]
+	profile := db.BackendProfile{Provider: "comfyui", Model: model.File}
+	preset := db.ImagePreset{ID: 1, StyleSuffix: "ink wash", Steps: 42, Height: 768, SamplerName: "DPM++ 2M Karras", Seed: 0}
+	got := resolveImageSettings(profile, preset, []imagegen.ImageModel{model})
+	want := imagegen.Settings{
+		Checkpoint: model.File, Family: model.Family, NegativePrompt: model.NegativePrompt,
+		StyleSuffix: "ink wash", Steps: 42, Width: model.Width, Height: 768, CFG: model.CFG,
+		Sampler: "dpmpp_2m", Scheduler: "karras", Seed: 0,
+	}
+	if got != want {
+		t.Fatalf("settings = %+v, want %+v", got, want)
+	}
+	preset.SamplerName = "unknown"
+	got = resolveImageSettings(profile, preset, []imagegen.ImageModel{model})
+	if got.Sampler != model.Sampler || got.Scheduler != model.Scheduler {
+		t.Fatalf("unknown sampler did not fall back to catalogue: %+v", got)
+	}
+}
+
+func TestProgressRedirectsWhenDone(t *testing.T) {
+	f := newFixture(t)
+	t.Chdir(t.TempDir())
+	srv, _ := mockA1111(t, "forge.test", tinyPNGBase64)
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge", Kind: "image", BaseURL: srv})
+	h := ChatHandlers{DB: f.db}
+	startImageJob(t, h, f.session, imageForm(profileID), nil)
+	w := pollImage(t, h, f.session, nil)
+	if got, want := w.Header().Get("HX-Redirect"), fmt.Sprintf("/chat/%d", f.session); got != want {
+		t.Fatalf("HX-Redirect = %q, want %q; body: %s", got, want, w.Body.String())
+	}
+}
+
+func TestGenerateRefusedWhileReplyStreams(t *testing.T) {
+	f := newFixture(t)
+	h := NewChatHandlers(f.db, nil)
+	h.activeReplies.Store(f.session, activeReply{})
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge", Kind: "image", BaseURL: "http://127.0.0.1:1"})
+	before, _ := imagegen.Status()
+	w := postForm(h.GenerateImage, f.session, imageForm(profileID))
+	if !strings.Contains(w.Body.String(), "Wait for the reply to finish") {
+		t.Fatalf("missing reply-in-progress notice: %s", w.Body.String())
+	}
+	if after, _ := imagegen.Status(); after != before {
+		t.Fatal("generation started during a reply")
+	}
+	r := httptest.NewRequest("GET", "/x", nil)
+	r.SetPathValue("id", fmt.Sprint(f.session))
+	page := httptest.NewRecorder()
+	h.Show(page, r)
+	if body := page.Body.String(); !strings.Contains(body, `data-open-dialog="image-modal" disabled`) ||
+		!strings.Contains(body, "Wait for the reply to finish") {
+		t.Fatal("chat page did not disable Generate image with a reply-in-progress note")
+	}
+}
+
+func TestVaultedSaveFailureStillDeletesComfyOutput(t *testing.T) {
+	f := newFixture(t)
+	t.Chdir(t.TempDir())
+	png, err := base64.StdEncoding.DecodeString(tinyPNGBase64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := make(chan string, 1)
+	srv := stubImageBackend(t, "comfy.test", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/prompt":
+			fmt.Fprint(w, `{"prompt_id":"scene-1"}`)
+		case "/history/scene-1":
+			fmt.Fprint(w, `{"scene-1":{"outputs":{"8":{"images":[{"filename":"scene.png","type":"output"}]}}}}`)
+		case "/view":
+			w.Write(png)
+		case "/history":
+			var body struct{ Delete []string }
+			if r.Method == http.MethodPost && json.NewDecoder(r.Body).Decode(&body) == nil && len(body.Delete) == 1 {
+				deleted <- body.Delete[0]
+			}
+		case "/free":
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{
+		Name: "Comfy", Kind: "image", Provider: "comfyui", Model: "test.safetensors", BaseURL: srv,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE sessions SET is_vaulted = 1 WHERE id = ?`, f.session); err != nil {
+		t.Fatal(err)
+	}
+	gate := NewVaultGate()
+	cookie := unlockedCookie(t, gate) // Authorized to open the chat, but without an encryption key.
+	h := ChatHandlers{DB: f.db, Gate: gate}
+	startImageJob(t, h, f.session, imageForm(profileID), cookie)
+	w := pollImage(t, h, f.session, cookie)
+	if body := w.Body.String(); w.Header().Get("HX-Redirect") != "" ||
+		!strings.Contains(body, "Image generation failed.") || !strings.Contains(body, "<small>") ||
+		!strings.Contains(body, "encryption key") {
+		t.Errorf("expected translated failure and save detail: %s", body)
+	}
+	select {
+	case id := <-deleted:
+		if id != "scene-1" {
+			t.Errorf("deleted history for %q, want scene-1", id)
+		}
+	default:
+		t.Error("ComfyUI history was not deleted after the vaulted save failed")
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM messages WHERE session_id = ? AND role = 'image'`, f.session); n != 0 {
+		t.Fatalf("failed save left %d image message(s)", n)
+	}
+}
+
+func TestGenerateImageRefusesSaveAfterVaultStatusChanges(t *testing.T) {
+	f := newFixture(t)
+	t.Chdir(t.TempDir())
+	// Any attempt to insert a message after the move must fail with a
+	// different error so the test verifies the check precedes the insert.
+	if _, err := f.db.Exec(`
+		CREATE TRIGGER reject_vaulted_image_insert BEFORE INSERT ON messages
+		WHEN NEW.role = 'image' AND (SELECT is_vaulted FROM sessions WHERE id = NEW.session_id)
+		BEGIN SELECT RAISE(ABORT, 'unexpected image insert'); END
+	`); err != nil {
+		t.Fatal(err)
+	}
+	srv := stubImageBackend(t, "forge.test", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/sdapi/v1/txt2img":
+			if _, err := f.db.Exec(`UPDATE sessions SET is_vaulted = 1 WHERE id = ?`, f.session); err != nil {
+				t.Error(err)
+				http.Error(w, "could not move session into vault", http.StatusInternalServerError)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"images": []string{tinyPNGBase64}, "info": `{"seed":4242}`})
+		case "/sdapi/v1/progress", "/sdapi/v1/unload-checkpoint":
+			fmt.Fprint(w, `{}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge", Kind: "image", BaseURL: srv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := NewVaultGate()
+	cookie := unlockedCookie(t, gate)
+	h := ChatHandlers{DB: f.db, Gate: gate}
+	startImageJob(t, h, f.session, imageForm(profileID), cookie)
+	w := pollImage(t, h, f.session, cookie)
+	if w.Header().Get("HX-Redirect") != "" || !strings.Contains(w.Body.String(), "The chat moved into or out of the vault during generation") {
+		t.Errorf("expected a vault status change error: %s", w.Body.String())
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM messages WHERE session_id = ? AND role = 'image'`, f.session); n != 0 {
+		t.Errorf("vault status change left %d image message(s)", n)
+	}
+	if _, err := os.Stat(filepath.Join("web", "static", "uploads")); !os.IsNotExist(err) {
+		t.Errorf("expected no uploads after vault status change, got %v", err)
+	}
+}
+
+func TestDemoModeRefusesGenerate(t *testing.T) {
+	t.Setenv("AIVALON_DEMO", "1")
+	DemoMode = true
+	t.Cleanup(func() { DemoMode = false })
+	f := newFixture(t)
+	before, _ := imagegen.Status()
+	h := ChatHandlers{DB: f.db}
+	w := postForm(h.GenerateImage, f.session, imageForm(0))
+	if body := w.Body.String(); !strings.Contains(body, "disabled in this demo build") ||
+		strings.Contains(body, `hx-trigger="every 1s"`) || w.Header().Get("HX-Redirect") != "" {
+		t.Fatalf("demo generation response: %s", body)
+	}
+	if after, _ := imagegen.Status(); after != before {
+		t.Fatal("demo generation changed job state")
+	}
+}
+
+func TestCancelImageOnlyInterruptsItsSession(t *testing.T) {
+	f := newFixture(t)
+	session, err := db.GetSession(f.db, f.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Title = "Another chat"
+	other, err := db.CreateSession(f.db, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan context.Context, 1)
+	interrupted := make(chan struct{}, 1)
+	baseURL := stubImageBackend(t, "forge.test", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/sdapi/v1/txt2img":
+			started <- r.Context()
+			<-r.Context().Done()
+		case "/sdapi/v1/interrupt":
+			interrupted <- struct{}{}
+		case "/sdapi/v1/unload-checkpoint":
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "Forge", Kind: "image", BaseURL: baseURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := ChatHandlers{DB: f.db}
+	startImageJob(t, h, f.session, imageForm(profileID), nil)
+	var generation context.Context
+	select {
+	case generation = <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("backend never started generating")
+	}
+	if w := imageProgressResponse(h, f.session, nil); w.Code != http.StatusOK ||
+		w.Header().Get("HX-Redirect") != "" || !strings.Contains(w.Body.String(), `hx-trigger="every 1s"`) {
+		t.Errorf("running job progress returned %d: %s", w.Code, w.Body.String())
+	}
+	if w := postForm(h.CancelImage, other, nil); strings.Contains(w.Body.String(), "/images/progress") {
+		t.Errorf("another session exposed job progress: %s", w.Body.String())
+	}
+	select {
+	case <-generation.Done():
+		t.Fatal("another session cancelled generation")
+	default:
+	}
+	postForm(h.CancelImage, f.session, nil)
+	w := pollImage(t, h, f.session, nil)
+	if !strings.Contains(w.Body.String(), "Image generation cancelled.") {
+		t.Errorf("cancel response: %s", w.Body.String())
+	}
+	select {
+	case <-interrupted:
+	default:
+		t.Fatal("owning session did not interrupt the backend")
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM messages WHERE session_id = ? AND role = 'image'`, f.session); n != 0 {
+		t.Fatalf("cancelled job left %d image message(s)", n)
 	}
 }

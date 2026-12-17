@@ -4,18 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"net"
 	"net/http"
+	"net/url"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Lord-ZuzurNC/AIvalon/internal/airena"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
-	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/machine"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
 
@@ -24,8 +28,11 @@ import (
 // presets for the session panel's picker (and the dialog's
 // "using preset X" note).
 type ImageGenForm struct {
-	Profiles []db.BackendProfile
-	Presets  []db.ImagePreset
+	Profiles    []db.BackendProfile
+	Presets     []db.ImagePreset
+	BusyKey     string
+	VRAMWarning bool
+	Progress    imagegen.Progress
 }
 
 // activePreset is the session's chosen preset, or the zero value when
@@ -58,148 +65,291 @@ func (h ChatHandlers) imageGenForm() (ImageGenForm, error) {
 	return f, err
 }
 
-// GenerateImage runs one txt2img call and appends the result to the
-// session as an "image" message, using the session's chosen preset
-// (sessions.image_preset_id) or defaultImageParams — only the prompt
-// and backend come from the dialog. The message row is inserted first
-// because its ID names the file (writeImageToDisk overwrites per entity
-// ID); a failed save rolls the row back. Being a normal message row, it
-// sorts like any other — whatever's posted next lands below it.
-//
-// Errors come back as a 200 fragment so htmx
-// swaps them into the dialog; success redirects to the session.
+// GenerateImage starts a background job using the reviewed scene or a free-text prompt.
 func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
-	sessionID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
+	session, ok := h.imageSession(w, r)
+	if !ok {
 		return
 	}
-	if blocked, err := h.vaultBlocks(r, sessionID); err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
-		return
-	} else if blocked {
-		http.Error(w, "locked", http.StatusForbidden)
-		return
-	}
-	fail := func(err error) { render(w, r, imageGenerationError(err)) }
+	fail := func(key string) { render(w, r, imageGenerationError(key, "")) }
 	if DemoMode {
-		fail(errors.New("image generation is disabled in this demo build"))
+		fail("image.demo_disabled")
+		return
+	}
+	if key := h.imageBusyKey(session.ID); key != "" {
+		fail(key)
 		return
 	}
 
-	r.ParseForm()
-	prompt := strings.TrimSpace(r.FormValue("prompt"))
-	if r.PostForm.Has("background") {
-		scene := imagegen.Scene{Background: r.PostForm.Get("background"), Shot: r.PostForm.Get("shot")}
-		appearances, clothing := r.PostForm["appearance"], r.PostForm["clothing"]
-		actions, positions := r.PostForm["action"], r.PostForm["position"]
-		if len(appearances) == len(clothing) && len(appearances) == len(actions) && len(appearances) == len(positions) {
-			for i, appearance := range appearances {
-				if strings.TrimSpace(appearance) != "" {
-					scene.Characters = append(scene.Characters, imagegen.Character{
-						Appearance: appearance, Clothing: clothing[i], Action: actions[i], Position: positions[i],
-					})
-				}
-			}
-		}
-		prompt = imagegen.FlattenScene(scene)
-	}
-	if prompt == "" {
-		fail(errors.New("a prompt is required"))
+	if err := r.ParseForm(); err != nil {
+		render(w, r, imageGenerationError("chat.image_generation_failed", err.Error()))
 		return
 	}
-	session, err := db.GetSession(h.DB, sessionID)
-	if err != nil {
-		fail(err)
+	scene := sceneFromReview(r.PostForm)
+	description := imagegen.FlattenScene(scene)
+	if description == "" {
+		fail("image.prompt_required")
 		return
-	}
-	preset := defaultImageParams
-	if session.ImagePresetID != 0 {
-		// A vanished preset (deleted mid-flight) degrades to defaults
-		// rather than failing the whole generation.
-		if p, err := db.GetImagePreset(h.DB, session.ImagePresetID); err == nil {
-			preset = p
-		}
 	}
 
-	// A preset tied to a backend always wins over the dialog's manual
-	// picker — the whole point of linking them (Lord's report:
-	// "Realistic" must always mean Juggernaut, never a style/model
-	// mismatch picked by hand) is that this decision shouldn't be
-	// re-made every single generation once a preset has settled it.
+	// A preset linked to a backend takes precedence over the dialog's picker.
+	preset, _ := db.GetImagePreset(h.DB, session.ImagePresetID)
 	profileID := preset.BackendProfileID
 	if profileID == 0 {
-		profileID, _ = strconv.ParseInt(r.FormValue("backend_profile_id"), 10, 64)
+		profileID, _ = strconv.ParseInt(r.PostForm.Get("backend_profile_id"), 10, 64)
 	}
 	profile, err := db.GetBackendProfile(h.DB, profileID)
 	if err != nil || profile.Kind != "image" {
-		fail(errors.New(i18n.T(r.Context(), "chat.image_model_invalid")))
+		fail("chat.image_model_invalid")
 		return
 	}
-	params := imageclient.GenerationParams{
-		Prompt: prompt, NegativePrompt: preset.NegativePrompt, Steps: preset.Steps, CFGScale: preset.CFGScale,
-		Width: preset.Width, Height: preset.Height, SamplerName: preset.SamplerName, Seed: preset.Seed,
+	var models []imagegen.ImageModel
+	if profile.Model != "" {
+		models, _ = imagegen.LoadImageCatalogue("web/static/models/image-catalogue.json")
 	}
-	if preset.StyleSuffix != "" {
-		params.Prompt += ", " + preset.StyleSuffix
+	settings := resolveImageSettings(profile, preset, models)
+	chatProfile, _ := db.GetBackendProfile(h.DB, session.BackendProfileID)
+	req := imagegen.Request{
+		SessionID: session.ID, Scene: scene, Settings: settings, Provider: newImageProvider(profile),
 	}
-
-	result, err := imageclient.GenerateImage(r.Context(), profile, params)
-	if err != nil {
-		fail(err)
-		return
+	if db.IsBundledLlama(chatProfile) {
+		req.UnloadChat, req.ChatBaseURL, req.ChatModel = true, chatProfile.BaseURL, chatProfile.Model
 	}
-
-	content := fmt.Sprintf("%s\n(seed %d)", params.Prompt, result.Seed)
-	msgID, err := db.CreateMessage(h.DB, db.ChatMessage{SessionID: sessionID, Role: "image", Content: content})
-	if err != nil {
-		fail(err)
-		return
-	}
-	// A vaulted session's generated image is encrypted at rest — Lord:
-	// "si on va dans static/uploads on voit tout, il n'y a pas trop
-	// d'intérêt d'avoir un vault". Needs the decrypt key this browser's
-	// unlock token is holding (see VaultGate.EncKey); Setup's PIN-change
-	// path grants an unlock without one (see handlers_vault.go), so
-	// that's a real failure mode here, not just a theoretical one —
-	// surfaced with a message that says what to do about it, not a
-	// generic 500.
-	var path string
-	if session.IsVaulted {
-		encKey, ok := h.Gate.EncKey(r)
-		if !ok {
-			_ = db.DeleteMessage(h.DB, msgID)
-			fail(errors.New("can't encrypt this for the vault right now — close the vault and unlock it again (just setting the PIN doesn't hand over the encryption key), then retry"))
-			return
+	req.Save = func(img []byte, seed int64) error {
+		sessionVaultMoveMu.Lock()
+		defer sessionVaultMoveMu.Unlock()
+		current, err := db.GetSession(h.DB, session.ID)
+		if err != nil {
+			return err
 		}
-		path, err = saveVaultImageBytes(encKey, result.Image, "generated", msgID)
-	} else {
-		path, err = saveImageBytes(result.Image, "generated", msgID)
+		if current.IsVaulted != session.IsVaulted {
+			return errors.New(i18n.T(r.Context(), "image.vault_status_changed"))
+		}
+		msgID, err := db.CreateMessage(h.DB, db.ChatMessage{
+			SessionID: session.ID, Role: "image", Content: fmt.Sprintf("%s\n(seed %d)", description, seed),
+		})
+		if err != nil {
+			return err
+		}
+		var path string
+		dir := filepath.Join("web", "static", "uploads", "generated")
+		if current.IsVaulted {
+			dir = filepath.Join("web", "static", "uploads", "vault", "generated")
+			if encKey, ok := h.Gate.EncKey(r); ok {
+				path, err = saveVaultImageBytes(encKey, img, "generated", msgID)
+			} else {
+				err = errors.New(i18n.T(r.Context(), "image.vault_key_required"))
+			}
+		} else {
+			path, err = saveImageBytes(img, "generated", msgID)
+		}
+		if err == nil {
+			err = db.SetMessageImagePath(h.DB, msgID, path)
+		}
+		if err != nil {
+			removeExistingUploads(dir, msgID)
+			return fmt.Errorf("saving generated image: %w", errors.Join(err, db.DeleteMessage(h.DB, msgID)))
+		}
+		return nil
 	}
-	if err == nil {
-		err = db.SetMessageImagePath(h.DB, msgID, path)
+	if err := imagegen.Start(req); err != nil {
+		fail("image.busy")
+		return
 	}
+	progress := imagegen.Progress{SessionID: session.ID, Step: imagegen.StepStartingEngine}
+	if req.UnloadChat {
+		progress.Step = imagegen.StepFreeingChat
+	}
+	render(w, r, imageJobProgress(progress))
+}
+
+func sceneFromReview(form url.Values) imagegen.Scene {
+	if !form.Has("background") {
+		return imagegen.Scene{Background: form.Get("prompt")}
+	}
+	scene := imagegen.Scene{Background: form.Get("background"), Shot: form.Get("shot")}
+	appearances, clothing, actions, positions := form["appearance"], form["clothing"], form["action"], form["position"]
+	if len(appearances) != len(clothing) || len(appearances) != len(actions) || len(appearances) != len(positions) {
+		return scene
+	}
+	for i, appearance := range appearances {
+		if strings.TrimSpace(appearance) == "" {
+			continue
+		}
+		position := positions[i]
+		if position != "left" && position != "right" {
+			position = "center"
+		}
+		scene.Characters = append(scene.Characters, imagegen.Character{
+			Appearance: appearance, Clothing: clothing[i], Action: actions[i], Position: position,
+		})
+	}
+	return scene
+}
+
+func newImageProvider(profile db.BackendProfile) imagegen.Provider {
+	if profile.Provider == "comfyui" {
+		return imagegen.NewComfyProvider(func(context.Context) (string, error) {
+			if strings.TrimSpace(profile.BaseURL) == "" {
+				return "", errors.New("the ComfyUI profile has no base URL")
+			}
+			return profile.BaseURL, nil
+		}, func() {})
+	}
+	return imagegen.NewA1111Provider(profile)
+}
+
+func resolveImageSettings(profile db.BackendProfile, preset db.ImagePreset, models []imagegen.ImageModel) imagegen.Settings {
+	st := imagegen.Settings{
+		Checkpoint: profile.Model, Steps: defaultImageParams.Steps, CFG: defaultImageParams.CFGScale,
+		Width: defaultImageParams.Width, Height: defaultImageParams.Height,
+		Sampler: defaultImageParams.SamplerName, Seed: defaultImageParams.Seed,
+	}
+	comfy := profile.Provider == "comfyui"
+	if comfy {
+		st.Sampler, st.Scheduler = "euler_ancestral", "normal"
+	}
+	// Some catalogue checkpoints have different defaults for different tiers.
+	index := slices.IndexFunc(models, func(m imagegen.ImageModel) bool { return m.File == profile.Model })
+	if index >= 0 {
+		model := models[index]
+		if slices.ContainsFunc(models[index+1:], func(m imagegen.ImageModel) bool { return m.File == profile.Model }) {
+			specs := machine.Detect()
+			tier := imagegen.TierFor(specs, imagegen.DetectBackend(specs))
+			for _, candidate := range models {
+				if candidate.File == model.File && slices.Contains(candidate.Tiers, tier) {
+					model = candidate
+					break
+				}
+			}
+		}
+		st.Family, st.NegativePrompt = model.Family, model.NegativePrompt
+		st.Steps, st.CFG, st.Width, st.Height = model.Steps, model.CFG, model.Width, model.Height
+		if comfy {
+			st.Sampler, st.Scheduler = model.Sampler, model.Scheduler
+		} else {
+			switch model.Sampler {
+			case "euler":
+				st.Sampler = "Euler"
+			case "dpmpp_2m":
+				st.Sampler = "DPM++ 2M"
+				if model.Scheduler == "karras" {
+					st.Sampler += " Karras"
+				}
+			}
+		}
+	}
+	st.StyleSuffix = preset.StyleSuffix
+	if preset.Steps > 0 {
+		st.Steps = preset.Steps
+	}
+	if preset.CFGScale > 0 {
+		st.CFG = preset.CFGScale
+	}
+	if preset.Width > 0 {
+		st.Width = preset.Width
+	}
+	if preset.Height > 0 {
+		st.Height = preset.Height
+	}
+	if preset.ID != 0 {
+		st.Seed = preset.Seed // Zero is a valid fixed seed.
+	}
+	if strings.TrimSpace(preset.NegativePrompt) != "" {
+		st.NegativePrompt = preset.NegativePrompt
+	}
+	if name := strings.TrimSpace(preset.SamplerName); name != "" {
+		if !comfy {
+			st.Sampler = name
+		} else if pair, ok := comfySamplers[strings.ToLower(name)]; ok {
+			st.Sampler, st.Scheduler = pair[0], pair[1]
+		}
+	}
+	return st
+}
+
+var comfySamplers = map[string][2]string{
+	"euler a":             {"euler_ancestral", "normal"},
+	"euler":               {"euler", "normal"},
+	"dpm++ 2m":            {"dpmpp_2m", "normal"},
+	"dpm++ 2m karras":     {"dpmpp_2m", "karras"},
+	"dpm++ sde karras":    {"dpmpp_sde", "karras"},
+	"dpm++ 2m sde karras": {"dpmpp_2m_sde", "karras"},
+	"ddim":                {"ddim", "ddim_uniform"},
+	"unipc":               {"uni_pc", "normal"},
+}
+
+func (h ChatHandlers) imageBusyKey(id int64) string {
+	if h.activeReplies != nil {
+		if _, running := h.activeReplies.Load(id); running {
+			return "chat.image_busy_reply"
+		}
+	}
+	if current, _ := airena.Queue(); current.ID != 0 {
+		return "chat.image_busy_airena"
+	}
+	return ""
+}
+
+func imageVRAMWarning(profile db.BackendProfile) bool {
+	if db.IsBundledLlama(profile) {
+		return false
+	}
+	u, err := url.Parse(profile.BaseURL)
 	if err != nil {
-		_ = db.DeleteMessage(h.DB, msgID)
-		fail(fmt.Errorf("saving generated image: %w", err))
+		return false
+	}
+	host := u.Hostname()
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
+}
+
+func (h ChatHandlers) imageSession(w http.ResponseWriter, r *http.Request) (db.Session, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
+		return db.Session{}, false
+	}
+	session, err := db.GetSession(h.DB, id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return db.Session{}, false
+	}
+	if session.IsVaulted && !h.Gate.Unlocked(r) {
+		http.Error(w, "locked", http.StatusForbidden)
+		return db.Session{}, false
+	}
+	return session, true
+}
+
+func (h ChatHandlers) ImageProgress(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.imageSession(w, r)
+	if ok {
+		h.renderImageProgress(w, r, session)
+	}
+}
+
+func (h ChatHandlers) CancelImage(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.imageSession(w, r)
+	if ok {
+		if !DemoMode {
+			imagegen.CancelSession(session.ID)
+		}
+		h.renderImageProgress(w, r, session)
+	}
+}
+
+func (h ChatHandlers) renderImageProgress(w http.ResponseWriter, r *http.Request, session db.Session) {
+	w.Header().Set("Cache-Control", "no-store")
+	progress, _ := imagegen.Status()
+	if DemoMode || progress.SessionID != session.ID {
+		render(w, r, imageJobProgress(imagegen.Progress{}))
 		return
 	}
-
-	// Free the checkpoint from VRAM now that the image is saved —
-	// best-effort, never blocks the redirect on it. Fixes Lord's
-	// report: Forge used to keep the checkpoint loaded indefinitely
-	// after a generation, leaving llama.cpp no room and OOMing on the
-	// next chat message.
-	if unloadErr := imageclient.UnloadCheckpoint(r.Context(), profile); unloadErr != nil {
-		log.Printf("session %d: couldn't unload the image backend's checkpoint after generating: %v", sessionID, unloadErr)
-	}
-
-	dest := chatURL(sessionID, session.IsVaulted)
-	if r.Header.Get("HX-Request") == "" {
-		http.Redirect(w, r, dest, http.StatusSeeOther)
+	if progress.Step == imagegen.StepDone {
+		w.Header().Set("HX-Redirect", chatURL(session.ID, session.IsVaulted))
 		return
 	}
-	w.Header().Set("HX-Redirect", dest)
+	render(w, r, imageJobProgress(progress))
 }
 
 // SetImagePreset is the session panel's preset picker — same plain
@@ -328,5 +478,24 @@ Describe the setting and lighting in background and the framing in shot. Include
 	return []llmclient.Message{
 		{Role: "system", Content: system},
 		{Role: "user", Content: scene.String()},
+	}
+}
+
+func imageJobRunning(step imagegen.Step) bool {
+	return imageStepKey(step) != ""
+}
+
+func imageStepKey(step imagegen.Step) string {
+	switch step {
+	case imagegen.StepFreeingChat:
+		return "image.step_freeing_chat"
+	case imagegen.StepStartingEngine:
+		return "image.step_starting"
+	case imagegen.StepGenerating:
+		return "image.step_generating"
+	case imagegen.StepSaving:
+		return "image.step_saving"
+	default:
+		return ""
 	}
 }

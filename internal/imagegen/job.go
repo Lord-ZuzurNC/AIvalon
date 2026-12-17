@@ -38,6 +38,7 @@ type Progress struct {
 	Step        Step
 	Done, Total int
 	Err         string // Translation key for a failed job.
+	Detail      string // Error text for a failed job.
 }
 
 var ErrBusy = errors.New("GPU is busy")
@@ -87,6 +88,17 @@ func Status() (Progress, bool) {
 func Cancel() bool {
 	job.Lock()
 	defer job.Unlock()
+	return cancelLocked()
+}
+
+// CancelSession cancels only a job belonging to sessionID.
+func CancelSession(sessionID int64) bool {
+	job.Lock()
+	defer job.Unlock()
+	return job.progress.SessionID == sessionID && cancelLocked()
+}
+
+func cancelLocked() bool {
 	if job.cancel == nil {
 		return false
 	}
@@ -134,7 +146,7 @@ func runJob(ctx context.Context, cancel context.CancelFunc, req Request, release
 	}
 	job.Unlock()
 
-	step, message := StepDone, ""
+	step, message, detail := StepDone, "", ""
 	switch {
 	case cancelled:
 		step = StepCancelled
@@ -142,7 +154,7 @@ func runJob(ctx context.Context, cancel context.CancelFunc, req Request, release
 		err = req.Save(img, seed)
 	}
 	if err != nil && !cancelled {
-		step, message = StepFailed, "chat.image_generation_failed"
+		step, message, detail = StepFailed, "chat.image_generation_failed", err.Error()
 		log.Printf("image job for session %d: %v", req.SessionID, err)
 	}
 
@@ -169,6 +181,6 @@ func runJob(ctx context.Context, cancel context.CancelFunc, req Request, release
 	job.Lock()
 	defer job.Unlock()
 	release()
-	job.progress.Step, job.progress.Err = step, message
+	job.progress.Step, job.progress.Err, job.progress.Detail = step, message, detail
 	job.running = false
 }

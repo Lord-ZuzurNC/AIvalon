@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -22,8 +21,8 @@ import (
 func TestVaultedGenerateImageEncryptsAtRest(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
-	srv, _ := mockA1111(t, tinyPNGBase64)
-	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv.URL})
+	srv, _ := mockA1111(t, "forge.test", tinyPNGBase64)
+	profileID, _ := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "sd", Kind: "image", BaseURL: srv})
 	if _, err := f.db.Exec(`UPDATE sessions SET is_vaulted = 1 WHERE id = ?`, f.session); err != nil {
 		t.Fatal(err)
 	}
@@ -33,16 +32,8 @@ func TestVaultedGenerateImageEncryptsAtRest(t *testing.T) {
 	cookie := unlockedCookieWithKey(t, gate, key)
 	h := ChatHandlers{DB: f.db, Gate: gate}
 
-	// Generate, with the unlock cookie attached (GenerateImage checks
-	// h.Gate.Unlocked for a vaulted session before anything else).
-	form := imageForm(profileID)
-	req := httptest.NewRequest("POST", "/x", bytes.NewBufferString(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("HX-Request", "true")
-	req.SetPathValue("id", strconv.FormatInt(f.session, 10))
-	req.AddCookie(cookie)
-	w := httptest.NewRecorder()
-	h.GenerateImage(w, req)
+	startImageJob(t, h, f.session, imageForm(profileID), cookie)
+	w := pollImage(t, h, f.session, cookie)
 	if w.Header().Get("HX-Redirect") == "" {
 		t.Fatalf("generation failed: %s", w.Body.String())
 	}

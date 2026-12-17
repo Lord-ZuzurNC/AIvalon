@@ -312,6 +312,8 @@ func newMux(sqlDB *sql.DB) *http.ServeMux {
 	mux.HandleFunc("GET /chat/{id}/stream", chat.Stream)
 	mux.HandleFunc("POST /chat/{id}/images", chat.GenerateImage)
 	mux.HandleFunc("POST /chat/{id}/images/scene", chat.DescribeScene)
+	mux.HandleFunc("GET /chat/{id}/images/progress", chat.ImageProgress)
+	mux.HandleFunc("POST /chat/{id}/images/cancel", chat.CancelImage)
 	mux.HandleFunc("POST /chat/{id}/image-preset", chat.SetImagePreset)
 
 	vault := web.VaultHandlers{DB: sqlDB, Gate: vaultGate}

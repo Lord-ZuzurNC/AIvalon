@@ -20,6 +20,7 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/gpulock"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/llmclient"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/prompt"
 )
@@ -329,6 +330,14 @@ func (h ChatHandlers) show(w http.ResponseWriter, r *http.Request, vaultRoute bo
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	imageForm.BusyKey = h.imageBusyKey(session.ID)
+	if len(imageForm.Profiles) > 0 && !DemoMode {
+		profile, _ := db.GetBackendProfile(h.DB, session.BackendProfileID)
+		imageForm.VRAMWarning = imageVRAMWarning(profile)
+		if progress, _ := imagegen.Status(); progress.SessionID == session.ID && imageJobRunning(progress.Step) {
+			imageForm.Progress = progress
+		}
 	}
 	action, target := requestedReplyAction(r, messages)
 	var streamURL string

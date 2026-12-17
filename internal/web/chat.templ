@@ -3,12 +3,13 @@ package web
 import (
 	"fmt"
 	"html"
+	"strconv"
 	"strings"
- "time"
+	"time"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
- "github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imagegen"
 )
 
 // MessageBlock renders one chat line plus its per-message actions in a
@@ -379,17 +380,32 @@ templ sendIcon() {
 	</svg>
 }
 
-templ generateImageButton(enabled bool) {
+templ generateImageButton(hasReply bool, startReply bool, busyKey string) {
+	{{ replyBusy := startReply || busyKey == "chat.image_busy_reply" }}
 	<button
 		type="button"
 		id="generate-image-btn"
 		class="icon-button"
 		data-open-dialog="image-modal"
-		disabled?={ !enabled }
+		disabled?={ !hasReply || replyBusy || busyKey != "" }
+		data-has-reply={ strconv.FormatBool(hasReply) }
+		data-arena-busy?={ busyKey == "chat.image_busy_airena" }
+		if replyBusy || busyKey != "" {
+			aria-describedby="image-busy-note"
+		}
 	>
 		@imageIcon()
 		{ i18n.T(ctx, "chat.generate_image") }
 	</button>
+	if replyBusy || busyKey != "" {
+		<small id="image-busy-note">
+			if replyBusy {
+				{ i18n.T(ctx, "chat.image_busy_reply") }
+			} else {
+				{ i18n.T(ctx, busyKey) }
+			}
+		</small>
+	}
 }
 
 // hasLLMReply reports whether this session has had at least one
@@ -655,7 +671,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				}
 				if hasImageProfiles && !DemoMode {
 					<div class="chat-input-toolbar">
-						@generateImageButton(hasLLMReply(messages))
+						@generateImageButton(hasLLMReply(messages), startReply, imageForm.BusyKey)
 					</div>
 				}
 				<form method="post" action={ templ.URL(fmt.Sprintf("/chat/%d/messages", session.ID)) } class="chat-input-row" data-session-id={ fmt.Sprint(session.ID) }>
@@ -683,6 +699,13 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 		</div>
 		@sessionPanel(session, bgOptions, info, messages, imageForm.Presets, hasImageProfiles)
 		<script>
+			document.getElementById("image-modal")?.addEventListener("click", function (event) {
+				var remove = event.target.closest("[data-remove-image-character]");
+				if (remove) {
+					remove.closest("fieldset").remove();
+					document.querySelector("#image-prompt-field input").focus();
+				}
+			});
 			// Land on the bottom of the conversation on load, and keep
 			// following it as tokens stream in / the final styled swap
 			// lands — otherwise every full-page POST-then-redirect from
@@ -896,6 +919,12 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 					stop.hidden = true;
 					send.hidden = false;
 					if (restoreFocus) send.focus();
+					var imageButton = document.getElementById("generate-image-btn");
+					if (imageButton && !imageButton.hasAttribute("data-arena-busy")) {
+						imageButton.disabled = imageButton.dataset.hasReply !== "true";
+						imageButton.removeAttribute("aria-describedby");
+						document.getElementById("image-busy-note")?.remove();
+					}
 					// The reply row only shows once Send is back; bring it into view.
 					scrollChatToBottom();
 				}
@@ -914,7 +943,7 @@ templ ChatPage(session db.Session, messages []DisplayMessage, failure chatReplyF
 				stream.addEventListener("htmx:sseMessage", function (event) {
 					if (event.detail.type !== "message") return;
 					var imageButton = document.getElementById("generate-image-btn");
-					if (imageButton) imageButton.disabled = false;
+					if (imageButton) imageButton.dataset.hasReply = "true";
 				});
 				stream.addEventListener("htmx:sseClose", function () {
 					var live = document.getElementById("live");
@@ -1459,12 +1488,6 @@ templ sessionPanel(session db.Session, bgOptions []BackgroundOption, info Sessio
 }
 
 
-// imageGenModal is the "Generate image" dialog — same <dialog>+<article>
-// shape as session-modal. The form posts via htmx so the Generate button
-// can show #image-spinner and stay disabled for the (long) request;
-// errors land in #image-result, success HX-Redirects to the session.
-// Only the prompt (and backend, if several) is asked here: everything
-// else comes server-side from the session's chosen preset.
 templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 	<dialog id="image-modal" aria-labelledby="image-modal-title" aria-modal="true">
 		<article>
@@ -1472,14 +1495,20 @@ templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 			if len(f.Profiles) == 0 {
 				@templ.Raw(i18n.T(ctx, "chat.no_image_backend_html"))
 			} else {
+				<div id="image-result" role="status" aria-live="polite">
+					if f.Progress.Step != "" {
+						@imageJobProgress(f.Progress)
+					}
+				</div>
 				<form
+					id="image-review-form"
 					method="post"
 					action={ templ.URL(fmt.Sprintf("/chat/%d/images", sessionID)) }
 					hx-post={ fmt.Sprintf("/chat/%d/images", sessionID) }
 					hx-target="#image-result"
 					hx-swap="innerHTML"
-					hx-indicator="#image-spinner"
-					hx-disabled-elt="find button[type='submit']"
+					hx-disabled-elt="#image-submit, #image-describe"
+					hx-sync="#image-review-form:drop"
 				>
 					if preset.BackendProfileID != 0 {
 						<input type="hidden" name="backend_profile_id" value={ fmt.Sprintf("%d", preset.BackendProfileID) }/>
@@ -1496,16 +1525,22 @@ templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 							<small>{ i18n.T(ctx, "chat.image_backend_help") }</small>
 						</label>
 					}
+					if f.VRAMWarning {
+						<p><small>{ i18n.T(ctx, "image.vram_warning") }</small></p>
+					}
 					<div class="test-row">
 						<button
 							type="button"
+							id="image-describe"
 							class="secondary"
 							hx-post={ fmt.Sprintf("/chat/%d/images/scene", sessionID) }
 							hx-target="#image-prompt-field"
 							hx-swap="outerHTML"
 							hx-indicator="#suggest-spinner"
+							hx-disabled-elt="#image-submit, #image-describe"
+							hx-sync="#image-review-form:drop"
 						>{ i18n.T(ctx, "chat.describe_scene") }</button>
-						<span id="suggest-spinner" class="htmx-indicator">{ i18n.T(ctx, "chat.thinking") }</span>
+						<span id="suggest-spinner" class="htmx-indicator" role="status">{ i18n.T(ctx, "image.step_describing") }</span>
 					</div>
 					@imageSceneReview(nil, "", "")
 					<p>
@@ -1519,11 +1554,7 @@ templ imageGenModal(sessionID int64, f ImageGenForm, preset db.ImagePreset) {
 							}
 						</small>
 					</p>
-					<div class="test-row">
-						<button type="submit">{ i18n.T(ctx, "chat.generate") }</button>
-						<span id="image-spinner" class="htmx-indicator">{ i18n.T(ctx, "chat.generating_takes_a_while") }</span>
-					</div>
-					<div id="image-result" role="status" aria-live="polite"></div>
+					<button type="submit" id="image-submit">{ i18n.T(ctx, "chat.generate") }</button>
 				</form>
 			}
 		</article>
@@ -1574,15 +1605,54 @@ templ imageSceneReview(scene *imagegen.Scene, value, errMsg string) {
                             <option value="right" selected?={ c.Position == "right" }>{ i18n.T(ctx, "chat.scene_right") }</option>
                         </select>
                     </label>
+                    <button class="secondary" type="button" data-remove-image-character>{ i18n.T(ctx, "image.remove_character") }</button>
                 </fieldset>
             }
         }
     </div>
 }
 
-templ imageGenerationError(err error) {
+templ imageGenerationError(key, detail string) {
 	<p class="test-result test-fail">
-		{ i18n.T(ctx, "chat.image_generation_failed") }<br/>
-		@technicalDetails(err.Error())
+		{ i18n.T(ctx, key) }
+		if detail != "" {
+			<br/><small>{ detail }</small>
+		}
 	</p>
+}
+
+templ imageJobProgress(p imagegen.Progress) {
+	if imageJobRunning(p.Step) {
+		{{ path := fmt.Sprintf("/chat/%d/images", p.SessionID) }}
+		<div
+			id="image-progress"
+			data-image-running
+			hx-get={ path + "/progress" }
+			hx-trigger="every 1s"
+			hx-swap="outerHTML"
+		>
+			<p id="image-step">{ i18n.T(ctx, imageStepKey(p.Step)) }</p>
+			if p.Step == imagegen.StepGenerating && p.Total > 0 {
+				<progress aria-labelledby="image-step" value={ strconv.Itoa(p.Done) } max={ strconv.Itoa(p.Total) }></progress>
+				<p><small>{ fmt.Sprintf("%d/%d", p.Done, p.Total) }</small></p>
+			} else {
+				<progress aria-labelledby="image-step"></progress>
+			}
+			if p.Step != imagegen.StepSaving {
+				<button
+					type="button"
+					id="image-cancel"
+					class="secondary"
+					hx-post={ path + "/cancel" }
+					hx-target="#image-progress"
+					hx-swap="outerHTML"
+					hx-sync="#image-progress:replace"
+				>{ i18n.T(ctx, "common.cancel") }</button>
+			}
+		</div>
+	} else if p.Step == imagegen.StepFailed {
+		@imageGenerationError(p.Err, p.Detail)
+	} else if p.Step == imagegen.StepCancelled {
+		<p>{ i18n.T(ctx, "image.cancelled") }</p>
+	}
 }
