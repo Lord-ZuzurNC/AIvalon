@@ -68,6 +68,24 @@ try {
     $LlamaBinPath = $llamaBin.FullName
     Write-Host "llama-server: $LlamaBinPath"
 
+    # 3a. llama.cpp needs the Visual C++ 2015-2022 runtime, which a fresh Windows lacks.
+    $sys32 = Join-Path $env:SystemRoot 'System32'
+    if ((Test-Path (Join-Path $sys32 'vcruntime140_1.dll')) -and (Test-Path (Join-Path $sys32 'msvcp140.dll'))) {
+        Write-Host 'Visual C++ runtime: present.'
+    } else {
+        Step 'Installing the Microsoft Visual C++ runtime (Windows will ask for permission)'
+        $vcRedist = Join-Path $TmpDir 'vc_redist.x64.exe'
+        try { Invoke-WebRequest -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $vcRedist -UseBasicParsing }
+        catch { Fail "Download of the Visual C++ runtime failed: $($_.Exception.Message)" }
+        try { $proc = Start-Process -FilePath $vcRedist -ArgumentList '/install', '/passive', '/norestart' -Verb RunAs -Wait -PassThru }
+        catch { Fail "The Visual C++ runtime was not installed ($($_.Exception.Message)). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and re-run this installer." }
+        # 1638: a newer version is already installed; 3010: installed, restart pending.
+        if ($proc.ExitCode -notin 0, 1638, 3010) {
+            Fail "The Visual C++ runtime installer exited with code $($proc.ExitCode). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and re-run this installer."
+        }
+        Write-Host 'Visual C++ runtime: installed.'
+    }
+
     # 3b. AIvalon release (aivalon.exe + web\)
     $aivalonExe = Join-Path $InstallDir 'aivalon.exe'
     $webDir = Join-Path $InstallDir 'web'

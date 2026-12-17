@@ -7,6 +7,7 @@ Newest release first.
 Fixes from a full design, translation and accessibility pass.
 
 ### Fixes
+- **Windows installer on a fresh PC.** The local AI model failed to start on Windows without the Microsoft Visual C++ runtime; the installer now installs it when missing (Windows asks for permission once).
 - **The Vault works from a phone.** On plain HTTP over home WiFi the browser has no Web Crypto, so PIN forms did nothing; the PIN is now hashed in the page either way.
 - Escape on a full-page confirmation goes back instead of leaving a blank page.
 - A failed start of the local AI model shows a translated page instead of raw English text.
