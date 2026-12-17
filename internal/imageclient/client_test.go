@@ -134,3 +134,16 @@ func TestUnloadCheckpointHTTPError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestA1111Progress(t *testing.T) {
+	baseURL := mockImageEndpoint(t, http.MethodGet, "/sdapi/v1/progress", func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer k" {
+			t.Errorf("Authorization = %q", got)
+		}
+		w.Write([]byte(`{"state":{"sampling_step":4,"sampling_steps":20}}`))
+	})
+	done, total, err := ProgressA1111(t.Context(), db.BackendProfile{BaseURL: baseURL, APIKey: "k"})
+	if err != nil || done != 4 || total != 20 {
+		t.Fatalf("ProgressA1111 = %d/%d, %v", done, total, err)
+	}
+}

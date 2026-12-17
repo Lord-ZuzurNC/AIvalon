@@ -1,8 +1,4 @@
-// Package imageclient talks to a BackendProfile (kind "image") that
-// generates pictures. v1 speaks only Automatic1111's (Stable Diffusion
-// WebUI, launched with --api) txt2img endpoint. GenerateImage is the one
-// entry point callers use — a second provider (a hosted API) slots in
-// later as a switch on the profile inside it, without touching callers.
+// Package imageclient talks to Automatic1111/Forge and ComfyUI image backends.
 package imageclient
 
 import (
@@ -61,24 +57,77 @@ const unloadTimeout = 15 * time.Second
 // finished, Forge never let the memory go, so the next chat message
 // to llama.cpp OOM'd.
 func UnloadCheckpoint(ctx context.Context, profile db.BackendProfile) error {
-	url := strings.TrimRight(profile.BaseURL, "/") + "/sdapi/v1/unload-checkpoint"
 	ctx, cancel := context.WithTimeout(ctx, unloadTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+	return postA1111(ctx, profile, "/sdapi/v1/unload-checkpoint")
+}
+
+// InterruptA1111 asks the backend to stop its current generation.
+func InterruptA1111(ctx context.Context, profile db.BackendProfile) error {
+	ctx, cancel := context.WithTimeout(ctx, unloadTimeout)
+	defer cancel()
+	return postA1111(ctx, profile, "/sdapi/v1/interrupt")
+}
+
+// ProgressA1111 reads the current sampling step and total step count.
+func ProgressA1111(ctx context.Context, profile db.BackendProfile) (done, total int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, unloadTimeout)
+	defer cancel()
+	resp, err := requestA1111(ctx, profile, http.MethodGet, "/sdapi/v1/progress?skip_current_image=true")
 	if err != nil {
-		return fmt.Errorf("building request: %w", err)
+		return 0, 0, err
+	}
+	defer resp.Body.Close()
+
+	var out struct {
+		State struct {
+			Step  int `json:"sampling_step"`
+			Steps int `json:"sampling_steps"`
+		} `json:"state"`
+	}
+	if err := decodeImageResponse(resp, &out); err != nil {
+		return 0, 0, err
+	}
+	return out.State.Step, out.State.Steps, nil
+}
+
+func postA1111(ctx context.Context, profile db.BackendProfile, path string) error {
+	resp, err := requestA1111(ctx, profile, http.MethodPost, path)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+func requestA1111(ctx context.Context, profile db.BackendProfile, method, path string) (*http.Response, error) {
+	url := strings.TrimRight(profile.BaseURL, "/") + path
+	req, err := http.NewRequestWithContext(ctx, method, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building request: %w", err)
 	}
 	if profile.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+profile.APIKey)
 	}
+	return doImageRequest(req)
+}
+
+func doImageRequest(req *http.Request) (*http.Response, error) {
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("calling image backend: %w", err)
+		return nil, fmt.Errorf("calling image backend: %w", err)
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("image backend returned %s: %s", resp.Status, strings.TrimSpace(string(b)))
+		return nil, fmt.Errorf("image backend returned %s: %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	return resp, nil
+}
+
+func decodeImageResponse(resp *http.Response, out any) error {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(out); err != nil {
+		return fmt.Errorf("decoding image backend response: %w", err)
 	}
 	return nil
 }
@@ -108,24 +157,18 @@ func GenerateImage(ctx context.Context, profile db.BackendProfile, params Genera
 		req.Header.Set("Authorization", "Bearer "+profile.APIKey)
 	}
 
-	resp, err := httpClient.Do(req)
+	resp, err := doImageRequest(req)
 	if err != nil {
-		return GenerationResult{}, fmt.Errorf("calling image backend: %w", err)
+		return GenerationResult{}, err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		// Same bounded-error-body rule as llmclient.StreamChat.
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return GenerationResult{}, fmt.Errorf("image backend returned %s: %s", resp.Status, strings.TrimSpace(string(b)))
-	}
 
 	var out struct {
 		Images []string `json:"images"`
 		Info   string   `json:"info"` // itself a JSON document, encoded as a string
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&out); err != nil {
-		return GenerationResult{}, fmt.Errorf("decoding image backend response: %w", err)
+	if err := decodeImageResponse(resp, &out); err != nil {
+		return GenerationResult{}, err
 	}
 	if len(out.Images) == 0 {
 		return GenerationResult{}, fmt.Errorf("image backend returned no images")
