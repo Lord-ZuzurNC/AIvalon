@@ -1,0 +1,147 @@
+package imagegen
+
+import (
+	"context"
+	"math/rand/v2"
+	"time"
+
+	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/imageclient"
+)
+
+// Provider runs one image generation at a time for the job.
+type Provider interface {
+	Generate(ctx context.Context, sc Scene, st Settings, progress func(done, total int)) (img []byte, seed int64, err error)
+	Free(ctx context.Context) error
+	Interrupt(ctx context.Context) error
+}
+
+type comfyProvider struct {
+	ensure   func(context.Context) (string, error)
+	touch    func()
+	client   imageclient.ComfyClient
+	promptID string
+}
+
+func NewComfyProvider(ensure func(context.Context) (baseURL string, err error), touch func()) Provider {
+	return &comfyProvider{ensure: ensure, touch: touch}
+}
+
+func (p *comfyProvider) Generate(ctx context.Context, sc Scene, st Settings, progress func(int, int)) ([]byte, int64, error) {
+	baseURL, err := p.ensure(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	p.client = imageclient.ComfyClient{BaseURL: baseURL}
+	if p.touch != nil {
+		p.touch()
+		defer p.touch()
+	}
+
+	if st.Seed == -1 {
+		st.Seed = rand.Int64()
+	}
+	graph := BuildWorkflow(sc, st)
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	// Once submission starts, let the bounded HTTP request return its
+	// prompt ID so a concurrent cancellation can interrupt that prompt.
+	submitCtx := context.WithoutCancel(ctx)
+	if deadline, ok := ctx.Deadline(); ok {
+		var stop context.CancelFunc
+		submitCtx, stop = context.WithDeadline(submitCtx, deadline)
+		defer stop()
+	}
+	p.promptID, err = p.client.Submit(submitCtx, graph)
+	if err != nil {
+		return nil, 0, err
+	}
+	output, err := p.client.Wait(ctx, p.promptID, progress)
+	if err != nil {
+		return nil, 0, err
+	}
+	img, err := p.client.Fetch(ctx, output)
+	return img, st.Seed, err
+}
+
+// cleanup keeps the prompt ID available for interruption and deletes the
+// history after the job has attempted to save the image.
+func (p *comfyProvider) cleanup(ctx context.Context) error {
+	if p.promptID == "" {
+		return nil
+	}
+	id := p.promptID
+	p.promptID = ""
+	return p.client.DeleteHistory(ctx, id)
+}
+
+func (p *comfyProvider) Free(ctx context.Context) error {
+	if p.client.BaseURL == "" {
+		return nil
+	}
+	client := p.client
+	p.client = imageclient.ComfyClient{}
+	return client.Free(ctx)
+}
+
+func (p *comfyProvider) Interrupt(ctx context.Context) error {
+	if p.promptID == "" {
+		return nil
+	}
+	return p.client.Interrupt(ctx, p.promptID)
+}
+
+type a1111Provider struct {
+	profile db.BackendProfile
+}
+
+func NewA1111Provider(p db.BackendProfile) Provider {
+	return a1111Provider{profile: p}
+}
+
+func (p a1111Provider) Generate(ctx context.Context, sc Scene, st Settings, progress func(int, int)) ([]byte, int64, error) {
+	if progress != nil {
+		progress(0, 0)
+		pollCtx, stop := context.WithCancel(ctx)
+		finished := make(chan struct{})
+		go func() {
+			defer close(finished)
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-pollCtx.Done():
+					return
+				case <-ticker.C:
+					if done, total, err := imageclient.ProgressA1111(pollCtx, p.profile); err == nil {
+						progress(done, total)
+					}
+				}
+			}
+		}()
+		defer func() {
+			stop()
+			<-finished
+		}()
+	}
+
+	profile := p.profile
+	if st.Checkpoint != "" {
+		profile.Model = st.Checkpoint
+	}
+	result, err := imageclient.GenerateImage(ctx, profile, imageclient.GenerationParams{
+		Prompt: joinPrompt(FlattenScene(sc), st.StyleSuffix), NegativePrompt: st.NegativePrompt,
+		Steps: st.Steps, CFGScale: st.CFG, Width: st.Width, Height: st.Height,
+		SamplerName: st.Sampler, Seed: st.Seed,
+	})
+	return result.Image, result.Seed, err
+}
+
+func (p a1111Provider) Free(ctx context.Context) error {
+	return imageclient.UnloadCheckpoint(ctx, p.profile)
+}
+
+func (p a1111Provider) Interrupt(ctx context.Context) error {
+	return imageclient.InterruptA1111(ctx, p.profile)
+}
