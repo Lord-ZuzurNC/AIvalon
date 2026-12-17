@@ -364,6 +364,13 @@ func profileFromForm(r *http.Request, base db.BackendProfile) db.BackendProfile 
 	if kind := r.FormValue("kind"); kind == "llm" || kind == "image" {
 		base.Kind = kind
 	}
+	if base.Kind == "image" {
+		if provider := r.FormValue("provider"); provider == "a1111" || provider == "comfyui" {
+			base.Provider = provider
+		}
+	} else {
+		base.Provider = ""
+	}
 	base.BaseURL = r.FormValue("base_url")
 	base.Model = r.FormValue("model")
 	// An empty field means "leave the existing key alone" (Create's

@@ -83,3 +83,33 @@ func TestLocalModelDefaults(t *testing.T) {
 	}
 	t.Fatal("missing local profile")
 }
+
+func TestBackendProfileProviderDefaultsToA1111(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	id, err := CreateBackendProfile(sqlDB, BackendProfile{Name: "Forge", Kind: "image", BaseURL: "http://127.0.0.1:7860"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := GetBackendProfile(sqlDB, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Provider != "a1111" {
+		t.Errorf("new profile provider = %q, want a1111", p.Provider)
+	}
+
+	profiles, err := ListBackendProfiles(sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, existing := range profiles {
+		if existing.Provider != "a1111" {
+			t.Errorf("profile %q provider = %q, want a1111", existing.Name, existing.Provider)
+		}
+	}
+}

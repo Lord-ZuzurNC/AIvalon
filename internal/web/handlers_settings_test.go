@@ -255,3 +255,55 @@ func TestSystemPromptResetConfirmation(t *testing.T) {
 		t.Fatalf("confirmed reset left prompt %q, error %v", got.SystemPromptTemplate, err)
 	}
 }
+
+func TestCreateImageProfileWithComfyProvider(t *testing.T) {
+	f := newFixture(t)
+	h := SettingsHandlers{DB: f.db}
+	form := url.Values{
+		"name": {"ComfyUI (local)"}, "kind": {"image"}, "base_url": {"http://127.0.0.1:8188"}, "provider": {"comfyui"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/settings/backend-profiles", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.Create(w, req)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings" {
+		t.Fatalf("create status %d, response %s", w.Code, w.Body)
+	}
+
+	var id int64
+	if err := f.db.QueryRow("SELECT id FROM backend_profiles WHERE name = ?", form.Get("name")).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := db.GetBackendProfile(f.db, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.Kind != "image" || profile.Provider != "comfyui" {
+		t.Fatalf("saved profile = %+v", profile)
+	}
+
+	path := fmt.Sprintf("/settings/backend-profiles/%d", id)
+	req = httptest.NewRequest(http.MethodGet, path, nil)
+	req.SetPathValue("id", fmt.Sprint(id))
+	w = httptest.NewRecorder()
+	h.EditForm(w, req)
+	for _, want := range []string{`<select name="provider">`, `value="comfyui" selected`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("profile edit form missing %q", want)
+		}
+	}
+
+	form.Set("provider", "a1111")
+	req = httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetPathValue("id", fmt.Sprint(id))
+	w = httptest.NewRecorder()
+	h.Update(w, req)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("update status %d, response %s", w.Code, w.Body)
+	}
+	profile, err = db.GetBackendProfile(f.db, id)
+	if err != nil || profile.Provider != "a1111" {
+		t.Fatalf("updated provider = %q, error = %v", profile.Provider, err)
+	}
+}

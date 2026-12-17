@@ -289,14 +289,14 @@ templ backendProfileForm(editing *db.BackendProfile) {
 	{{
 	action := "/settings/backend-profiles"
 	idStr, name, baseURL, model := "", "", "", ""
-	kind := "llm"
+	kind, provider := "llm", "a1111"
 	hasKey := false
 	params := map[string]float64{"temperature": 0.85, "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.05}
 	if editing != nil {
 		action = fmt.Sprintf("/settings/backend-profiles/%d", editing.ID)
 		idStr = fmt.Sprintf("%d", editing.ID)
 		name, baseURL, model = editing.Name, editing.BaseURL, editing.Model
-		kind = editing.Kind
+		kind, provider = editing.Kind, editing.Provider
 		hasKey = editing.APIKey != ""
 		params = editing.ModelParams
 	}
@@ -320,12 +320,21 @@ templ backendProfileForm(editing *db.BackendProfile) {
 		</label>
 		<label>
 			{ i18n.T(ctx, "settings.field_kind") }
-			<select name="kind">
+			<select name="kind" hx-on:change="const provider = this.form.querySelector('[data-image-provider]'); provider.hidden = provider.disabled = this.value !== 'image'">
 				<option value="llm" selected?={ kind == "llm" }>{ i18n.T(ctx, "settings.kind_llm") }</option>
 				<option value="image" selected?={ kind == "image" }>{ i18n.T(ctx, "settings.kind_image") }</option>
 			</select>
 			<small>{ i18n.T(ctx, "settings.kind_help") }</small>
 		</label>
+        <fieldset data-image-provider hidden?={ kind != "image" } disabled?={ kind != "image" }>
+            <label>
+                { i18n.T(ctx, "settings.profile_provider") }
+                <select name="provider">
+                    <option value="a1111" selected?={ provider != "comfyui" }>{ i18n.T(ctx, "settings.provider_a1111") }</option>
+                    <option value="comfyui" selected?={ provider == "comfyui" }>{ i18n.T(ctx, "settings.provider_comfyui") }</option>
+                </select>
+            </label>
+        </fieldset>
 		<label>
 			{ i18n.T(ctx, "settings.field_base_url") }
 			<input type="url" name="base_url" value={ baseURL } placeholder="http://127.0.0.1:11434/v1" required="required"/>
