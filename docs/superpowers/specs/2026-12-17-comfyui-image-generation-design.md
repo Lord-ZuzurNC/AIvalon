@@ -1,6 +1,6 @@
 # Image generation with ComfyUI — design
 
-Status: draft for review, 2026-12-17.
+Status: approved 2026-12-17. Target release: v0.5.1b.
 
 ## Intent
 
