@@ -123,16 +123,19 @@ func (i Installer) run(ctx context.Context, progress func(InstallStep), download
 	}{
 		{StepSpace, func() error {
 			// Allow for both the extracted engine and the wheel cache at peak use.
-			needed := i.Model.SizeGB
+			needed := i.Model.SizeGB * 1e9
+			if part, err := os.Stat(modelFile + ".part"); err == nil && part.Mode().IsRegular() {
+				needed = max(0, needed-float64(part.Size()))
+			}
 			if !state.Completed[StepRequirements] {
-				needed += 10
+				needed += 10e9
 			}
 			free, err := runner.FreeBytes(dir)
 			if err != nil {
 				return err
 			}
-			if float64(free) < needed*1e9 {
-				return fmt.Errorf("ComfyUI installation requires %.1f GB free (%.1f GB available)", needed, float64(free)/1e9)
+			if float64(free) < needed {
+				return fmt.Errorf("ComfyUI installation requires %.1f GB free (%.1f GB available)", needed/1e9, float64(free)/1e9)
 			}
 			return nil
 		}},

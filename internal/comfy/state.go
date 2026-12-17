@@ -62,6 +62,8 @@ func (s installState) write(dir string) error {
 // Serialize install and removal so an incomplete operation cannot overwrite state.
 var installMu sync.Mutex
 
+var ErrEngineStillRunning = errors.New("ComfyUI engine still running")
+
 func RemoveModel(dir string, model imagegen.ImageModel) error {
 	if !installMu.TryLock() {
 		return errors.New("ComfyUI installation is running")
@@ -72,16 +74,16 @@ func RemoveModel(dir string, model imagegen.ImageModel) error {
 	}
 	state, err := readState(dir)
 	if err != nil {
-		return err
+		return removalError(err)
 	}
 	if !slices.Contains(state.InstalledModels, model.ID) {
 		return nil
 	}
 	if err := os.Remove(filepath.Join(dir, "models", "checkpoints", model.File)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return removalError(err)
 	}
 	state.InstalledModels = slices.DeleteFunc(state.InstalledModels, func(id string) bool { return id == model.ID })
-	return state.write(dir)
+	return removalError(state.write(dir))
 }
 
 func Remove(dir string) error {
@@ -91,10 +93,22 @@ func Remove(dir string) error {
 	defer installMu.Unlock()
 	info, err := os.Lstat(filepath.Join(dir, "state.json"))
 	if err != nil {
-		return err
+		return removalError(err)
 	}
 	if !info.Mode().IsRegular() {
 		return errors.New("ComfyUI state.json is not a regular file")
 	}
-	return os.RemoveAll(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return removalError(err)
+	}
+	// Keep the state marker if a locked file prevents removal, so it can be retried.
+	for _, entry := range entries {
+		if entry.Name() != "state.json" {
+			if err := os.RemoveAll(filepath.Join(dir, entry.Name())); err != nil {
+				return removalError(err)
+			}
+		}
+	}
+	return removalError(os.RemoveAll(dir))
 }

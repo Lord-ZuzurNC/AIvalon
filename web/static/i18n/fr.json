@@ -338,6 +338,7 @@
   "image_settings.unavailable": "L’installation de la génération d’images locale est indisponible.",
   "image_settings.invalid_selection": "Sélectionnez un modèle d’image et un moteur de calcul disponibles.",
   "image_settings.state_error": "AIvalon n’a pas pu lire ou mettre à jour l’installation locale de génération d’images.",
+  "image_settings.engine_still_running": "ComfyUI est encore en cours d’exécution et verrouille les fichiers à supprimer.",
   "settings.tab_image_presets": "Préréglages d’image",
   "settings.profiles_empty": "Ajoutez un modèle IA ci-dessous pour commencer à discuter.",
   "settings.col_name": "Nom",

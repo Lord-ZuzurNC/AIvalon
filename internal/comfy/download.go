@@ -188,7 +188,6 @@ func fileMatches(path, checksum string) bool {
 	return err == nil && strings.EqualFold(fmt.Sprintf("%x", hash.Sum(nil)), checksum)
 }
 
-// Both release archive formats wrap their files in a top-level directory.
 func unpack(archive, dest string) error {
 	dir, err := os.MkdirTemp(filepath.Dir(dest), ".unpack-")
 	if err != nil {
@@ -207,11 +206,19 @@ func unpack(archive, dest string) error {
 	if err := errors.Join(err, root.Close()); err != nil {
 		return err
 	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	source := dir
+	if len(entries) == 1 && entries[0].IsDir() {
+		source = filepath.Join(dir, entries[0].Name())
+	}
 	// The step may be retried if the files were published before state was saved.
 	if err := os.RemoveAll(dest); err != nil {
 		return err
 	}
-	if err := os.Rename(dir, dest); err != nil {
+	if err := os.Rename(source, dest); err != nil {
 		return err
 	}
 	return os.Remove(archive)
@@ -225,6 +232,9 @@ func unpackZip(root *os.Root, archive string) error {
 	defer z.Close()
 	for _, entry := range z.File {
 		if entry.FileInfo().IsDir() {
+			if err := unpackDir(root, entry.Name); err != nil {
+				return err
+			}
 			continue
 		}
 		if !entry.Mode().IsRegular() {
@@ -261,20 +271,30 @@ func unpackTar(root *os.Root, archive string) error {
 		case err != nil:
 			return err
 		case h.Typeflag == tar.TypeDir:
-			continue
+			if err := unpackDir(root, h.Name); err != nil {
+				return err
+			}
 		case h.Typeflag != tar.TypeReg:
 			return fmt.Errorf("invalid tar entry %q", h.Name)
-		}
-		if err := unpackFile(root, h.Name, h.FileInfo().Mode(), tr); err != nil {
-			return err
+		default:
+			if err := unpackFile(root, h.Name, h.FileInfo().Mode(), tr); err != nil {
+				return err
+			}
 		}
 	}
 }
 
+func unpackDir(root *os.Root, entry string) error {
+	path, err := filepath.Localize(strings.TrimSuffix(entry, "/"))
+	if err != nil {
+		return fmt.Errorf("invalid archive path %q: %w", entry, err)
+	}
+	return root.MkdirAll(path, 0700)
+}
+
 func unpackFile(root *os.Root, entry string, mode os.FileMode, contents io.Reader) error {
-	_, name, ok := strings.Cut(entry, "/")
-	path, err := filepath.Localize(name)
-	if !ok || err != nil || path == "." {
+	path, err := filepath.Localize(entry)
+	if err != nil || path == "." {
 		return fmt.Errorf("invalid archive path %q", entry)
 	}
 	if err := root.MkdirAll(filepath.Dir(path), 0700); err != nil {

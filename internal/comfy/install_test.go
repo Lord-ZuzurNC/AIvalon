@@ -238,3 +238,27 @@ func TestDownloadResumesAndChecksSHA256(t *testing.T) {
 		})
 	}
 }
+
+func TestInstallFreeSpaceCreditsPartialModel(t *testing.T) {
+	i, r := testInstaller(t)
+	// Use a 2 KB model with half its bytes already on disk.
+	i.Model.SizeGB = 0.000002
+	r.free = 10_000_001_000
+	dir := filepath.Join(i.Dir, "models", "checkpoints")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	part, err := os.Create(filepath.Join(dir, i.Model.File+".part"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(part.Truncate(1000), part.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.Run(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.urls) == 0 || r.urls[len(r.urls)-1] != i.Model.URL {
+		t.Fatalf("downloads = %v, want model download", r.urls)
+	}
+}

@@ -314,6 +314,10 @@ func (h SettingsHandlers) imageInstallMutation(w http.ResponseWriter, r *http.Re
 
 func (h SettingsHandlers) imageMutationError(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("image installation settings: %v", err)
+	if errors.Is(err, comfy.ErrEngineStillRunning) {
+		http.Error(w, i18n.T(r.Context(), "image_settings.engine_still_running"), http.StatusConflict)
+		return
+	}
 	http.Error(w, i18n.T(r.Context(), "image_settings.state_error"), http.StatusInternalServerError)
 }
 

@@ -130,6 +130,7 @@ func serve(listener net.Listener) int {
 		imageEngine = comfy.NewSidecar(filepath.Join(filepath.Dir(dbPath), "comfyui"), "")
 		defer func() {
 			imagegen.Cancel()
+			imagegen.WaitIdle(10 * time.Second)
 			imageEngine.Stop()
 		}()
 	}

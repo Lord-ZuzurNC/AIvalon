@@ -111,6 +111,10 @@ func (c ComfyClient) Interrupt(ctx context.Context, promptID string) error {
 	return c.jsonRequest(ctx, http.MethodPost, "/interrupt", map[string]string{"prompt_id": promptID}, nil)
 }
 
+func (c ComfyClient) DeleteQueued(ctx context.Context, promptID string) error {
+	return c.jsonRequest(ctx, http.MethodPost, "/queue", map[string][]string{"delete": {promptID}}, nil)
+}
+
 func (c ComfyClient) DeleteHistory(ctx context.Context, promptID string) error {
 	return c.jsonRequest(ctx, http.MethodPost, "/history", map[string][]string{"delete": {promptID}}, nil)
 }
@@ -119,18 +123,39 @@ func (c ComfyClient) Healthy(ctx context.Context) bool {
 	return c.jsonRequest(ctx, http.MethodGet, "/system_stats", nil, nil) == nil
 }
 
+type comfyDevice struct {
+	Name     string
+	VRAMFree *uint64 `json:"vram_free"`
+}
+
 // SystemDevice reads the primary compute device from the sidecar's health endpoint.
 func (c ComfyClient) SystemDevice(ctx context.Context) (string, error) {
+	device, err := c.primaryDevice(ctx)
+	return device.Name, err
+}
+
+func (c ComfyClient) VRAMFree(ctx context.Context) (uint64, error) {
+	device, err := c.primaryDevice(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if device.VRAMFree == nil {
+		return 0, errors.New("ComfyUI returned no free VRAM measurement")
+	}
+	return *device.VRAMFree, nil
+}
+
+func (c ComfyClient) primaryDevice(ctx context.Context) (comfyDevice, error) {
 	var stats struct {
-		Devices []struct{ Name string }
+		Devices []comfyDevice
 	}
 	if err := c.jsonRequest(ctx, http.MethodGet, "/system_stats", nil, &stats); err != nil {
-		return "", err
+		return comfyDevice{}, err
 	}
 	if len(stats.Devices) == 0 {
-		return "", nil
+		return comfyDevice{}, nil
 	}
-	return stats.Devices[0].Name, nil
+	return stats.Devices[0], nil
 }
 
 func (c ComfyClient) jsonRequest(ctx context.Context, method, path string, body, result any) error {

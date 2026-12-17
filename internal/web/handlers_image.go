@@ -191,7 +191,7 @@ func (h ChatHandlers) newImageProvider(profile db.BackendProfile) imagegen.Provi
 	if profile.Provider != "comfyui" {
 		return imagegen.NewA1111Provider(profile)
 	}
-	return imagegen.NewComfyProviderWithOutputCleanup(h.Comfy.Ensure, h.Comfy.Touch, h.Comfy.RemoveOutput)
+	return imagegen.NewComfyProviderWithOutputCleanup(h.Comfy.Ensure, h.Comfy.Touch, h.Comfy.RemoveOutput, h.Comfy.SweepOutputs)
 }
 
 func resolveImageSettings(profile db.BackendProfile, preset db.ImagePreset, models []imagegen.ImageModel) imagegen.Settings {

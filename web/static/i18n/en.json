@@ -338,6 +338,7 @@
   "image_settings.unavailable": "Local image installation is unavailable.",
   "image_settings.invalid_selection": "Select an available image model and backend.",
   "image_settings.state_error": "AIvalon could not update or read the local image installation.",
+  "image_settings.engine_still_running": "ComfyUI is still running and has locked files needed for removal.",
   "settings.tab_image_presets": "Image presets",
   "settings.profiles_empty": "Add an AI model below to start chatting.",
   "settings.col_name": "Name",

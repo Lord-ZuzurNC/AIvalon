@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -115,6 +116,9 @@ func (s *Sidecar) startLocked() (*sidecarProcess, error) {
 		backend = imagegen.DetectBackend(machine.Detect())
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "user"), 0700); err != nil {
+		return nil, err
+	}
+	if err := s.SweepOutputs(); err != nil {
 		return nil, err
 	}
 	log, err := os.OpenFile(filepath.Join(dir, sidecarLog), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
@@ -252,6 +256,40 @@ func (s *Sidecar) stopLocked() {
 		procgroup.Kill(p.cmd.Process)
 		<-p.exited
 	}
+}
+
+// SweepOutputs removes AIvalon's PNGs even when a job never received an output name.
+func (s *Sidecar) SweepOutputs() error {
+	root, err := os.OpenRoot(s.dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	output, err := root.OpenRoot("output")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer output.Close()
+	entries, err := fs.ReadDir(output.FS(), ".")
+	if err != nil {
+		return err
+	}
+	var removeErr error
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() && strings.HasPrefix(name, "aivalon_") && strings.HasSuffix(name, ".png") {
+			if err := output.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+				removeErr = errors.Join(removeErr, err)
+			}
+		}
+	}
+	return removeErr
 }
 
 // RemoveOutput removes the returned PNG from the managed output directory.

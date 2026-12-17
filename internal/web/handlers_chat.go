@@ -33,6 +33,7 @@ type ChatHandlers struct {
 		Ensure(context.Context) (string, error)
 		Touch()
 		RemoveOutput(imageclient.Output) error
+		SweepOutputs() error
 	}
 
 	replyFailures *chatReplyFailures

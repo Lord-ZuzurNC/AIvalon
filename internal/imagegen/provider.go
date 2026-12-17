@@ -21,17 +21,18 @@ type comfyProvider struct {
 	ensure       func(context.Context) (string, error)
 	touch        func()
 	removeOutput func(imageclient.Output) error
+	sweepOutputs func() error
 	client       imageclient.ComfyClient
 	promptID     string
 	output       imageclient.Output
 }
 
 func NewComfyProvider(ensure func(context.Context) (baseURL string, err error), touch func()) Provider {
-	return NewComfyProviderWithOutputCleanup(ensure, touch, nil)
+	return NewComfyProviderWithOutputCleanup(ensure, touch, nil, nil)
 }
 
-func NewComfyProviderWithOutputCleanup(ensure func(context.Context) (string, error), touch func(), removeOutput func(imageclient.Output) error) Provider {
-	return &comfyProvider{ensure: ensure, touch: touch, removeOutput: removeOutput}
+func NewComfyProviderWithOutputCleanup(ensure func(context.Context) (string, error), touch func(), removeOutput func(imageclient.Output) error, sweepOutputs func() error) Provider {
+	return &comfyProvider{ensure: ensure, touch: touch, removeOutput: removeOutput, sweepOutputs: sweepOutputs}
 }
 
 func (p *comfyProvider) Generate(ctx context.Context, sc Scene, st Settings, progress func(int, int)) ([]byte, int64, error) {
@@ -98,19 +99,58 @@ func (p *comfyProvider) cleanup(ctx context.Context) error {
 }
 
 func (p *comfyProvider) Free(ctx context.Context) error {
+	return p.free(ctx, false)
+}
+
+func (p *comfyProvider) free(ctx context.Context, waitForVRAM bool) error {
 	if p.client.BaseURL == "" {
 		return nil
 	}
 	client := p.client
 	p.client = imageclient.ComfyClient{}
-	return client.Free(ctx)
+	if !waitForVRAM {
+		return client.Free(ctx)
+	}
+	baselineCtx, cancel := context.WithTimeout(ctx, time.Second)
+	before, statsErr := client.VRAMFree(baselineCtx)
+	cancel()
+	if err := client.Free(ctx); err != nil {
+		return err
+	}
+	if statsErr != nil {
+		return nil
+	}
+	waitCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+	defer stop()
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	// ComfyUI handles /free on a worker tick. Allow one tick before
+	// interpreting flat samples as a settled reading.
+	settleAfter := time.Now().Add(1200 * time.Millisecond)
+	previous := before
+	for {
+		select {
+		case <-waitCtx.Done():
+			return nil
+		case tick := <-ticker.C:
+			free, err := client.VRAMFree(waitCtx)
+			if err != nil || free > before || (!tick.Before(settleAfter) && free <= previous) {
+				return nil
+			}
+			previous = free
+		}
+	}
 }
 
 func (p *comfyProvider) Interrupt(ctx context.Context) error {
 	if p.promptID == "" {
 		return nil
 	}
-	return p.client.Interrupt(ctx, p.promptID)
+	// A stalled queue request must leave time for the interrupt attempt.
+	queueCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	err := p.client.DeleteQueued(queueCtx, p.promptID)
+	cancel()
+	return errors.Join(err, p.client.Interrupt(ctx, p.promptID))
 }
 
 type a1111Provider struct {

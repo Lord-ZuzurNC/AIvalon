@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -344,4 +345,121 @@ func TestJobComfyCleansHistoryAfterSaveOrFetchFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestJobRecoverGeneratePanic(t *testing.T) {
+	calls := &jobCalls{}
+	provider := jobTestProvider{calls: calls, generate: func(context.Context) error {
+		panic("generation panic")
+	}}
+	startTestJob(t, newJobRequest(t, calls, provider))
+	if p := waitForTestJob(t); p.Step != StepFailed || p.Detail != "generation panic" {
+		t.Errorf("unexpected progress: %+v", p)
+	}
+	calls.check(t, "generate", "free")
+}
+
+type panicCleanupProvider struct{ jobTestProvider }
+
+func (p panicCleanupProvider) cleanup(context.Context) error { panic("cleanup panic") }
+
+func TestJobRecoverSaveAndCleanupPanics(t *testing.T) {
+	for _, where := range []string{"save", "cleanup"} {
+		t.Run(where, func(t *testing.T) {
+			calls := &jobCalls{}
+			provider := jobTestProvider{calls: calls}
+			req := newJobRequest(t, calls, provider)
+			if where == "save" {
+				req.Save = func([]byte, int64) error { panic("save panic") }
+			} else {
+				req.Provider = panicCleanupProvider{provider}
+			}
+			startTestJob(t, req)
+			if p := waitForTestJob(t); p.Step != StepFailed || p.Detail != where+" panic" {
+				t.Errorf("unexpected progress: %+v", p)
+			}
+			if where == "save" {
+				calls.check(t, "generate", "free")
+			} else {
+				calls.check(t, "generate", "save", "free")
+			}
+		})
+	}
+}
+
+type jobTestTransport func(*http.Request) (*http.Response, error)
+
+func (f jobTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestJobComfyWaitsForVRAMBeforeReload(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := &jobCalls{}
+		stats := []int{100, 100, 100, 120}
+		transport := http.DefaultTransport
+		defer func() { http.DefaultTransport = transport }()
+		http.DefaultTransport = jobTestTransport(func(r *http.Request) (*http.Response, error) {
+			calls.record(r.URL.Path)
+			var body string
+			switch r.URL.Path {
+			case "/models/unload", "/models/load":
+				body = `{"success":true}`
+			case "/prompt":
+				body = `{"prompt_id":"image"}`
+			case "/history/image":
+				body = `{"image":{"outputs":{"7":{"images":[{"filename":"image.png"}]}}}}`
+			case "/view":
+				body = "image"
+			case "/system_stats":
+				if len(stats) == 0 {
+					t.Error("unexpected extra VRAM sample")
+					return nil, errors.New("no more samples")
+				}
+				body = fmt.Sprintf(`{"devices":[{"vram_free":%d}]}`, stats[0])
+				stats = stats[1:]
+			case "/history", "/free":
+			default:
+				t.Errorf("unexpected request %s", r.URL)
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		req := Request{
+			Provider: NewComfyProvider(func(context.Context) (string, error) {
+				return "http://comfy.test", nil
+			}, nil),
+			ChatBaseURL: "http://chat.test",
+			ChatModel:   "chat-model",
+			UnloadChat:  true,
+			Save:        func([]byte, int64) error { return nil },
+		}
+		startTestJob(t, req)
+		if p := waitForTestJob(t); p.Step != StepDone {
+			t.Errorf("progress = %+v, want done", p)
+		}
+		calls.check(t, "/models/unload", "/prompt", "/history/image", "/view", "/history",
+			"/system_stats", "/free", "/system_stats", "/system_stats", "/system_stats", "/models/load")
+	})
+}
+
+type blockingFreeProvider struct {
+	jobTestProvider
+	finish chan struct{}
+}
+
+func (p blockingFreeProvider) Free(context.Context) error {
+	<-p.finish
+	return nil
+}
+
+func TestWaitIdleWaitsForCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := blockingFreeProvider{jobTestProvider: jobTestProvider{calls: &jobCalls{}}, finish: make(chan struct{})}
+		startTestJob(t, newJobRequest(t, p.calls, p))
+		if WaitIdle(time.Second) {
+			t.Error("WaitIdle returned true during provider cleanup")
+		}
+		close(p.finish)
+		if !WaitIdle(time.Second) || gpulock.ExclusiveHeld() {
+			t.Fatal("job didn't finish and release the GPU after cleanup")
+		}
+	})
 }
