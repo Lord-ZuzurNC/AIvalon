@@ -64,7 +64,7 @@ func BuildWorkflow(sc Scene, st Settings) map[string]any {
 			"y": 0.0, "height": 1.0, "strength": 1.0,
 		})
 		combined := add("ConditioningCombine", map[string]any{
-			"conditioning_to": positive, "conditioning_from": []any{area, 0},
+			"conditioning_1": positive, "conditioning_2": []any{area, 0},
 		})
 		positive = []any{combined, 0}
 	}

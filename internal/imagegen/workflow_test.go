@@ -83,7 +83,7 @@ func TestBuildWorkflowFourCharactersFoldsFourth(t *testing.T) {
 		t.Errorf("sampler receives %d areas, want 3", len(areas))
 	}
 	for nodes[positive].Class == "ConditioningCombine" {
-		positive = inputLink(t, nodes[positive], "conditioning_to")
+		positive = inputLink(t, nodes[positive], "conditioning_1")
 	}
 	if want := "market, wide, soft lighting, red hair, green coat, waving"; nodes[positive].Inputs["text"] != want {
 		t.Errorf("background prompt = %q, want %q", nodes[positive].Inputs["text"], want)
@@ -186,8 +186,8 @@ func conditioningAreas(nodes map[string]workflowNode, id string) []string {
 	case "ConditioningSetAreaPercentage":
 		return []string{id}
 	case "ConditioningCombine":
-		to := node.Inputs["conditioning_to"].([]any)[0].(string)
-		from := node.Inputs["conditioning_from"].([]any)[0].(string)
+		to := node.Inputs["conditioning_1"].([]any)[0].(string)
+		from := node.Inputs["conditioning_2"].([]any)[0].(string)
 		return append(conditioningAreas(nodes, to), conditioningAreas(nodes, from)...)
 	default:
 		return nil
