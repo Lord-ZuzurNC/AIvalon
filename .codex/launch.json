@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "aivalon-dev",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "mkdir -p \"$HOME/.cache/aivalon-dev\" && AIVALON_ADDR=127.0.0.1:4150 AIVALON_DB=\"$HOME/.cache/aivalon-dev/aivalon.db\" GOTMPDIR=\"$HOME/.cache/gotmp\" exec go run ./cmd/aivalon"
+      ],
+      "port": 4150
+    },
+    {
+      "name": "aivalon-gpu",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "mkdir -p \"$HOME/.cache/aivalon-gpu\" && AIVALON_ADDR=127.0.0.1:4151 AIVALON_DB=\"$HOME/.cache/aivalon-gpu/aivalon.db\" AIVALON_LLAMA_BIN=\"$HOME/.cache/aivalon-installtest/home/.local/share/aivalon/llama.cpp/llama-b13391/llama-server\" AIVALON_LLAMA_MODELS_DIR=\"$HOME/Lab/tests/aivalon/models\" GOTMPDIR=\"$HOME/.cache/gotmp\" exec go run ./cmd/aivalon"
+      ],
+      "port": 4151
+    }
+  ]
+}
