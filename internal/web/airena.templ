@@ -98,6 +98,7 @@ templ arenaPage(backends []arenaBackend, scenarios []airena.Scenario, current ai
 		@arenaProgress(current, pending, "")
 		@arenaResults(groups, false)
 		@deleteConfirmationDialog("arena-delete", "results", "arena.delete", "arena.confirm")
+		@arenaSortScript()
 		<section id="reference">
 			<h2>{ i18n.T(ctx, "arena.reference") }</h2>
 			for _, m := range reference.Machines {
@@ -182,25 +183,25 @@ templ arenaTable(groups []arenaGroup) {
 		<table>
 			<thead>
 				<tr>
-					<th scope="col">{ i18n.T(ctx, "arena.model") }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.combined") } /{ strconv.Itoa(airena.CombinedMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.total") }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.autonomy") } /{ strconv.Itoa(airena.AutonomyMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.memory") } /{ strconv.Itoa(airena.MemoryMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.lore") } /{ strconv.Itoa(airena.LoreMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.npcs") } /{ strconv.Itoa(airena.NPCsMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.language") } /{ strconv.Itoa(airena.LanguageMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.speed") } /{ strconv.Itoa(airena.SpeedMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.coherence") } /{ strconv.Itoa(airena.CoherenceMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.fidelity") } /{ strconv.Itoa(airena.FidelityMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.creativity") } /{ strconv.Itoa(airena.CreativityMax) }</th>
-					<th scope="col">{ i18n.T(ctx, "arena.judgedBy") }</th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.model") }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.combined") } /{ strconv.Itoa(airena.CombinedMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.total") }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.autonomy") } /{ strconv.Itoa(airena.AutonomyMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.memory") } /{ strconv.Itoa(airena.MemoryMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.lore") } /{ strconv.Itoa(airena.LoreMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.npcs") } /{ strconv.Itoa(airena.NPCsMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.language") } /{ strconv.Itoa(airena.LanguageMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.speed") } /{ strconv.Itoa(airena.SpeedMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.coherence") } /{ strconv.Itoa(airena.CoherenceMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.fidelity") } /{ strconv.Itoa(airena.FidelityMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.creativity") } /{ strconv.Itoa(airena.CreativityMax) }</button></th>
+					<th scope="col" aria-sort="none"><button type="button" class="arena-sort">{ i18n.T(ctx, "arena.judgedBy") }</button></th>
 				</tr>
 			</thead>
 			<tbody>
 				for _, g := range groups {
 					<tr>
-						<td>
+						<td data-sort={ fmt.Sprintf("%s %06d %s", g.Model, g.Size, g.Language) }>
 							if len(g.Runs) == 0 {
 								<strong>{ g.Model }</strong>
 								<br/>
@@ -226,14 +227,14 @@ templ arenaTable(groups []arenaGroup) {
 							}
 							<small>{ i18n.T(ctx, "arena.runCount", "count", strconv.Itoa(g.Count)) }</small>
 						</td>
-						<td>
+						<td data-sort={ sortValue(g.Total) }>
 							if g.Total != nil {
 								@arenaBar(*g.Total, airena.CombinedMax)
 							} else {
 								—
 							}
 						</td>
-						<td>
+						<td data-sort={ fmt.Sprint(g.Percent) }>
 							if g.Percent < 0 {
 								—
 							} else {
@@ -242,22 +243,22 @@ templ arenaTable(groups []arenaGroup) {
 							}
 						</td>
 						for _, c := range []*airena.Criterion{g.Scores.Autonomy, g.Scores.Memory, g.Scores.Lore, g.Scores.NPCs, g.Scores.Language, g.Scores.Speed} {
-							<td>
+							<td data-sort={ criterionSort(c) }>
 								if c == nil {
 									—
 								} else {
 									@arenaBar(c.Points, c.Max)
 									if c == g.Scores.Speed {
-										<small>{ fmt.Sprintf("%.1f %s", g.Scores.MedianTPS, i18n.T(ctx, "arena.tps")) }<br/>{ i18n.T(ctx, "arena.ttft") } { fmt.Sprintf("%.0f ms", g.Scores.MedianTTFT) }</small>
+										<small class="arena-speed" title={ i18n.T(ctx, "arena.tps") + " · " + i18n.T(ctx, "arena.ttft") }>{ fmt.Sprintf("%.1f %s · %.1f s", g.Scores.MedianTPS, i18n.T(ctx, "arena.tps"), g.Scores.MedianTTFT/1000) }</small>
 									}
 								}
 							</td>
 						}
 						if j := g.Judge; j != nil {
-							<td>@arenaBar(j.Coherence, airena.CoherenceMax)</td>
-							<td>@arenaBar(j.Fidelity, airena.FidelityMax)</td>
-							<td>@arenaBar(j.Creativity, airena.CreativityMax)</td>
-							<td>
+							<td data-sort={ fmt.Sprint(j.Coherence) }>@arenaBar(j.Coherence, airena.CoherenceMax)</td>
+							<td data-sort={ fmt.Sprint(j.Fidelity) }>@arenaBar(j.Fidelity, airena.FidelityMax)</td>
+							<td data-sort={ fmt.Sprint(j.Creativity) }>@arenaBar(j.Creativity, airena.CreativityMax)</td>
+							<td data-sort={ j.Name }>
 								if j.Name == airena.MixedJudgesName {
 									{ i18n.T(ctx, "arena.mixed") }
 								} else {
@@ -265,10 +266,10 @@ templ arenaTable(groups []arenaGroup) {
 								}
 							</td>
 						} else {
-							<td>—</td>
-							<td>—</td>
-							<td>—</td>
-							<td>—</td>
+							<td data-sort="-1">—</td>
+							<td data-sort="-1">—</td>
+							<td data-sort="-1">—</td>
+							<td data-sort="">—</td>
 						}
 					</tr>
 				}
@@ -383,4 +384,27 @@ templ arenaJudgeForm(backends []arenaBackend, id int64) {
 			</button>
 		</form>
 	</article>
+}
+
+// arenaSortScript sorts any AIrena table by the clicked column: numbers
+// high to low first, text A to Z first; a second click reverses.
+templ arenaSortScript() {
+	<script>
+		document.addEventListener('click', function (event) {
+			const button = event.target.closest('.arena-sort');
+			if (!button) return;
+			const th = button.closest('th'), table = th.closest('table');
+			const column = [...th.parentElement.children].indexOf(th);
+			const rows = [...table.tBodies[0].rows];
+			const value = row => row.cells[column].dataset.sort ?? '';
+			const numeric = rows.every(row => value(row) !== '' && !isNaN(value(row)));
+			const first = numeric ? 'descending' : 'ascending';
+			const order = th.getAttribute('aria-sort') === first ? (first === 'ascending' ? 'descending' : 'ascending') : first;
+			const sign = order === 'ascending' ? 1 : -1;
+			rows.sort((a, b) => sign * (numeric ? value(a) - value(b) : value(a).localeCompare(value(b), undefined, { numeric: true })));
+			table.tBodies[0].append(...rows);
+			for (const other of th.parentElement.children) other.setAttribute('aria-sort', 'none');
+			th.setAttribute('aria-sort', order);
+		});
+	</script>
 }

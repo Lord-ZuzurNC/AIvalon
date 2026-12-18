@@ -2,6 +2,11 @@
 
 Newest release first.
 
+## Unreleased
+
+- **AIrena tables are wider and sortable.** Click a column header to sort (scores high to low, names A to Z; click again to reverse). The table scrolls sideways instead of squeezing, and speed fits on one line ("5.9 tokens/s · 10.8 s", time to first token on hover).
+- **Collapsed sidebar:** icons are centred, and the current page shows as a bold gold icon instead of a box that spilled over the edge. Same on phones.
+
 ## v0.5.1b
 
 Image generation with ComfyUI. Tags now read v<major>.<minor>.<patch>b (b for beta).

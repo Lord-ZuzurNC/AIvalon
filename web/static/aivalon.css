@@ -370,6 +370,24 @@ html.sidebar-collapsed .nav-initial {
 	display: flex;
 }
 
+/* The rail is too narrow for the highlight box: centre the icons and
+   mark the current page with a bold gold icon instead. */
+html.sidebar-collapsed body > #site-sidebar nav :is(ul, li, a) {
+	width: 100%;
+	margin-inline: 0;
+	padding-inline: 0;
+}
+html.sidebar-collapsed body > #site-sidebar nav a {
+	justify-content: center;
+}
+html.sidebar-collapsed body > #site-sidebar nav a[aria-current="page"] {
+	background: transparent;
+	color: var(--pico-primary);
+}
+html.sidebar-collapsed body > #site-sidebar nav a[aria-current="page"] svg {
+	stroke-width: 2.6;
+}
+
 html.sidebar-collapsed #sidebar-toggle {
 	padding: 0.25rem 0.4rem;
 }
@@ -2470,6 +2488,24 @@ body.chat-screen main {
 		display: flex;
 	}
 
+	body:not(.chat-nav-open) > #site-sidebar nav :is(ul, li, a) {
+		width: 100%;
+		margin-inline: 0;
+		padding-inline: 0;
+	}
+	body:not(.chat-nav-open) > #site-sidebar nav a {
+		justify-content: center;
+	}
+
+	body:not(.chat-nav-open) > #site-sidebar nav a[aria-current="page"] {
+		background: transparent;
+		color: var(--pico-primary);
+	}
+
+	body:not(.chat-nav-open) > #site-sidebar nav a[aria-current="page"] svg {
+		stroke-width: 2.6;
+	}
+
 	body > main {
 		max-width: 100%;
 		padding: 1rem;
@@ -3160,12 +3196,38 @@ body.chat-screen main {
 	vertical-align: top;
 	padding-inline: 0.4rem;
 }
+.arena-table table {
+	width: max-content;
+	min-width: 100%;
+}
 .arena-table td {
-	min-width: 3.5rem;
+	min-width: 6rem;
 }
 .arena-table td:first-child {
-	min-width: 9rem;
+	min-width: 12rem;
+	max-width: 18rem;
 	overflow-wrap: anywhere;
+}
+.arena-speed {
+	white-space: nowrap;
+}
+.arena-table .arena-sort {
+	all: unset;
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 2.75rem; /* 44px touch target */
+	cursor: pointer;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.arena-table .arena-sort:focus-visible {
+	outline: 2px solid var(--pico-primary);
+}
+.arena-table th[aria-sort="ascending"] .arena-sort::after {
+	content: " ▲";
+}
+.arena-table th[aria-sort="descending"] .arena-sort::after {
+	content: " ▼";
 }
 .arena-table details {
 	overflow-wrap: anywhere;

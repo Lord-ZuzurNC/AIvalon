@@ -101,3 +101,18 @@ func (h *SettingsHandlers) LoadReference(path string) error {
 	h.Reference = ref
 	return nil
 }
+
+// sortValue and criterionSort give table cells a number to sort on; -1 sorts missing scores last.
+func sortValue(v *float64) string {
+	if v == nil {
+		return "-1"
+	}
+	return fmt.Sprint(*v)
+}
+
+func criterionSort(c *airena.Criterion) string {
+	if c == nil {
+		return "-1"
+	}
+	return fmt.Sprint(c.Points)
+}
