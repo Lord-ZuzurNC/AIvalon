@@ -58,3 +58,18 @@ func TestUnloadModelErrorOnFalse(t *testing.T) {
 		t.Fatalf("got %v, want an error with the status and response body", err)
 	}
 }
+
+func TestUnloadModelNotRunningIsSuccess(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"code":400,"message":"model is not running","type":"invalid_request_error"}}`)
+	}))
+	defer server.Close()
+
+	if err := UnloadModel(context.Background(), server.URL, "local-model"); err != nil {
+		t.Fatalf("unloading a sleeping model: %v", err)
+	}
+	if err := LoadModel(context.Background(), server.URL, "local-model"); err == nil {
+		t.Fatal("load must still report a 400")
+	}
+}

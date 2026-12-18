@@ -51,6 +51,11 @@ func postRouterModel(ctx context.Context, baseURL, endpoint, model string) error
 		json.Unmarshal(body, &result) == nil && result.Success {
 		return nil
 	}
+	// The router already slept or unloaded it: nothing left to unload.
+	if err == nil && strings.HasPrefix(endpoint, "/models/unload") && resp.StatusCode == http.StatusBadRequest &&
+		bytes.Contains(body, []byte("model is not running")) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("llama.cpp router returned %s: %s: %w", resp.Status, body[:min(len(body), maxBody)], err)
 	}
