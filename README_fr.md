@@ -5,9 +5,9 @@
 Une application web locale, mono-utilisateur, pour le roleplay avec une IA.
 Elle remplace les applications hébergées et limitées : vous parlez à un LLM qui tourne sur votre propre machine, via des fiches de personnage et des lorebooks que vous contrôlez, et rien ne quitte votre ordinateur.
 
-> **Statut : v0.4-beta-6, génération d'image désactivée par défaut.**
+> **Statut : v0.5.1b (bêta).**
 > Le chat, les fiches de personnage, les personas, les lorebooks, les profils de backend et le Vault (verrouillé par PIN, entièrement chiffré au repos) fonctionnent de bout en bout contre un vrai backend LLM.
-> La génération d'image (contre un backend AUTOMATIC1111/Forge) est codée mais **désactivée par défaut dans cette release** — elle n'a pas encore eu de vraie passe de validation. `docs/DESIGN.md` reste la référence pour ce qui est tranché ou encore ouvert.
+> La génération d'image arrive dans cette release : installez ComfyUI et un modèle recommandé depuis Réglages → Image, ou utilisez un backend AUTOMATIC1111/Forge existant. `docs/DESIGN.md` reste la référence pour ce qui est tranché ou encore ouvert.
 
 **Langue :** un petit badge au-dessus du lien **About** dans la barre latérale change la langue de l'interface — anglais par défaut, d'autres s'ajoutent en déposant un fichier `.json` dans `web/static/i18n/` (le français est fourni avec cette release). Ça indique aussi au backend LLM de répondre dans cette langue. Tous les écrans ne sont pas encore traduits : la nav, la barre latérale et la page About le sont ; Chat/Character/World/Vault/Settings affichent encore du texte anglais quel que soit le sélecteur (suivi dans la section Internationalization de `docs/DESIGN.md`).
 
@@ -22,14 +22,14 @@ Téléchargez l’installeur adapté à votre système depuis la [page des versi
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.4-beta-6/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linux_install.sh
 bash linux_install.sh
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.4-beta-6/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 

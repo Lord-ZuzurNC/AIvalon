@@ -5,9 +5,9 @@
 A local, single-user web app for AI roleplay.
 It replaces rate-limited hosted apps: you talk to an LLM that runs on your own machine, through persona cards and lorebooks you control, and nothing leaves your computer.
 
-> **Status: v0.4-beta-6, image generation off by default.**
+> **Status: v0.5.1b (beta).**
 > Chat, character cards, personas, lorebooks, backend profiles, and the Vault (PIN-gated, fully encrypted at rest) work end-to-end against a real LLM backend.
-> Image generation (against an AUTOMATIC1111/Forge backend) is code-complete but **disabled by default in this release** — it hasn't had a real validation pass yet. `docs/DESIGN.md` is the source of truth for what's settled versus still open.
+> Image generation is new in this release: install ComfyUI and a recommended model from Settings → Image, or use an existing AUTOMATIC1111/Forge backend. `docs/DESIGN.md` is the source of truth for what's settled versus still open.
 
 **Language:** a small badge above the **About** link in the sidebar switches the UI language — English by default, more added by dropping a `.json` file in `web/static/i18n/` (French ships with this release). It also tells the backend LLM to reply in that language. Not every screen is translated yet — the nav, sidebar, and About page are; Chat/Character/World/Vault/Settings still show English text regardless of the switcher (tracked, see `docs/DESIGN.md`'s Internationalization section).
 
@@ -22,14 +22,14 @@ Download the installer for your operating system from the [GitHub releases page]
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.4-beta-6/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linux_install.sh
 bash linux_install.sh
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.4-beta-6/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 

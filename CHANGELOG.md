@@ -2,11 +2,14 @@
 
 Newest release first.
 
-## Unreleased
+## v0.5.1b
+
+Image generation with ComfyUI. Tags now read v<major>.<minor>.<patch>b (b for beta).
 
 - **Generate images from your chat.** Install ComfyUI and a recommended model from Settings → Image. Review and edit the scene before generating, see the progress, and cancel if needed. Existing A1111 and Forge backends can use the same flow.
 - Uninstalling AIvalon keeps your downloaded image models by default. Use `--all` to remove them along with the rest of the install folder.
 - **Windows installer on a fresh PC.** The local AI model failed to start on Windows without the Microsoft Visual C++ runtime; the installer now installs it when missing (Windows asks for permission once).
+- Stopping image generation leaves nothing behind: cancelling, an idle engine or quitting AIvalon also stops ComfyUI on Windows.
 
 ## v0.4-beta-6
 
