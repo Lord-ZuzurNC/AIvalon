@@ -13,10 +13,21 @@ import "net/http"
 //   - X-Frame-Options: DENY stops this app from being iframed by any
 //     other page, local or remote — there's no legitimate reason for
 //     AIvalon to render inside someone else's page.
+//   - CSP restricted to directives that never touch inline scripts,
+//     htmx or SSE: frame-ancestors (modern XFO), no plugins, no <base>
+//     hijack, forms only post back here.
+//   - Referrer-Policy: no-referrer keeps local URLs (session/card IDs)
+//     out of the Referer sent when following an external link.
+//   - Cross-Origin-Resource-Policy: same-origin stops other sites from
+//     embedding private uploads or Vault images via <img>/no-cors fetch.
 func WithSecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		next.ServeHTTP(w, r)
 	})
 }
