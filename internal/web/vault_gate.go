@@ -97,8 +97,14 @@ func (g *VaultGate) grantUnlock(w http.ResponseWriter, encKey []byte) error {
 	if err != nil {
 		return err
 	}
-	expiry := time.Now().Add(vaultUnlockTTL)
+	now := time.Now()
+	expiry := now.Add(vaultUnlockTTL)
 	g.mu.Lock()
+	for t, u := range g.tokens {
+		if !now.Before(u.expiry) {
+			delete(g.tokens, t) // drops expired tokens and their enc keys from memory
+		}
+	}
 	g.tokens[token] = vaultUnlock{expiry: expiry, encKey: encKey}
 	g.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{
@@ -112,9 +118,14 @@ func (g *VaultGate) grantUnlock(w http.ResponseWriter, encKey []byte) error {
 	return nil
 }
 
-// revokeUnlock clears the cookie client-side; the stale token left in
-// g.tokens expires on its own and is otherwise harmless.
-func revokeUnlock(w http.ResponseWriter) {
+// revokeUnlock forgets r's token (and its enc key) server-side, so a
+// copied cookie stops working too, then clears the cookie client-side.
+func (g *VaultGate) revokeUnlock(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(vaultCookieName); err == nil {
+		g.mu.Lock()
+		delete(g.tokens, c.Value)
+		g.mu.Unlock()
+	}
 	http.SetCookie(w, &http.Cookie{Name: vaultCookieName, Value: "", Path: "/", MaxAge: -1})
 }
 
