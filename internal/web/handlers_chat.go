@@ -1025,12 +1025,14 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 	// doing nothing more than <img src="http://127.0.0.1:4140/chat/1/
 	// stream"> would make this app spend the user's API credits and
 	// pollute their session. Sec-Fetch-Site is sent by every browser
-	// since 2023; a cross-site value means some other page initiated
-	// this, not the app's own session page — reject that. Missing
-	// entirely (old browser, or a non-browser client like curl) is let
-	// through, same as CrossOriginProtection's own fallback, since
-	// there's no signal to act on either way.
-	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" {
+	// since 2023. Only the app's own page (same-origin) or a user typing
+	// the URL (none) pass; same-site counts as hostile too, since another
+	// port on 127.0.0.1/localhost is same-site. Missing entirely (old
+	// browser, or a non-browser client like curl) is let through, same
+	// as CrossOriginProtection's own fallback.
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+	default:
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

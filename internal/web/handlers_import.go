@@ -327,6 +327,11 @@ var importHTTPClient = &http.Client{
 		if len(via) >= 10 {
 			return fmt.Errorf("stopped after 10 redirects")
 		}
+		// Loopback is trusted only when the user typed it: a remote host
+		// must not bounce the fetch onto this machine's own services.
+		if isLoopbackHost(req.URL.Hostname()) && !isLoopbackHost(via[0].URL.Hostname()) {
+			return fmt.Errorf("redirect to loopback host %q refused", req.URL.Hostname())
+		}
 		whitelist, _ := req.Context().Value(importWhitelistKey{}).([]string)
 		return checkImportHost(req.URL, whitelist)
 	},
