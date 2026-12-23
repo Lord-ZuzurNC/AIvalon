@@ -32,16 +32,27 @@ func GetVaultPIN(db *sql.DB) (VaultPIN, error) {
 	return v, nil
 }
 
-// SetVaultPIN upserts the singleton row — "set" doubles as "change the
-// PIN" since there's only ever one.
+// ErrVaultAlreadyConfigured means a PIN row already exists; SetVaultPIN
+// refused to touch it.
+var ErrVaultAlreadyConfigured = errors.New("vault PIN already configured")
+
+// SetVaultPIN creates the singleton row and never overwrites an existing
+// one: vaulted files are encrypted with a key derived from the PIN, so
+// replacing it would lock their owner out. The single INSERT ... DO
+// NOTHING makes concurrent setups race-free — exactly one wins.
 func SetVaultPIN(db *sql.DB, hash, salt string, digits int) error {
-	_, err := db.Exec(
+	res, err := db.Exec(
 		`INSERT INTO vault (id, pin_hash, pin_salt, digits) VALUES (1, ?, ?, ?)
-		 ON CONFLICT (id) DO UPDATE SET pin_hash = excluded.pin_hash, pin_salt = excluded.pin_salt, digits = excluded.digits`,
+		 ON CONFLICT (id) DO NOTHING`,
 		hash, salt, digits,
 	)
 	if err != nil {
 		return fmt.Errorf("setting vault PIN: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("setting vault PIN: %w", err)
+	} else if n == 0 {
+		return ErrVaultAlreadyConfigured
 	}
 	return nil
 }

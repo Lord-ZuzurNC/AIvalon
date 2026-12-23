@@ -397,6 +397,27 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	}
 }
 
+func TestChatStreamSecFetchSiteGuard(t *testing.T) {
+	calls := 0
+	h, sessionID := newReplyTestChat(t, func(*http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusBadGateway, Status: "502 Bad Gateway", Body: io.NopCloser(strings.NewReader("x"))}, nil
+	})
+	for site, allowed := range map[string]bool{"": true, "same-origin": true, "none": true, "same-site": false, "cross-site": false, "bogus": false} {
+		before := calls
+		r := httptest.NewRequest("GET", "/chat/1/stream", nil)
+		r.SetPathValue("id", strconv.FormatInt(sessionID, 10))
+		if site != "" {
+			r.Header.Set("Sec-Fetch-Site", site)
+		}
+		w := httptest.NewRecorder()
+		h.Stream(w, r)
+		if refused := w.Code == http.StatusForbidden; refused == allowed || (calls > before) != allowed {
+			t.Errorf("Sec-Fetch-Site %q: HTTP %d, backend called %v; want allowed=%v", site, w.Code, calls > before, allowed)
+		}
+	}
+}
+
 func TestChatUnreachableModelNamesProfileAndKeepsDetails(t *testing.T) {
 	for _, failure := range []error{syscall.ECONNREFUSED, context.DeadlineExceeded} {
 		t.Run(failure.Error(), func(t *testing.T) {

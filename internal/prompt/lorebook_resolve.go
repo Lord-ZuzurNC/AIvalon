@@ -80,7 +80,8 @@ func KeysMatch(keys []string, message string) bool {
 		if k == "" {
 			continue
 		}
-		pattern := `(?i)\b` + regexp.QuoteMeta(k) + `\b`
+		// Go's \b is ASCII-only, so keys like "café" or "élan" would never match.
+		pattern := `(?i)(?:^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(k) + `(?:$|[^\p{L}\p{N}_])`
 		if matched, err := regexp.MatchString(pattern, message); err == nil && matched {
 			return true
 		}

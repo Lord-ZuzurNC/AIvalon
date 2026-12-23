@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -91,6 +92,39 @@ func TestFetchImportURL_RedirectToUnlistedHostBlocked(t *testing.T) {
 	_, _, err := fetchImportURL(srv.URL+"/card.png", nil)
 	if err == nil || !strings.Contains(err.Error(), "aren't allowed") {
 		t.Fatalf("expected the redirect hop to be host-gated, got %v", err)
+	}
+}
+
+func TestFetchImportURL_RedirectToLoopbackBlocked(t *testing.T) {
+	// A whitelisted remote host bouncing to loopback is refused; a
+	// loopback source redirecting within loopback still works.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/card.json" {
+			w.Write([]byte(`{"data":{"name":"Merlin"}}`))
+			return
+		}
+		http.Redirect(w, r, "http://"+r.URL.Query().Get("to")+"/card.json", http.StatusFound)
+	}))
+	defer srv.Close()
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	orig := importHTTPClient
+	c := *orig
+	c.Transport = &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}}
+	importHTTPClient = &c
+	t.Cleanup(func() { importHTTPClient = orig })
+
+	whitelist := []string{"www.characterhub.org"}
+	for _, target := range []string{"127.0.0.1", "localhost", "[::1]"} {
+		_, _, err := fetchImportURL(fmt.Sprintf("http://www.characterhub.org/go?to=%s:%d", target, port), whitelist)
+		if err == nil || !strings.Contains(err.Error(), "loopback") {
+			t.Errorf("redirect to %s: expected loopback refusal, got %v", target, err)
+		}
+	}
+	raw, _, err := fetchImportURL(fmt.Sprintf("http://127.0.0.1:%d/go?to=localhost:%d", port, port), nil)
+	if err != nil || !strings.Contains(string(raw), "Merlin") {
+		t.Fatalf("loopback-to-loopback redirect should pass, got %q, %v", raw, err)
 	}
 }
 

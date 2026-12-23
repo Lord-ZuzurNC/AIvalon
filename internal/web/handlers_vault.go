@@ -66,11 +66,12 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Setup creates the vault's one PIN — or changes it, but only for a
-// browser that already proved it knows the current one (Gate.Unlocked):
-// without that check, anyone could silently overwrite an existing PIN
-// via POST /vault/setup with a PIN of their own choosing and walk
-// straight into every hidden session, defeating the whole feature.
+// Setup only creates the vault's one PIN. It never replaces an existing
+// one, even for an unlocked browser: vaulted files are encrypted under a
+// PIN-derived key, so a silent overwrite would lose access to them (and
+// would let anyone holding a stray token take the vault over).
+// db.SetVaultPIN enforces this atomically, so two concurrent setups
+// can't both win.
 //
 // The PIN itself never reaches this handler: vault.templ's
 // vaultPinHashScript hashes it client-side with the salt the GET above
@@ -80,11 +81,18 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 // means the actual digits never sit in a request body a DevTools
 // Network tab could show — see Lord's screenshot that started this.
 func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
-	existing, err := db.GetVaultPIN(h.DB)
-	if err == nil && !h.Gate.Unlocked(r) {
+	alreadySet := func() {
+		existing, err := db.GetVaultPIN(h.DB)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 		vaultAccessRetry(w, r, "vault.pin_already_set", existing.PINSalt, false)
+	}
+	if _, err := db.GetVaultPIN(h.DB); err == nil {
+		alreadySet()
 		return
-	} else if err != nil && err != db.ErrVaultNotConfigured {
+	} else if err != db.ErrVaultNotConfigured {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -115,15 +123,15 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 		retry("vault.pin_mismatch")
 		return
 	}
-	if err := db.SetVaultPIN(h.DB, pinHash, salt, digits); err != nil {
+	if err := db.SetVaultPIN(h.DB, pinHash, salt, digits); err == db.ErrVaultAlreadyConfigured {
+		alreadySet() // lost a race with a concurrent setup
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// Setup's form never collects enc_key_hash (see vault.templ) — a
-	// PIN change here doesn't re-key already-encrypted files, so
-	// granting a key from this flow would just be wrong for anything
-	// encrypted under the *previous* PIN. Decrypting still needs a
-	// real /vault/unlock after this.
+	// Setup's form never collects enc_key_hash (see vault.templ), so the
+	// token carries no decrypt key; that needs a real /vault/unlock.
 	if err := h.Gate.grantUnlock(w, nil); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -287,16 +295,14 @@ func vaultHome(kind string, vaulted bool) string {
 }
 
 // vaultKinds maps the {kind} path segment of /vault/{kind}/{id}/in|out
-// to that entity's setter, the list page it lives on outside the vault,
-// and the noun used in the wrong-PIN message.
+// to that entity's setter and the list page it lives on outside the vault.
 var vaultKinds = map[string]struct {
 	set  func(*sql.DB, int64, bool) error
 	home string
-	noun string
 }{
-	"chats":      {db.SetSessionVaulted, "/chat", "session"},
-	"characters": {db.SetCharacterCardVaulted, "/characters", "character"},
-	"worlds":     {db.SetLorebookVaulted, "/world", "lorebook"},
+	"chats":      {db.SetSessionVaulted, "/chat"},
+	"characters": {db.SetCharacterCardVaulted, "/characters"},
+	"worlds":     {db.SetLorebookVaulted, "/world"},
 }
 
 // renderVaultLocked is the refusal every vaulted item's own direct URL
@@ -321,7 +327,7 @@ func renderVaultLocked(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB) {
 // Lock clears this browser's unlock cookie — an explicit "re-lock
 // now" action rather than waiting for vaultUnlockTTL to expire.
 func (h VaultHandlers) Lock(w http.ResponseWriter, r *http.Request) {
-	revokeUnlock(w)
+	h.Gate.revokeUnlock(w, r)
 	http.Redirect(w, r, "/chat", http.StatusSeeOther)
 }
 
@@ -339,7 +345,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if locked, _ := h.Gate.lockedOut(); locked {
-		http.Error(w, "too many wrong attempts, try again shortly", http.StatusTooManyRequests)
+		http.Error(w, i18n.T(r.Context(), "vault.pin_rate_limit"), http.StatusTooManyRequests)
 		return
 	}
 	r.ParseForm()
@@ -351,7 +357,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		render(w, r, VaultListPageWithError(v, stored.PINSalt, "", "Wrong PIN — nothing was deleted.", "reset", 0))
+		render(w, r, VaultListPageWithError(v, stored.PINSalt, "", i18n.T(r.Context(), "vault.reset_pin_wrong"), "reset", 0))
 		return
 	}
 	h.Gate.recordSuccess()
@@ -419,7 +425,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	revokeUnlock(w)
+	h.Gate.revokeUnlock(w, r)
 	http.Redirect(w, r, "/chat", http.StatusSeeOther)
 }
 
@@ -495,7 +501,7 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if locked, _ := h.Gate.lockedOut(); locked {
-		http.Error(w, "too many wrong attempts, try again shortly", http.StatusTooManyRequests)
+		http.Error(w, i18n.T(r.Context(), "vault.pin_rate_limit"), http.StatusTooManyRequests)
 		return
 	}
 	r.ParseForm()
@@ -507,7 +513,7 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		render(w, r, VaultListPageWithError(v, stored.PINSalt, kindKey, "Wrong PIN — "+kind.noun+" stays in the vault.", kindKey, id))
+		render(w, r, VaultListPageWithError(v, stored.PINSalt, kindKey, i18n.T(r.Context(), "vault.unhide_pin_wrong_"+kindKey), kindKey, id))
 		return
 	}
 	h.Gate.recordSuccess()

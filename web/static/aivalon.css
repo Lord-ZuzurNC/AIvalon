@@ -2420,19 +2420,50 @@ body.chat-screen main {
 		white-space: nowrap;
 	}
 
-	.chat-list .options-dropdown button,
-	.chat-page-bg .options-trigger,
-	.chat-page-bg .options-dropdown button,
+	.options-dropdown :is(a, button),
+	.options-trigger,
 	.reply-alternatives button,
-	.lang-switcher-dropdown button,
 	.session-panel .panel-list a,
 	.session-panel .session-summary a,
-	.lang-switcher-trigger,
 	.theme-toggle,
 	.session-panel-header button,
-	.session-panel .tab-btn {
+	.tab-btn,
+	.import-trigger,
+	.view-toggle-btn,
+	.icon-btn,
+	.keys-toggle,
+	.pin-pad-cancel,
+	.back-link,
+	.reply-stopped .reply-regenerate {
 		min-width: 44px;
 		min-height: 44px;
+	}
+
+	/* Links and glyph buttons centre their label inside the larger target. */
+	.options-dropdown a {
+		display: flex;
+		align-items: center;
+	}
+
+	.back-link {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.import-trigger,
+	.view-toggle-btn {
+		display: inline-grid;
+		place-items: center;
+	}
+
+	/* The 44px boxes already space the glyphs apart. */
+	.page-header-actions {
+		gap: 0.25rem;
+	}
+
+	/* Full width would collide with the count pills in a narrow card. */
+	.vignette-card .options-trigger {
+		min-width: 0;
 	}
 
 	.session-panel :is(.panel-list, .session-summary) a {
