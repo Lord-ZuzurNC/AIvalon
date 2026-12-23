@@ -4,6 +4,7 @@ Newest release first.
 
 ## Unreleased
 
+- **Verified installs.** The installers download llama.cpp build b13676 and a pinned revision of the Qwen2.5-3B model instead of the newest ones, and check AIvalon, llama.cpp, and the model against SHA-256 hashes written in the installer before using them. A file that does not match is deleted and the previous install is left as it was. Your database and uploads are kept. On Windows, the Visual C++ runtime runs only if it carries a valid Microsoft signature.
 - **AIrena tables are wider and sortable.** Click a column header to sort (scores high to low, names A to Z; click again to reverse). The table scrolls sideways instead of squeezing, and speed fits on one line ("5.9 tokens/s · 10.8 s", time to first token on hover).
 - **Collapsed sidebar:** icons are centred, and the current page shows as a bold gold icon instead of a box that spilled over the edge. Same on phones.
 

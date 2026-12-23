@@ -34,7 +34,7 @@ curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linu
 bash linux_install.sh
 ```
 
-The script needs `bash`, `curl`, and `tar`. The default folder is `~/.local/share/aivalon`, and the `aivalon` command goes in `~/.local/bin`.
+The script needs `bash`, `curl`, `tar`, and `sha256sum`. The default folder is `~/.local/share/aivalon`, and the `aivalon` command goes in `~/.local/bin`.
 
 **Upgrade:** run the newer installer and choose the same folder. Your database and uploads are kept.
 
@@ -86,7 +86,7 @@ When you start a newer version, it stops the previous one. If an older release h
 
 - By default, AIvalon listens on `127.0.0.1` only. Your chats, cards, and settings stay in a local SQLite database (`aivalon.db` in the install folder). Uploads go in `web/static/uploads/`, and the ComfyUI install goes in `comfyui/` next to the database.
 - No CDN, web font, or telemetry is used. AIvalon goes online only for actions you start:
-  - the installers fetch AIvalon from GitHub, llama.cpp from the GitHub API, the model from Hugging Face, and, on Windows, the Visual C++ runtime from Microsoft;
+  - the installers fetch AIvalon and a pinned llama.cpp build from GitHub, a pinned model revision from Hugging Face, and, on Windows, the Visual C++ runtime from Microsoft; each AIvalon, llama.cpp, and model download is checked against a SHA-256 written in the installer before use, and the Visual C++ runtime runs only with a valid Microsoft signature;
   - importing a card from a URL contacts only whitelisted hosts, which you can edit in **Settings**;
   - installing image generation downloads ComfyUI and uv from GitHub, PyTorch from pytorch.org (or AMD's repository for ROCm on Windows), and models from Hugging Face;
   - a backend profile that points to a hosted API sends your messages to that service.

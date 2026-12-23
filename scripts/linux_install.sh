@@ -1,26 +1,46 @@
 #!/usr/bin/env bash
 # AIvalon local AIO installer (Linux x64): llama.cpp CPU build + Qwen2.5-3B model + launcher.
-# Needs: bash, curl, tar. Optional: jq (used for the GitHub API if present).
+# Needs: bash, curl, tar, sha256sum.
 set -euo pipefail
 
-# Not /releases/latest: that is the stable vX.Y.Z tag, which ships no binaries. The b<N> builds
-# are prereleases; the list is newest-first, so the first matching asset is the newest build.
-RELEASE_API="https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30"
-MODEL_URL="https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf"
+# Every download is pinned and checked against its SHA-256 before use. A malformed pin stops the
+# installer before it downloads anything. Keep LLAMA_TAG and the model pins equal in windows_install.ps1.
+LLAMA_TAG="b13676"
+# SHA-256 of llama-$LLAMA_TAG-bin-ubuntu-x64.tar.gz (GitHub release asset digest).
+LLAMA_SHA256="55060ec79e0ce19770823ed26b69c383c39816e29a77f229464621f99cc2780c"
+# Hugging Face commit of bartowski/Qwen2.5-3B-Instruct-GGUF.
+MODEL_REVISION="f302c64a2269a69fb27b2f9473b362f5bb8e78d8"
+# SHA-256 (LFS oid) of $MODEL_FILE at $MODEL_REVISION; the file is 1929903264 bytes.
+MODEL_SHA256="9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94"
 MODEL_FILE="Qwen2.5-3B-Instruct-Q4_K_M.gguf"
-ASSET_RE='llama-b[0-9]+-bin-ubuntu-x64\.tar\.gz'
+LLAMA_ASSET="llama-$LLAMA_TAG-bin-ubuntu-x64.tar.gz"
+LLAMA_URL="https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/$LLAMA_ASSET"
+MODEL_URL="https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/$MODEL_REVISION/$MODEL_FILE"
 # The AIvalon archive itself isn't a GitHub Release asset — it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever linux_install.sh version is running.
 AIVALON_TAG="v0.5.1b"
+# SHA-256 of dist/aivalon-linux-x64.tar.gz at $AIVALON_TAG; TestInstallerPins checks it against dist/.
+AIVALON_SHA256="5b3d2bf6655f1667ad1a51004c53a0e3b5ea5938e9317b29630ee65ece72647e"
 AIVALON_URL="https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AIVALON_TAG/dist/aivalon-linux-x64.tar.gz"
 
 step() { printf '\n==> %s\n' "$*"; }
 die()  { printf '\nERROR: %s\nInstall NOT complete.\n' "$*" >&2; exit 1; }
+sha256_hex() { local s; s="$(sha256sum <"$1")" || return 1; printf '%s' "${s%% *}"; }
+# Deletes the file on mismatch, so a re-run downloads it again.
+verify() {
+  local got
+  got="$(sha256_hex "$1")" || die "Cannot compute the SHA-256 of $1."
+  [[ "$got" == "$2" ]] || { rm -f "$1"; die "SHA-256 mismatch for ${1##*/}: got $got, expected $2. The file was deleted."; }
+}
 
-for cmd in curl tar find; do
+for cmd in curl tar find sha256sum; do
   command -v "$cmd" >/dev/null 2>&1 || die "'$cmd' is required but not installed."
 done
+for pin in LLAMA_SHA256 MODEL_SHA256 AIVALON_SHA256; do
+  [[ "${!pin}" =~ ^[0-9a-f]{64}$ ]] || die "$pin is not set in this installer, so it cannot verify its downloads."
+done
+[[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]] || die "MODEL_REVISION is not set in this installer."
 
 # 1. Install directory
 default_dir="$HOME/.local/share/aivalon"
@@ -35,24 +55,11 @@ echo "Installing into: $INSTALL_DIR"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# 2. Resolve latest llama.cpp asset
-step "Querying recent llama.cpp releases"
-json="$(curl -fsSL -H 'Accept: application/vnd.github+json' "$RELEASE_API")" \
-  || die "Could not reach the GitHub releases API ($RELEASE_API)."
-if command -v jq >/dev/null 2>&1; then
-  ASSET_URL="$(jq -r --arg re "^${ASSET_RE}\$" \
-    '.[].assets[] | select(.name | test($re)) | .browser_download_url' <<<"$json" | head -n1)"
-else
-  ASSET_URL="$(grep -oE "\"browser_download_url\"[[:space:]]*:[[:space:]]*\"[^\"]*/${ASSET_RE}\"" <<<"$json" \
-    | head -n1 | sed -E 's/.*"(https[^"]+)"$/\1/')"
-fi
-[[ -n "${ASSET_URL:-}" ]] || die "No asset matching $ASSET_RE in the 30 most recent llama.cpp releases."
-ASSET_NAME="${ASSET_URL##*/}"
-echo "Found: $ASSET_NAME"
-
-# 3. Download + extract llama.cpp (extract to temp first, so a failure leaves any old install intact)
-step "Downloading $ASSET_NAME"
-curl -fL --progress-bar -o "$TMP_DIR/$ASSET_NAME" "$ASSET_URL" || die "Download of $ASSET_URL failed."
+# 2-3. Download, verify, then extract llama.cpp (to a stage first, so a failure leaves any old install intact)
+ASSET_NAME="$LLAMA_ASSET"
+step "Downloading llama.cpp $LLAMA_TAG"
+curl -fL --progress-bar -o "$TMP_DIR/$ASSET_NAME" "$LLAMA_URL" || die "Download of $LLAMA_URL failed."
+verify "$TMP_DIR/$ASSET_NAME" "$LLAMA_SHA256"
 
 step "Extracting into $INSTALL_DIR/llama.cpp"
 # Unique stage on the install volume: the swaps below are same-filesystem renames.
@@ -87,6 +94,7 @@ if [[ -x "$INSTALL_DIR/aivalon" && -d "$INSTALL_DIR/web" &&
   echo "Already at $AIVALON_TAG, skipping."
 else
   curl -fL --progress-bar -o "$TMP_DIR/aivalon.tar.gz" "$AIVALON_URL" || die "Download of $AIVALON_URL failed."
+  verify "$TMP_DIR/aivalon.tar.gz" "$AIVALON_SHA256"
   mkdir -p "$TMP_DIR/aivalon"
   tar -xzf "$TMP_DIR/aivalon.tar.gz" -C "$TMP_DIR/aivalon" || die "Extraction of ${AIVALON_URL##*/} failed."
   # Accept both a flat archive and one wrapped in a single top-level folder.
@@ -107,12 +115,15 @@ fi
 step "Downloading model $MODEL_FILE (~2 GB, resumable)"
 mkdir -p "$INSTALL_DIR/models"
 model_path="$INSTALL_DIR/models/$MODEL_FILE"
-if [[ -f "$model_path" ]]; then
-  echo "Already present, skipping."
+if [[ -f "$model_path" && "$(sha256_hex "$model_path")" == "$MODEL_SHA256" ]]; then
+  echo "Already present and verified, skipping."
 else
+  # A mismatching existing model stays in place until the new download is verified.
+  [[ -f "$model_path" ]] && echo "The existing model does not match the pinned SHA-256; downloading it again."
   curl -fL -C - --progress-bar -o "$model_path.part" "$MODEL_URL" \
     || die "Model download failed. Re-run the installer to resume."
-  mv "$model_path.part" "$model_path"
+  verify "$model_path.part" "$MODEL_SHA256"
+  mv -f "$model_path.part" "$model_path"
 fi
 
 # 5. Launcher

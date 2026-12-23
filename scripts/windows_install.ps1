@@ -3,16 +3,27 @@
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-# Not /releases/latest: that is the stable vX.Y.Z tag, which ships no binaries. The b<N> builds
-# are prereleases; the list is newest-first, so the first matching asset is the newest build.
-$ReleaseApi = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30'
-$ModelUrl   = 'https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf'
-$ModelFile  = 'Qwen2.5-3B-Instruct-Q4_K_M.gguf'
-$AssetRe    = '^llama-b\d+-bin-win-cpu-x64\.zip$'
+# Every download is pinned and checked against its SHA-256 before use, except the Visual C++
+# runtime (a moving Microsoft URL), which must carry a valid Microsoft Authenticode signature.
+# A malformed pin stops the installer before it downloads anything.
+# Keep $LlamaTag and the model pins equal in linux_install.sh.
+$LlamaTag      = 'b13676'
+# SHA-256 of llama-$LlamaTag-bin-win-cpu-x64.zip (GitHub release asset digest).
+$LlamaSha256   = '4282179285a7cfd62e2982ceeceb024c483207ad77d7617cdbdcc86653e5b2ba'
+# Hugging Face commit of bartowski/Qwen2.5-3B-Instruct-GGUF.
+$ModelRevision = 'f302c64a2269a69fb27b2f9473b362f5bb8e78d8'
+# SHA-256 (LFS oid) of $ModelFile at $ModelRevision; the file is 1929903264 bytes.
+$ModelSha256   = '9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94'
+$ModelFile     = 'Qwen2.5-3B-Instruct-Q4_K_M.gguf'
+$LlamaAsset    = "llama-$LlamaTag-bin-win-cpu-x64.zip"
+$LlamaUrl      = "https://github.com/ggml-org/llama.cpp/releases/download/$LlamaTag/$LlamaAsset"
+$ModelUrl      = "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/$ModelRevision/$ModelFile"
 # The AIvalon archive itself isn't a GitHub Release asset -- it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever windows_install.ps1 version is running.
 $AivalonTag = 'v0.5.1b'
+# SHA-256 of dist/aivalon-windows-x64.zip at $AivalonTag; TestInstallerPins checks it against dist/.
+$AivalonSha256 = 'e04d073b8bef47b18d4e58918fc39ac46dc21cc9afb29c301f60744bf7253f07'
 $AivalonUrl = "https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AivalonTag/dist/aivalon-windows-x64.zip"
 
 function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
@@ -20,6 +31,19 @@ function Fail([string]$msg) {
     Write-Host "`nERROR: $msg`nInstall NOT complete." -ForegroundColor Red
     exit 1
 }
+function FileSha256([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+# Deletes the file on mismatch, so a re-run downloads it again.
+function Verify([string]$path, [string]$want) {
+    $got = FileSha256 $path
+    if ($got -cne $want) {
+        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        Fail "SHA-256 mismatch for $(Split-Path -Leaf $path): got $got, expected $want. The file was deleted."
+    }
+}
+foreach ($pin in 'LlamaSha256', 'ModelSha256', 'AivalonSha256') {
+    if ((Get-Variable -Name $pin -ValueOnly) -cnotmatch '^[0-9a-f]{64}$') { Fail "$pin is not set in this installer, so it cannot verify its downloads." }
+}
+if ($ModelRevision -cnotmatch '^[0-9a-f]{40}$') { Fail 'ModelRevision is not set in this installer.' }
 # Single-quoted PowerShell literal, for writing paths into the launcher.
 function Quote([string]$s) { "'" + ($s -replace "'", "''") + "'" }
 
@@ -44,19 +68,12 @@ $TmpDir = Join-Path ([IO.Path]::GetTempPath()) ("aivalon-install-" + [guid]::New
 New-Item -ItemType Directory -Path $TmpDir | Out-Null
 
 try {
-    # 2. Resolve latest llama.cpp asset
-    Step 'Querying recent llama.cpp releases'
-    try { $releases = Invoke-RestMethod -Uri $ReleaseApi -Headers @{ Accept = 'application/vnd.github+json' } }
-    catch { Fail "Could not reach the GitHub releases API ($ReleaseApi): $($_.Exception.Message)" }
-    $asset = @(foreach ($r in $releases) { $r.assets }) | Where-Object { $_.name -match $AssetRe } | Select-Object -First 1
-    if (-not $asset) { Fail "No asset matching $AssetRe in the 30 most recent llama.cpp releases." }
-    Write-Host "Found: $($asset.name)"
-
-    # 3. Download + extract (to temp first, so a failure leaves any old install intact)
-    Step "Downloading $($asset.name)"
-    $zip = Join-Path $TmpDir $asset.name
-    try { Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing }
-    catch { Fail "Download of $($asset.browser_download_url) failed: $($_.Exception.Message)" }
+    # 2-3. Download, verify, then extract (to a stage first, so a failure leaves any old install intact)
+    Step "Downloading llama.cpp $LlamaTag"
+    $zip = Join-Path $TmpDir $LlamaAsset
+    try { Invoke-WebRequest -Uri $LlamaUrl -OutFile $zip -UseBasicParsing }
+    catch { Fail "Download of $LlamaUrl failed: $($_.Exception.Message)" }
+    Verify $zip $LlamaSha256
 
     $llamaDir = Join-Path $InstallDir 'llama.cpp'
     Step "Extracting into $llamaDir"
@@ -70,7 +87,7 @@ try {
         New-Item -ItemType Directory -Path $stage | Out-Null
         Expand-Archive -LiteralPath $zip -DestinationPath $stage
         $newBin = Get-ChildItem -LiteralPath $stage -Recurse -File -Filter 'llama-server.exe' | Select-Object -First 1
-        if (-not $newBin) { throw "llama-server.exe not found inside $($asset.name) (archive layout changed?)" }
+        if (-not $newBin) { throw "llama-server.exe not found inside $LlamaAsset (archive layout changed?)" }
         $binRel = $newBin.FullName.Substring($stage.Length).TrimStart('\')
         if (Test-Path -LiteralPath $llamaDir) { Move-Item -LiteralPath $llamaDir -Destination $backup }
         try { Move-Item -LiteralPath $stage -Destination $llamaDir }
@@ -84,7 +101,7 @@ try {
         }
     } catch { $err = $_.Exception.Message }
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($err) { Fail "Extraction of $($asset.name) failed: $err" }
+    if ($err) { Fail "Extraction of $LlamaAsset failed: $err" }
     if (Test-Path -LiteralPath $backup) {
         try { Remove-Item -LiteralPath $backup -Recurse -Force }
         catch { Write-Warning "Could not remove the previous llama.cpp at ${backup}: $($_.Exception.Message)" }
@@ -102,6 +119,13 @@ try {
         $vcRedist = Join-Path $TmpDir 'vc_redist.x64.exe'
         try { Invoke-WebRequest -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $vcRedist -UseBasicParsing }
         catch { Fail "Download of the Visual C++ runtime failed: $($_.Exception.Message)" }
+        # Run it only if Windows validates its Authenticode signature and Microsoft signed it.
+        $sig = Get-AuthenticodeSignature -LiteralPath $vcRedist
+        if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate -or
+            $sig.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
+            Remove-Item -LiteralPath $vcRedist -Force -ErrorAction SilentlyContinue
+            Fail "The Visual C++ runtime download is not validly signed by Microsoft (status: $($sig.Status), signer: $($sig.SignerCertificate.Subject)). It was deleted and not run."
+        }
         try { $proc = Start-Process -FilePath $vcRedist -ArgumentList '/install', '/passive', '/norestart' -Verb RunAs -Wait -PassThru }
         catch { Fail "The Visual C++ runtime was not installed ($($_.Exception.Message)). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and re-run this installer." }
         # 1638: a newer version is already installed; 3010: installed, restart pending.
@@ -128,6 +152,7 @@ try {
         $appZip = Join-Path $TmpDir 'aivalon-windows-x64.zip'
         try { Invoke-WebRequest -Uri $AivalonUrl -OutFile $appZip -UseBasicParsing }
         catch { Fail "Download of $AivalonUrl failed: $($_.Exception.Message)" }
+        Verify $appZip $AivalonSha256
 
         try {
             $appExtract = Join-Path $TmpDir 'aivalon'
@@ -159,13 +184,16 @@ try {
     $modelPath = Join-Path $modelsDir $ModelFile
     Step "Downloading model $ModelFile (~2 GB)"
     New-Item -ItemType Directory -Force -Path $modelsDir | Out-Null
-    if (Test-Path $modelPath) {
-        Write-Host 'Already present, skipping.'
+    if ((Test-Path -LiteralPath $modelPath -PathType Leaf) -and ((FileSha256 $modelPath) -ceq $ModelSha256)) {
+        Write-Host 'Already present and verified, skipping.'
     } else {
-        try {
-            Invoke-WebRequest -Uri $ModelUrl -OutFile "$modelPath.part" -UseBasicParsing
-            Move-Item -Force -Path "$modelPath.part" -Destination $modelPath
-        } catch { Fail "Model download failed: $($_.Exception.Message). Re-run the installer to retry." }
+        # A mismatching existing model stays in place until the new download is verified.
+        if (Test-Path -LiteralPath $modelPath) { Write-Host 'The existing model does not match the pinned SHA-256; downloading it again.' }
+        try { Invoke-WebRequest -Uri $ModelUrl -OutFile "$modelPath.part" -UseBasicParsing }
+        catch { Fail "Model download failed: $($_.Exception.Message). Re-run the installer to retry." }
+        Verify "$modelPath.part" $ModelSha256
+        try { Move-Item -Force -LiteralPath "$modelPath.part" -Destination $modelPath }
+        catch { Fail "Could not move the verified model into place: $($_.Exception.Message)" }
     }
 
     # 5. Launcher

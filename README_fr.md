@@ -34,7 +34,7 @@ curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linu
 bash linux_install.sh
 ```
 
-Le script a besoin de `bash`, `curl` et `tar`. Le dossier par défaut est `~/.local/share/aivalon`, et la commande `aivalon` est placée dans `~/.local/bin`.
+Le script a besoin de `bash`, `curl`, `tar` et `sha256sum`. Le dossier par défaut est `~/.local/share/aivalon`, et la commande `aivalon` est placée dans `~/.local/bin`.
 
 **Mise à jour :** lancez le nouvel installeur et choisissez le même dossier. Votre base de données et vos fichiers importés sont conservés.
 
@@ -88,7 +88,7 @@ Quand vous lancez une version plus récente, elle arrête la précédente. Si un
 
 - Par défaut, AIvalon écoute uniquement sur `127.0.0.1`. Vos discussions, fiches et réglages restent dans une base SQLite locale (`aivalon.db` dans le dossier d’installation). Les fichiers importés vont dans `web/static/uploads/`, et l’installation de ComfyUI dans `comfyui/`, à côté de la base.
 - Aucun CDN, aucune police web, aucune télémétrie. AIvalon ne se connecte à Internet que pour les actions que vous lancez :
-  - les installeurs récupèrent AIvalon sur GitHub, llama.cpp via l’API GitHub, le modèle sur Hugging Face et, sous Windows, le runtime Visual C++ chez Microsoft ;
+  - les installeurs récupèrent AIvalon et une build épinglée de llama.cpp sur GitHub, une révision épinglée du modèle sur Hugging Face et, sous Windows, le runtime Visual C++ chez Microsoft ; chaque téléchargement d’AIvalon, de llama.cpp et du modèle est vérifié avant usage contre un SHA-256 inscrit dans l’installeur, et le runtime Visual C++ ne s’exécute que s’il porte une signature Microsoft valide ;
   - l’import d’une fiche par URL ne contacte que les hôtes de la liste blanche, modifiable dans **Réglages** ;
   - l’installation de la génération d’images télécharge ComfyUI et uv sur GitHub, PyTorch sur pytorch.org (ou sur le dépôt d’AMD pour ROCm sous Windows) et les modèles sur Hugging Face ;
   - un profil de backend qui pointe vers une API hébergée envoie vos messages à ce service.
