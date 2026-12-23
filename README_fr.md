@@ -2,29 +2,21 @@
 
 🇬🇧 [Read in English](README.md)
 
-Une application web locale, mono-utilisateur, pour le roleplay avec une IA.
-Elle remplace les applications hébergées et limitées : vous parlez à un LLM qui tourne sur votre propre machine, via des fiches de personnage et des lorebooks que vous contrôlez, et rien ne quitte votre ordinateur.
+![Une discussion dans AIvalon : la première réplique du personnage](docs/screenshots/08-chat-started.png)
 
-> **Statut : v0.5.1b (bêta).**
-> Le chat, les fiches de personnage, les personas, les lorebooks, les profils de backend et le Vault (verrouillé par PIN, entièrement chiffré au repos) fonctionnent de bout en bout contre un vrai backend LLM.
-> La génération d'image arrive dans cette release : installez ComfyUI et un modèle recommandé depuis Réglages → Image, ou utilisez un backend AUTOMATIC1111/Forge existant. `docs/DESIGN.md` reste la référence pour ce qui est tranché ou encore ouvert.
+AIvalon vous permet de vivre des histoires interactives avec des personnages IA, directement sur votre ordinateur.
+Vous choisissez les personnages et jouez votre propre rôle, et l’IA joue le leur.
 
-**Langue :** un petit badge au-dessus du lien **About** dans la barre latérale change la langue de l'interface — anglais par défaut, d'autres s'ajoutent en déposant un fichier `.json` dans `web/static/i18n/` (le français est fourni avec cette release). Ça indique aussi au backend LLM de répondre dans cette langue. Tous les écrans ne sont pas encore traduits : la nav, la barre latérale et la page About le sont ; Chat/Character/World/Vault/Settings affichent encore du texte anglais quel que soit le sélecteur (suivi dans la section Internationalization de `docs/DESIGN.md`).
+> **Version bêta (v0.5.1b).**
 
-## Démarrage
+- Fonctionne sur votre ordinateur, sans compte ni service en ligne obligatoire.
+- Importez des personnages tout prêts ou créez les vôtres.
+- Générez des images de scènes et cachez vos contenus privés derrière un code PIN.
 
-Tout ce qui suit fonctionne pareil sous Windows et Linux — les captures viennent de Linux, côté Windows c'est juste un `.exe` et des doubles-clics à la place d'un terminal.
+## Installation
 
-### 1. Installation avec l’installeur recommandé
-
-Téléchargez l’installeur adapté à votre système depuis la [page des versions sur GitHub](https://github.com/Lord-ZuzurNC/AIvalon/releases), où figurent aussi les préversions. Vous pouvez également télécharger et lancer cette version depuis un terminal.
-
-**Linux**
-
-```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linux_install.sh
-bash linux_install.sh
-```
+Téléchargez la dernière version sur la [page des Releases](https://github.com/Lord-ZuzurNC/AIvalon/releases), ou utilisez les commandes ci-dessous.
+L’installeur télécharge AIvalon, une version CPU de llama.cpp et le modèle Qwen2.5-3B-Instruct (environ 2 Go). Il demande un dossier d’installation et propose de créer un raccourci.
 
 **Windows (PowerShell)**
 
@@ -33,172 +25,135 @@ Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 
-L’installeur vous demande où installer AIvalon, télécharge une version de llama.cpp pour processeur et le modèle Qwen2.5-3B-Instruct par défaut (environ 2 Go), puis vous propose de créer un raccourci.
+Le dossier par défaut est `%LOCALAPPDATA%\AIvalon`. L’installeur installe aussi le runtime Visual C++ s’il manque. Ouvrez ensuite un nouveau terminal pour que la commande `aivalon` soit dans le PATH.
 
-Lancez AIvalon avec le raccourci ou avec la commande `aivalon` dans un terminal. Sous Windows, ouvrez d’abord un nouveau terminal pour prendre en compte la mise à jour du PATH. Votre navigateur s’ouvre automatiquement à l’adresse `http://127.0.0.1:4140` et affiche un écran de chargement pendant le démarrage de llama.cpp. Le profil de backend **llama.cpp (local)** est déjà configuré.
+**Linux**
 
-Pour mettre AIvalon à jour, téléchargez et lancez le nouvel installeur, puis sélectionnez le même dossier d’installation. Votre base de données et vos fichiers importés sont conservés.
+```bash
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linux_install.sh
+bash linux_install.sh
+```
 
-### Avancé / à la main
+Le script a besoin de `bash`, `curl` et `tar`. Le dossier par défaut est `~/.local/share/aivalon`, et la commande `aivalon` est placée dans `~/.local/bin`.
 
-Passez-vous de l'installeur si vous voulez un autre modèle ou un plus gros, une build GPU de llama.cpp, votre propre backend (Ollama, une API hébergée), ou simplement voir ce qui se passe.
+**Mise à jour :** lancez le nouvel installeur et choisissez le même dossier. Votre base de données et vos fichiers importés sont conservés.
 
-#### Faire tourner un LLM local (llama.cpp)
+## Première discussion
 
-AIvalon n'embarque jamais l'inférence lui-même — il parle à n'importe quel backend compatible OpenAI via HTTP. Le serveur de [llama.cpp](https://github.com/ggml-org/llama.cpp) est l'option locale la plus directe et c'est ce qu'utilisent ces instructions ; [Ollama](https://ollama.com/) marche aussi si vous préférez gérer vos modèles comme ça.
+1. Lancez AIvalon avec le raccourci ou la commande `aivalon`. Votre navigateur ouvre `http://127.0.0.1:4140` et affiche un écran de chargement pendant le démarrage de llama.cpp.
+2. Le profil de backend **llama.cpp (local)** est prêt. Vous pouvez ajouter un persona dans **Réglages → Persona**. Sans persona, les discussions utilisent un persona « User » intégré.
+3. Importez un personnage : dans **Personnages**, cliquez sur ⤓ et déposez le PNG d’une fiche. Par exemple, la [fiche Veyra sur Character Tavern](https://character-tavern.com/character/baconery/veyra) contient un grimoire (lorebook), qui apparaît dans **Mondes**.
+4. Ouvrez **Discussions → Nouvelle discussion**. Choisissez le profil, le persona, les personnages et le lorebook, puis cliquez sur **Démarrer la discussion**.
 
-1. Téléchargez une archive prête à l'emploi depuis la [page Releases de llama.cpp](https://github.com/ggml-org/llama.cpp/releases) correspondant à votre OS et votre GPU : `cuda` pour une carte Nvidia, `vulkan` comme repli universel (AMD/Intel/Nvidia), `cpu` tout court si vous n'avez pas de GPU valable. Dézippez n'importe où — rien à installer. L'exécutable du serveur à l'intérieur s'appelle `llama-server` dans la plupart des versions (certaines plus récentes exposent plutôt un CLI unifié `llama` avec une sous-commande `serve` — c'est la même chose, adaptez la commande ci-dessous en conséquence).
-2. Récupérez un modèle au format **GGUF**. Choisissez le palier qui correspond à la VRAM de votre GPU :
+<details>
+<summary>Captures de ces étapes</summary>
 
-   | Palier                 | Modèle                                                                                                          | VRAM (approx.)     | Notes                                                                                                                                     |
-   | ---------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-   | Bas de gamme (~3B)     | [Qwen2.5-3B-Instruct-GGUF](https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF)                           | ~2 Go en Q4_K_M    | Généraliste, pas spécifiquement conçu pour le roleplay, mais le meilleur compromis à cette taille. Tourne sur presque n'importe quel GPU. |
-   | Milieu de gamme (~8B)  | [Huihui-Qwen3-8B-abliterated-v2](https://huggingface.co/huihui-ai/Huihui-Qwen3-8B-abliterated-v2)               | ~5 Go en Q4_K_M    | Bonne adhérence aux fiches de personnage, tient confortablement sur une carte 8 Go.                                                       |
-   | Milieu de gamme (~12B) | [Huihui-gemma-4-12B-it-abliterated](https://huggingface.co/mradermacher/Huihui-gemma-4-12B-it-abliterated-GGUF) | ~9-10 Go en Q4/Q5  | Un cran au-dessus si vous avez 12 Go (ex. une RTX 4070 Ti), nettement plus cohérent sur de longues scènes.                                |
-   | Haut de gamme (~24B)   | [Dolphin3.0-Mistral-24B](https://huggingface.co/dphn/Dolphin3.0-Mistral-24B)                                    | ~16-20 Go en Q4-Q6 | Modèle dense 24B, le choix établi pour du texte créatif/roleplay long format une fois la VRAM disponible.                                 |
+![Réglages : ajout d’un persona](docs/screenshots/03-settings-persona.png)
+![Import d’une fiche de personnage](docs/screenshots/04-character-import.png)
+![Liste des personnages après l’import](docs/screenshots/05-characters-list.png)
+![Liste des mondes : le lorebook fourni avec la fiche](docs/screenshots/06-worlds-list.png)
+![Nouvelle discussion avec tous les choix faits](docs/screenshots/07-new-chat-modal.png)
 
-   "Abliterated" signifie que la couche de refus/alignement du modèle a été retirée — la raison habituelle pour laquelle un modèle est listé ici plutôt que sa version instruct normale, c'est que les modèles instruct standards ont tendance à sortir du personnage et à glisser des avertissements de sécurité en pleine scène. Reprenez le GGUF non-abliterated du même modèle de base si vous préférez garder cette couche ; AIvalon s'en moque, peu importe lequel vous lui pointez.
-3. Mettez le(s) fichier(s) `.gguf` dans un dossier, puis lancez le serveur pointé dessus :
+</details>
 
-   ```sh
-   llama-server -cmoe -rea off --sleep-idle-seconds 15 -c 8192 --models-dir <chemin vers votre dossier de modèles>
-   ```
+Les captures montrent l’interface en anglais.
 
-   Ce que fait chaque option :
-   - `--models-dir` fait tourner llama.cpp en **mode routeur**, servant chaque modèle du dossier — c'est ce qui permet au "Test connection" d'AIvalon de les détecter et de les lister plus bas.
-   - `-cmoe` (`--cpu-moe`) garde les poids Mixture-of-Experts sur le CPU — économise de la VRAM sur les modèles MoE, sans effet sur les modèles denses.
-   - `-rea off` (`--reasoning off`) coupe la sortie de "réflexion" en chaîne — vous voulez la réponse du personnage, pas sa trace de raisonnement visible, pour du roleplay.
-   - `--sleep-idle-seconds 15` décharge le modèle de la VRAM après 15 secondes d'inactivité, libérant le GPU pour autre chose en attendant.
-   - `-c 8192` (`--ctx-size`) est la fenêtre de contexte, en tokens. Gardez le budget de contexte propre à AIvalon (Settings → System prompt) confortablement en dessous.
+## Ce que vous pouvez faire
 
-   Laissez ça tourner dans son propre terminal (ou en service en arrière-plan, une fois passé la phase de test). Si vous préférez qu'AIvalon le lance et l'arrête pour vous comme avec l'installeur, définissez plutôt `AIVALON_LLAMA_BIN` et `AIVALON_LLAMA_MODELS_DIR` (voir Variables d'environnement plus bas).
-
-#### Récupérer AIvalon
-
-Téléchargez l'archive de release pour votre OS (`aivalon-linux-x64.tar.gz` / `aivalon-windows-x64.zip`), extrayez-la n'importe où, et lancez l'exécutable depuis son dossier. Pas de runtime séparé à installer. Gardez le dossier `web/` à côté du binaire. Sous Windows, SmartScreen peut afficher un avertissement parce que le binaire n'est pas signé.
-
-AIvalon écoute sur `http://127.0.0.1:4140` par défaut — ouvrez cette adresse dans un navigateur.
-
-### 2. Réglages du premier lancement
-
-Si vous êtes passé par l'installeur, le profil **llama.cpp (local)** est déjà configuré (Temperature 1.0, Top P 0.9), donc passez directement au persona plus bas. Sinon, modifiez ce profil ou ouvrez **Settings → Backend profiles → Add a profile**, donnez-lui un nom, pointez **Base URL** vers votre serveur llama.cpp (ex. `http://127.0.0.1:9931/v1`), puis cliquez sur **Test connection** — un test réussi liste chaque modèle trouvé par le serveur et transforme le champ Model en liste déroulante pour en choisir un plutôt que de le taper à la main. Pour du roleplay, **Temperature ≈ 1.0** et **Top P ≈ 0.9** sont un bon point de départ — plus cohérent que l'échantillonnage par défaut, sans être plat.
-
-![Settings — profil de backend, testé et modèle sélectionné](docs/screenshots/02-settings-backend-profile.png)
-
-Ensuite, sur l'onglet **Your persona**, ajoutez-vous vous-même comme persona — qui vous êtes pour l'IA, séparé des personnages qu'elle joue. Optionnel : un chat sans persona choisi utilise juste un "User" par défaut intégré.
-
-![Settings — ajout d'un persona](docs/screenshots/03-settings-persona.png)
-
-### 3. Importer un personnage (et son lorebook)
-
-Les fiches de personnage utilisent le format ouvert compatible SillyTavern, donc tout ce qui est exporté depuis des sites construits autour de ce format marche ici aussi. En exemple : [Veyra sur Character Tavern](https://character-tavern.com/character/baconery/veyra) — cliquez le bouton violet **Download character card** (PNG, lorebook inclus). Ce seul téléchargement donne à la fois un personnage *et* un lorebook, puisque la fiche a une section de lore/monde embarquée dedans.
-
-Allez dans **Characters**, cliquez le bouton d'import ⤓, et déposez le PNG :
-
-![Import d'une fiche de personnage](docs/screenshots/04-character-import.png)
-
-Le personnage arrive dans votre liste, et son lorebook embarqué apparaît tout seul dans **Worlds** — rien à faire en plus :
-
-![Liste des personnages, après import](docs/screenshots/05-characters-list.png)
-![Liste des mondes — le lorebook venu avec la fiche](docs/screenshots/06-worlds-list.png)
-
-### 4. Démarrer votre premier chat
-
-Allez dans **Chat → New session** : choisissez un titre (ex. "Veyra"), votre profil de backend, votre persona, le(s) personnage(s) que vous venez d'importer, et le lorebook, puis **Start chat**.
-
-![Nouveau chat, tout est choisi](docs/screenshots/07-new-chat-modal.png)
-
-![Chat démarré — la ligne d'ouverture du personnage](docs/screenshots/08-chat-started.png)
+- **Discuter** avec un ou plusieurs personnages dans la même session. Les réponses s’affichent au fil de leur écriture. Vous pouvez régénérer, modifier ou supprimer n’importe quel message, créer une variante de la discussion à partir d’un message, dupliquer une session et lui donner un fond personnalisé.
+- **Importer des fiches de personnage** (Character Card V2/V3, PNG ou JSON) depuis un fichier ou une URL. L’import par URL accepte aussi un lien de page ou un identifiant RisuRealm, Chub, Botbooru, Pygmalion, Character Tavern, TavernCard, AI Character Cards ou GitHub.
+- **Décrire votre univers** avec des grimoires (lorebooks, World Info) partagés entre les discussions. Un grimoire intégré à une fiche est extrait automatiquement.
+- **Jouer votre propre rôle** avec un **persona**. L’IA joue les **personnages**.
+- **Générer des images** à partir d’une scène. Installez ComfyUI et un modèle recommandé depuis **Réglages → Image**, ou utilisez un backend AUTOMATIC1111/Forge existant.
+- **Cacher du contenu dans le Coffre.** Un code PIN masque des discussions, personnages et grimoires dans l’application. Leurs images sont chiffrées sur le disque en AES-256-GCM, mais pas leurs textes (voir [Vos données et le réseau](#vos-données-et-le-réseau)).
+- **Comparer des modèles dans AIrena**, le banc d’essai de jeu de rôle intégré.
+- **Changer la langue de l’interface** (anglais ou français) avec le badge de la barre latérale. Le modèle reçoit aussi la consigne de répondre dans cette langue.
 
 ## Commandes
 
 | Commande | Effet |
 | --- | --- |
-| `aivalon` | Lance AIvalon. Si la même version tourne déjà, la réutilise et ouvre le navigateur si cette option est activée. |
-| `aivalon -c` / `aivalon --check` | Affiche l’état d’AIvalon et de llama-server. |
-| `aivalon -s` / `aivalon --stop` | Arrête AIvalon. |
-| `aivalon -u` / `aivalon --uninstall` | Désinstalle AIvalon en conservant la base de données, les modèles et les images importées. `--all` supprime tout le dossier d’installation. `-y` ou `--yes` ignore la confirmation. |
-| `aivalon -r` / `aivalon --restart` | Redémarre AIvalon. |
-| `aivalon -o` / `aivalon --open` | Ouvre AIvalon dans le navigateur si le serveur tourne déjà, ou le lance dans le cas contraire. |
-| `aivalon -v` / `aivalon --version` | Affiche la version installée. |
-| `aivalon -h` / `aivalon --help` | Affiche l’aide des commandes. |
+| `aivalon` | Lance AIvalon. Si la même version tourne déjà, elle est réutilisée. |
+| `aivalon -o`, `--open` | Ouvre l’instance en cours dans le navigateur, ou la lance. |
+| `aivalon -c`, `--check` | Affiche l’état d’AIvalon et de llama-server. |
+| `aivalon -r`, `--restart` | Redémarre AIvalon. |
+| `aivalon -s`, `--stop` | Arrête AIvalon. |
+| `aivalon -u`, `--uninstall` | Supprime l’application mais garde la base de données, les modèles et les fichiers importés. Ajoutez `--all` pour supprimer tout le dossier d’installation, et `-y`/`--yes` pour ne pas demander de confirmation. |
+| `aivalon -v`, `--version` | Affiche la version installée. |
+| `aivalon -h`, `--help` | Affiche l’aide. |
 
-Quand vous lancez une nouvelle version, elle arrête la précédente et prend sa
-place. Si une ancienne version doit être arrêtée manuellement, AIvalon affiche
-la commande à utiliser.
+Quand vous lancez une version plus récente, elle arrête la précédente. Si une ancienne version doit être arrêtée à la main, AIvalon affiche la commande à utiliser.
 
-## Le Vault
+## Vos données et le réseau
 
-Un espace verrouillé par PIN pour sortir une fiche de personnage, un lorebook, ou une session entière de la vue courante — un PIN à 4, 6 ou 8 chiffres de votre choix, redemandé chaque fois que vous ouvrez le Vault ou ressortez quelque chose — avec un blocage temporaire après plusieurs mauvais essais. Tout ce qui est caché là-dedans — images de session, portraits de personnage, couvertures de lorebook — est **chiffré au repos** (AES-256-GCM), pas juste masqué derrière une porte d'interface : regarder directement les fichiers sur le disque ne donne que du chiffré, pas une image.
+- Par défaut, AIvalon écoute uniquement sur `127.0.0.1`. Vos discussions, fiches et réglages restent dans une base SQLite locale (`aivalon.db` dans le dossier d’installation). Les fichiers importés vont dans `web/static/uploads/`, et l’installation de ComfyUI dans `comfyui/`, à côté de la base.
+- Aucun CDN, aucune police web, aucune télémétrie. AIvalon ne se connecte à Internet que pour les actions que vous lancez :
+  - les installeurs récupèrent AIvalon sur GitHub, llama.cpp via l’API GitHub, le modèle sur Hugging Face et, sous Windows, le runtime Visual C++ chez Microsoft ;
+  - l’import d’une fiche par URL ne contacte que les hôtes de la liste blanche, modifiable dans **Réglages** ;
+  - l’installation de la génération d’images télécharge ComfyUI et uv sur GitHub, PyTorch sur pytorch.org (ou sur le dépôt d’AMD pour ROCm sous Windows) et les modèles sur Hugging Face ;
+  - un profil de backend qui pointe vers une API hébergée envoie vos messages à ce service.
+- Le Coffre masque du contenu dans l’application ; il ne chiffre pas vos données. Les discussions, personnages et grimoires cachés restent en texte clair dans `aivalon.db`. Seules leurs images, rangées dans `web/static/uploads/vault/`, sont chiffrées, et une image cachée pendant que le Coffre est verrouillé reste en clair jusqu’au prochain déverrouillage. Les avatars de persona et les autres fichiers importés ne sont jamais chiffrés. Toute personne qui peut lire le dossier d’installation peut lire ces données : protégez-le avec votre compte système ou un chiffrement du disque.
+- AIvalon n’a pas de connexion par compte et utilise du HTTP non chiffré. Si vous réglez `AIVALON_ADDR` sur une adresse du réseau local, toute personne sur ce réseau peut l’ouvrir et lire tout ce qui n’est pas dans le Coffre.
 
-![Vault — réglage du PIN](docs/screenshots/09-vault-setup.png)
-![Vault — un personnage caché, prêt à être ressorti](docs/screenshots/10-vault-hidden-character.png)
+## Installation avancée
 
-## Ce que ça fait
+AIvalon n’exécute pas les modèles lui-même. Il fonctionne avec n’importe quel backend compatible OpenAI, comme llama.cpp, Ollama ou une API hébergée. Passez-vous de l’installeur si vous voulez une version GPU, un modèle plus gros ou votre propre backend.
 
-- **Fiches de personnage**, suivant la spec Character Card V2/V3 (le même format utilisé dans tout l'écosystème proche de SillyTavern) : import depuis un PNG (fiche embarquée dans un chunk `tEXt`) ou du JSON brut, depuis un fichier ou une URL, ou écrite à la main. L'import par URL accepte aussi un simple identifiant ou lien de page RisuRealm, Chub, Botbooru, Pygmalion, Character Tavern, TavernCard, AI Character Cards ou GitHub. Une fiche peut avoir plusieurs messages d'accueil ; une nouvelle conversation permet d'en choisir un avec les flèches ‹ ›. Plusieurs images de référence par fiche, l'une d'elles promouvable en avatar principal.
-- **Personas** : votre propre profil en tant que joueur humain, séparé des personnages joués par l'IA. Optionnel — une session sans persona choisi retombe sur un défaut intégré.
-- **Lorebooks** (World Info) : du lore partagé volontairement séparé des fiches de personnage, avec une stratégie de déclenchement par entrée (`constant` ou `selective` sur mot entier), un ordre d'insertion, et une probabilité. Importables comme les fiches de personnage, et auto-extraits d'une fiche qui en embarque un.
-- **Chat**, avec plusieurs fiches de personnage dans une session pour du roleplay de groupe : streaming token par token en SSE, avec regénération, édition, branchement (forker la conversation depuis n'importe quel point) et suppression par message, plus duplication de session et fond d'écran personnalisé par session.
-- **N'importe quel backend LLM compatible OpenAI** : pointez un ou plusieurs profils de backend vers Ollama, un serveur llama.cpp, ou une API hébergée, avec un test de connexion depuis Settings — AIvalon n'embarque jamais l'inférence lui-même.
-- **Génération d’images.** Installez ComfyUI et un modèle recommandé dans Réglages → Image, ou utilisez un backend A1111/Forge existant. Dans une discussion, choisissez Générer une image pour relire et modifier la description de la scène, puis lancez la génération.
-- **Le Vault** — voir plus haut.
-- **Settings** : profils de backend, personas, le gabarit de system prompt, un budget de contexte (plafond de caractères envoyés par réponse), et la liste blanche de domaines pour "importer une fiche depuis une URL".
+1. Téléchargez [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) (`cuda` pour Nvidia, `vulkan` pour tout GPU, `cpu` sinon) et un modèle **GGUF** :
 
-Le raisonnement complet derrière chacun de ces choix est dans `docs/DESIGN.md`.
+   | VRAM | Modèle suggéré |
+   | --- | --- |
+   | ~2 Go | [Qwen2.5-3B-Instruct-GGUF](https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF) (Q4_K_M), un modèle généraliste |
+   | ~5 Go | [Huihui-Qwen3-8B-abliterated-v2](https://huggingface.co/huihui-ai/Huihui-Qwen3-8B-abliterated-v2), qui suit bien les fiches |
+   | ~9–10 Go | [Huihui-gemma-4-12B-it-abliterated](https://huggingface.co/mradermacher/Huihui-gemma-4-12B-it-abliterated-GGUF), plus cohérent sur les longues scènes |
+   | ~16–20 Go | [Dolphin3.0-Mistral-24B](https://huggingface.co/dphn/Dolphin3.0-Mistral-24B), pour les longs textes créatifs |
 
-## Installation (pour les développeurs / build depuis les sources)
+   Les modèles « abliterated » n’ont plus leur couche de refus, ils sortent donc moins souvent de leur personnage. Les versions instruct classiques fonctionnent aussi.
 
-La section au-dessus s'adresse à tout le monde — celle-ci concerne la construction d'AIvalon lui-même plutôt que l'exécution d'une release.
+2. Lancez le serveur en mode routeur pour qu’AIvalon puisse lister les modèles :
 
-### Prérequis
+   ```sh
+   llama-server -cmoe -rea off --sleep-idle-seconds 15 -c 8192 --models-dir <dossier des modèles>
+   ```
 
-1. **Go 1.22 ou plus récent** — [go.dev/dl](https://go.dev/dl/).
-2. Un backend LLM local pour tester (voir Démarrage plus haut).
+   `-cmoe` garde les poids MoE sur le CPU, `-rea off` masque le raisonnement, `--sleep-idle-seconds 15` libère la VRAM quand le modèle est inactif, et `-c 8192` fixe la taille du contexte. Gardez le budget de contexte d’AIvalon en dessous de cette taille.
+   Pour qu’AIvalon démarre et arrête llama.cpp lui-même, définissez plutôt `AIVALON_LLAMA_BIN` et `AIVALON_LLAMA_MODELS_DIR`.
 
-### Build et lancement
+3. Extrayez `aivalon-linux-x64.tar.gz` ou `aivalon-windows-x64.zip`. Gardez le dossier `web/` à côté du binaire et lancez AIvalon depuis ce dossier. SmartScreen peut afficher un avertissement sous Windows parce que le binaire n’est pas signé.
+4. Dans **Réglages → Modèles IA**, indiquez l’**URL de base** (par exemple `http://127.0.0.1:9931/v1`) et cliquez sur **Tester la connexion**. Choisissez ensuite un modèle. Pour le jeu de rôle, une température d’environ 1,0 et un Top P d’environ 0,9 sont un bon point de départ.
+
+![Réglages : un profil de backend testé avec un modèle choisi](docs/screenshots/02-settings-backend-profile.png)
+
+## Pour les contributeurs
+
+**Stack :** Go 1.27.4, `net/http`, rendu serveur avec [templ](https://templ.guide), SQLite (`modernc.org/sqlite`, sans cgo) avec des migrations goose appliquées au démarrage, htmx avec SSE, et Pico.css sans classes. Il n’y a ni étape de build JavaScript ni dépendance Node.
 
 ```sh
 git clone https://github.com/Lord-ZuzurNC/AIvalon.git
 cd AIvalon
-go build -o aivalon ./cmd/aivalon
-./aivalon
-```
-
-### Variables d'environnement
-
-| Variable                            | Défaut           | Usage                                                                                                                                                                                                                                                                                |
-| ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AIVALON_ADDR`                      | `127.0.0.1:4140` | Adresse d'écoute. Mettre une adresse non-loopback relâche la garde anti-DNS-rebinding pour les en-têtes Host en LAN privé sur le même port.                                                                                                                                          |
-| `AIVALON_DB`                        | `aivalon.db`     | Chemin du fichier SQLite, pour que deux instances ne se battent pas sur la même base.                                                                                                                                                                                                |
-| `AIVALON_TRANSLATE_TIMEOUT_SECONDS` | `200`            | Timeout (secondes) par champ/entrée pour la traduction à l'import de cartes/lorebooks — à augmenter si un modèle local lent coupe en pleine génération, voir `docs/DESIGN.md`.                                                                                                       |
-| `AIVALON_LLAMA_BIN`                 | *(non défini)*   | Chemin de `llama-server`. À définir avec `AIVALON_LLAMA_MODELS_DIR` pour qu'AIvalon lance llama.cpp lui-même (mode routeur, sur le port du profil "llama.cpp (local)"), attende qu'il soit prêt, et l'arrête en quittant. Laissez les deux vides pour utiliser votre propre backend. |
-| `AIVALON_LLAMA_MODELS_DIR`          | *(non défini)*   | Dossier des modèles `.gguf` servis par ce processus llama.cpp.                                                                                                                                                                                                                       |
-
-## Stack technique (résumé)
-
-- **Go**, binaire statique unique — aucun runtime à installer pour les utilisateurs finaux.
-- **SQLite** (`modernc.org/sqlite`, pur Go, sans cgo) pour le stockage ; `goose` pour les migrations.
-- **htmx** + templates Go rendus serveur (`templ`) pour l'UI — pas de build JavaScript séparé, pas de dépendance Node/npm.
-- **Server-Sent Events** pour le streaming des tokens de chat.
-- Parle à n'importe quelle API `chat/completions` compatible OpenAI et à un endpoint `/sdapi/v1/txt2img` compatible A1111 ; n'embarque jamais de moteur d'inférence ou de génération d'image.
-
-Le raisonnement complet derrière chaque choix ci-dessus — y compris ce qui a été envisagé puis rejeté — vit dans `docs/DESIGN.md`.
-
-## Développement
-
-```sh
-go install github.com/a-h/templ/cmd/templ@latest   # régénère .templ -> _templ.go après modification d'un template
-go install github.com/pressly/goose/v3/cmd/goose@latest   # ajoute/lance des migrations DB
-
-templ generate && go build -o aivalon ./cmd/aivalon
+go build ./cmd/aivalon
+./aivalon        # à lancer depuis la racine du dépôt pour trouver web/static/
 go test ./...
 ```
 
-Les migrations vivent en fichiers `.sql` bruts dans `internal/db/migrations/` ; ajoutez-en une nouvelle plutôt que de modifier une migration existante. Les fichiers `_templ.go` générés sont commités, donc un simple `go build` fonctionne sans le CLI `templ` installé — seule la modification d'un fichier `.templ` l'exige.
+- Après avoir modifié un fichier `.templ`, lancez `templ generate` avec templ v0.3.1118 (`go install github.com/a-h/templ/cmd/templ@v0.3.1118`). Commitez les fichiers `*_templ.go` générés et ne les modifiez jamais à la main.
+- Pour changer le schéma, ajoutez un nouveau fichier SQL numéroté dans `internal/db/migrations/`. Ne modifiez jamais une migration déjà publiée.
+- Ajoutez chaque texte d’interface dans `web/static/i18n/en.json` et dans `web/static/i18n/fr.json`.
+- Lisez [AGENTS.md](AGENTS.md) pour les conventions et les étapes de release, [DESIGN.md](DESIGN.md) pour le système visuel, [PRODUCT.md](PRODUCT.md) pour les objectifs produit et [docs/DESIGN.md](docs/DESIGN.md) pour l’architecture.
+
+### Variables d’environnement
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `AIVALON_ADDR` | `127.0.0.1:4140` | Adresse d’écoute. Une adresse hors loopback assouplit la protection contre le DNS rebinding pour les hôtes du réseau local sur le même port. |
+| `AIVALON_DB` | `aivalon.db` | Chemin du fichier SQLite. |
+| `AIVALON_LLAMA_BIN` | non définie | Chemin de `llama-server`. Si elle est définie avec `AIVALON_LLAMA_MODELS_DIR`, AIvalon démarre et arrête llama.cpp lui-même. |
+| `AIVALON_LLAMA_MODELS_DIR` | non définie | Dossier des modèles `.gguf` pour ce processus llama.cpp. |
+| `AIVALON_OPEN_BROWSER` | non définie | `1` ouvre le navigateur au démarrage. Les lanceurs de l’installeur la définissent. |
+| `AIVALON_I18N_DIR` | `web/static/i18n` | Dossier des fichiers de traduction. |
+| `AIVALON_TRANSLATE_TIMEOUT_SECONDS` | `200` | Délai par champ pour traduire les fiches et grimoires importés. |
+| `AIVALON_DEMO` | `0` | `1` désactive la génération d’images. |
 
 ## Licence
 
-AGPLv3 — voir `LICENSE`.
-Faire tourner AIvalon localement, pour vous-même, n'impose aucune obligation.
-Le modifier et le faire tourner comme service réseau pour d'autres personnes implique de publier ces modifications.
+AGPLv3, voir [LICENSE](LICENSE). Vous n’avez aucune obligation si vous utilisez AIvalon pour vous-même. Si vous proposez une version modifiée comme service réseau à d’autres personnes, vous devez publier vos modifications.
