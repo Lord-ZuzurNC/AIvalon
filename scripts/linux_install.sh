@@ -55,14 +55,28 @@ step "Downloading $ASSET_NAME"
 curl -fL --progress-bar -o "$TMP_DIR/$ASSET_NAME" "$ASSET_URL" || die "Download of $ASSET_URL failed."
 
 step "Extracting into $INSTALL_DIR/llama.cpp"
-mkdir -p "$TMP_DIR/extract"
-tar -xzf "$TMP_DIR/$ASSET_NAME" -C "$TMP_DIR/extract" || die "Extraction of $ASSET_NAME failed."
-rm -rf "$INSTALL_DIR/llama.cpp"
-mv "$TMP_DIR/extract" "$INSTALL_DIR/llama.cpp" || die "Could not move llama.cpp into $INSTALL_DIR."
+# Unique stage on the install volume: the swaps below are same-filesystem renames.
+STAGE_DIR="$(mktemp -d "$INSTALL_DIR/.llama.cpp.stage.XXXXXX")" || die "Cannot create a staging directory in $INSTALL_DIR."
+# Never deletes $STAGE_DIR/old: it goes only after a successful swap, so an interrupt keeps it.
+trap 'rm -rf "$TMP_DIR" "$STAGE_DIR/new"; rmdir "$STAGE_DIR" 2>/dev/null || true' EXIT
+mkdir "$STAGE_DIR/new"
+tar -xzf "$TMP_DIR/$ASSET_NAME" -C "$STAGE_DIR/new" || die "Extraction of $ASSET_NAME failed. Previous llama.cpp left intact."
+staged_bin="$(find "$STAGE_DIR/new" -type f -name llama-server | head -n1)"
+[[ -n "$staged_bin" && -s "$staged_bin" ]] \
+  || die "llama-server not found inside $ASSET_NAME (archive layout changed?). Previous llama.cpp left intact."
+chmod +x "$staged_bin" && [[ -x "$staged_bin" ]] || die "Cannot make $staged_bin executable. Previous llama.cpp left intact."
 
-LLAMA_BIN="$(find "$INSTALL_DIR/llama.cpp" -type f -name llama-server | head -n1)"
-[[ -n "$LLAMA_BIN" ]] || die "llama-server not found inside $ASSET_NAME (archive layout changed?)."
-chmod +x "$LLAMA_BIN"
+if [[ -e "$INSTALL_DIR/llama.cpp" ]]; then
+  mv "$INSTALL_DIR/llama.cpp" "$STAGE_DIR/old" || die "Could not move the previous llama.cpp aside; it was left in place."
+fi
+if ! mv "$STAGE_DIR/new" "$INSTALL_DIR/llama.cpp"; then
+  if [[ -e "$STAGE_DIR/old" ]] && ! mv "$STAGE_DIR/old" "$INSTALL_DIR/llama.cpp"; then
+    die "Could not install llama.cpp nor restore the previous one; it is saved at $STAGE_DIR/old."
+  fi
+  die "Could not move llama.cpp into $INSTALL_DIR. Previous llama.cpp restored."
+fi
+rm -rf "$STAGE_DIR/old"
+LLAMA_BIN="$INSTALL_DIR/llama.cpp/${staged_bin#"$STAGE_DIR/new/"}"
 echo "llama-server: $LLAMA_BIN"
 
 # 3b. AIvalon release (binary + web/)

@@ -35,6 +35,10 @@ try {
     Remove-Item $probe
 } catch { Fail "Cannot create or write to '$InstallDir': $($_.Exception.Message)" }
 Write-Host "Installing into: $InstallDir"
+# Windows locks running executables: replacing them would fail halfway and leave a broken install.
+$running = Get-Process -Name aivalon, llama-server -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($InstallDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }
+if ($running) { Fail "AIvalon is running from $InstallDir. Stop it (aivalon -s), then re-run this installer." }
 
 $TmpDir = Join-Path ([IO.Path]::GetTempPath()) ("aivalon-install-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $TmpDir | Out-Null
@@ -56,16 +60,37 @@ try {
 
     $llamaDir = Join-Path $InstallDir 'llama.cpp'
     Step "Extracting into $llamaDir"
+    # Stage next to the target: Move-Item cannot move a folder across volumes (%TEMP% on C:, install on D:).
+    # GUID names are this run's own, so cleanup never touches a folder the user or another run made.
+    $runId = [guid]::NewGuid().ToString('N')
+    $stage = Join-Path $InstallDir ".llama.cpp-$runId.new"
+    $backup = Join-Path $InstallDir ".llama.cpp-$runId.old"
+    $err = $null
     try {
-        $extract = Join-Path $TmpDir 'extract'
-        Expand-Archive -Path $zip -DestinationPath $extract -Force
-        if (Test-Path $llamaDir) { Remove-Item -Recurse -Force $llamaDir }
-        Move-Item -Path $extract -Destination $llamaDir
-    } catch { Fail "Extraction of $($asset.name) failed: $($_.Exception.Message)" }
+        New-Item -ItemType Directory -Path $stage | Out-Null
+        Expand-Archive -LiteralPath $zip -DestinationPath $stage
+        $newBin = Get-ChildItem -LiteralPath $stage -Recurse -File -Filter 'llama-server.exe' | Select-Object -First 1
+        if (-not $newBin) { throw "llama-server.exe not found inside $($asset.name) (archive layout changed?)" }
+        $binRel = $newBin.FullName.Substring($stage.Length).TrimStart('\')
+        if (Test-Path -LiteralPath $llamaDir) { Move-Item -LiteralPath $llamaDir -Destination $backup }
+        try { Move-Item -LiteralPath $stage -Destination $llamaDir }
+        catch {
+            $moveErr = $_.Exception.Message
+            if (Test-Path -LiteralPath $backup) {
+                try { Move-Item -LiteralPath $backup -Destination $llamaDir }
+                catch { throw "$moveErr; restoring the previous llama.cpp also failed, it is kept in $backup" }
+            }
+            throw
+        }
+    } catch { $err = $_.Exception.Message }
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($err) { Fail "Extraction of $($asset.name) failed: $err" }
+    if (Test-Path -LiteralPath $backup) {
+        try { Remove-Item -LiteralPath $backup -Recurse -Force }
+        catch { Write-Warning "Could not remove the previous llama.cpp at ${backup}: $($_.Exception.Message)" }
+    }
 
-    $llamaBin = Get-ChildItem -Path $llamaDir -Recurse -File -Filter 'llama-server.exe' | Select-Object -First 1
-    if (-not $llamaBin) { Fail "llama-server.exe not found inside $($asset.name) (archive layout changed?)." }
-    $LlamaBinPath = $llamaBin.FullName
+    $LlamaBinPath = Join-Path $llamaDir $binRel
     Write-Host "llama-server: $LlamaBinPath"
 
     # 3a. llama.cpp needs the Visual C++ 2015-2022 runtime, which a fresh Windows lacks.
