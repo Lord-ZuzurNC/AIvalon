@@ -287,16 +287,14 @@ func vaultHome(kind string, vaulted bool) string {
 }
 
 // vaultKinds maps the {kind} path segment of /vault/{kind}/{id}/in|out
-// to that entity's setter, the list page it lives on outside the vault,
-// and the noun used in the wrong-PIN message.
+// to that entity's setter and the list page it lives on outside the vault.
 var vaultKinds = map[string]struct {
 	set  func(*sql.DB, int64, bool) error
 	home string
-	noun string
 }{
-	"chats":      {db.SetSessionVaulted, "/chat", "session"},
-	"characters": {db.SetCharacterCardVaulted, "/characters", "character"},
-	"worlds":     {db.SetLorebookVaulted, "/world", "lorebook"},
+	"chats":      {db.SetSessionVaulted, "/chat"},
+	"characters": {db.SetCharacterCardVaulted, "/characters"},
+	"worlds":     {db.SetLorebookVaulted, "/world"},
 }
 
 // renderVaultLocked is the refusal every vaulted item's own direct URL
@@ -339,7 +337,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if locked, _ := h.Gate.lockedOut(); locked {
-		http.Error(w, "too many wrong attempts, try again shortly", http.StatusTooManyRequests)
+		http.Error(w, i18n.T(r.Context(), "vault.pin_rate_limit"), http.StatusTooManyRequests)
 		return
 	}
 	r.ParseForm()
@@ -351,7 +349,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		render(w, r, VaultListPageWithError(v, stored.PINSalt, "", "Wrong PIN — nothing was deleted.", "reset", 0))
+		render(w, r, VaultListPageWithError(v, stored.PINSalt, "", i18n.T(r.Context(), "vault.reset_pin_wrong"), "reset", 0))
 		return
 	}
 	h.Gate.recordSuccess()
@@ -495,7 +493,7 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if locked, _ := h.Gate.lockedOut(); locked {
-		http.Error(w, "too many wrong attempts, try again shortly", http.StatusTooManyRequests)
+		http.Error(w, i18n.T(r.Context(), "vault.pin_rate_limit"), http.StatusTooManyRequests)
 		return
 	}
 	r.ParseForm()
@@ -507,7 +505,7 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		render(w, r, VaultListPageWithError(v, stored.PINSalt, kindKey, "Wrong PIN — "+kind.noun+" stays in the vault.", kindKey, id))
+		render(w, r, VaultListPageWithError(v, stored.PINSalt, kindKey, i18n.T(r.Context(), "vault.unhide_pin_wrong_"+kindKey), kindKey, id))
 		return
 	}
 	h.Gate.recordSuccess()

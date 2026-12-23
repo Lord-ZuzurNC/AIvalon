@@ -10,7 +10,48 @@ import (
 	"testing"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
+
+// TestVaultPINErrorsAreLocalized covers the wrong-PIN and lockout
+// messages of Reset and MoveOut in French.
+func TestVaultPINErrorsAreLocalized(t *testing.T) {
+	f := newFixture(t)
+	if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCharacterCardVaulted(f.db, f.cardA, true); err != nil {
+		t.Fatal(err)
+	}
+	h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
+	post := func(handler http.HandlerFunc) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/x", strings.NewReader("pin_hash=wronghash"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetPathValue("kind", "characters")
+		r.SetPathValue("id", fmt.Sprint(f.cardA))
+		r = r.WithContext(i18n.WithLang(r.Context(), "fr"))
+		w := httptest.NewRecorder()
+		handler(w, r)
+		return w
+	}
+
+	if w := post(h.Reset); !strings.Contains(w.Body.String(), "Code PIN incorrect. Rien n’a été supprimé.") {
+		t.Errorf("Reset wrong PIN: status %d, missing French message", w.Code)
+	}
+	if w := post(h.MoveOut); !strings.Contains(w.Body.String(), "Code PIN incorrect. Le personnage reste dans le coffre.") {
+		t.Errorf("MoveOut wrong PIN: status %d, missing French message", w.Code)
+	}
+
+	for range vaultLockoutThreshold {
+		h.Gate.recordFailure()
+	}
+	for name, handler := range map[string]http.HandlerFunc{"Reset": h.Reset, "MoveOut": h.MoveOut} {
+		w := post(handler)
+		if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Trop de tentatives. Patientez un instant avant de réessayer.") {
+			t.Errorf("%s lockout: status %d, body %q", name, w.Code, w.Body.String())
+		}
+	}
+}
 
 // unlockedCookie returns a cookie gate accepts as "vault unlocked",
 // with no file-encryption key attached — fine for tests that only
@@ -154,7 +195,7 @@ func TestVaultMoveInOutFlipsDB(t *testing.T) {
 			}[k.kind])
 			action := fmt.Sprintf(`class="vault-out-form pin-form" action="/vault/%s/%d/out"`, k.kind, k.id(f))
 			body := w.Body.String()
-			for _, want := range []string{reopened, action, "Wrong PIN — " + vaultKinds[k.kind].noun + " stays in the vault."} {
+			for _, want := range []string{reopened, action, "Incorrect PIN. The " + map[string]string{"chats": "chat", "characters": "character", "worlds": "lorebook"}[k.kind] + " stays in the vault."} {
 				if !strings.Contains(body, want) {
 					t.Errorf("wrong-PIN response is missing %q", want)
 				}
