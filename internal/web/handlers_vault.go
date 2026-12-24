@@ -63,7 +63,7 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 	// re-prompts per the rule above.
 	if tab := r.URL.Query().Get("tab"); tab != "" && h.Gate.Unlocked(r) {
 		if _, ok := vaultKinds[tab]; ok {
-			h.renderList(w, r, stored.PINSalt, tab)
+			h.renderList(w, r, stored.PINSalt, tab, vaultTextKey(h.Gate, r))
 			return
 		}
 	}
@@ -155,7 +155,7 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.finishVaultAccess(w, r, salt)
+	h.finishVaultAccess(w, r, salt, encKey)
 }
 
 // Unlock checks the submitted hash against the stored one and, on
@@ -205,7 +205,7 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 			log.Printf("vault unlock: reconciling image encryption: %v", err)
 		}
 	}
-	h.finishVaultAccess(w, r, stored.PINSalt)
+	h.finishVaultAccess(w, r, stored.PINSalt, encKey)
 }
 
 // sealVaultedText seals every plaintext vaulted text with a key about to
@@ -267,7 +267,7 @@ func vaultAccessRetry(w http.ResponseWriter, r *http.Request, key, salt string, 
 	}
 }
 
-func (h VaultHandlers) finishVaultAccess(w http.ResponseWriter, r *http.Request, salt string) {
+func (h VaultHandlers) finishVaultAccess(w http.ResponseWriter, r *http.Request, salt string, encKey []byte) {
 	if isHTMX(r) {
 		// The tab URL accepts the newly granted cookie. A bare /vault still
 		// prompts for a PIN on every fresh entry through the navigation.
@@ -275,11 +275,12 @@ func (h VaultHandlers) finishVaultAccess(w http.ResponseWriter, r *http.Request,
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	h.renderList(w, r, salt, "")
+	// The new cookie is only on the response, so r cannot carry the key yet.
+	h.renderList(w, r, salt, "", encKey)
 }
 
-func (h VaultHandlers) renderList(w http.ResponseWriter, r *http.Request, salt, tab string) {
-	v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
+func (h VaultHandlers) renderList(w http.ResponseWriter, r *http.Request, salt, tab string, key []byte) {
+	v, err := loadVaultContents(h.DB, key)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -526,8 +527,11 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	// needs no PIN) keeps the secret instead of racing a separate check.
 	res, err := h.DB.Exec(`DELETE FROM vault WHERE id = 1
 		AND NOT EXISTS (SELECT 1 FROM sessions WHERE is_vaulted = 1 OR typeof(title) = 'blob' OR typeof(summary) = 'blob')
-		AND NOT EXISTS (SELECT 1 FROM character_cards WHERE is_vaulted = 1)
+		AND NOT EXISTS (SELECT 1 FROM character_cards WHERE is_vaulted = 1
+			OR 'blob' IN (typeof(description), typeof(personality), typeof(scenario), typeof(first_message),
+				typeof(alternate_greetings), typeof(example_messages), typeof(author_note), typeof(raw_json)))
 		AND NOT EXISTS (SELECT 1 FROM lorebooks WHERE is_vaulted = 1)
+		AND NOT EXISTS (SELECT 1 FROM lorebook_entries WHERE typeof(keys) = 'blob' OR typeof(content) = 'blob')
 		AND NOT EXISTS (SELECT 1 FROM messages WHERE typeof(content) = 'blob')
 		AND NOT EXISTS (SELECT 1 FROM message_alternatives WHERE typeof(content) = 'blob')`)
 	if err != nil {
