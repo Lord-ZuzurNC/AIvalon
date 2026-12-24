@@ -88,19 +88,24 @@ func testBackendConnection(profile db.BackendProfile) (models []string, err erro
 }
 
 func probeModels(profile db.BackendProfile, timeout time.Duration, limits map[string]int) (models []string, err error) {
-	base := strings.TrimRight(profile.BaseURL, "/")
-	path := "/models"
+	path := "models"
 	if profile.Kind == "image" {
-		path = "/sdapi/v1/sd-models"
+		path = "sdapi/v1/sd-models"
 	}
-	req, err := http.NewRequest(http.MethodGet, base+path, nil)
+	target, err := backendProbeURL(profile.BaseURL, path)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest(http.MethodGet, target.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("invalid base URL: %w", err)
 	}
 	if profile.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+profile.APIKey)
 	}
-	client := &http.Client{Timeout: timeout}
+	client := &http.Client{Timeout: timeout, CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		return checkBackendRedirect(target, next, via)
+	}}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -144,6 +149,65 @@ func probeModels(profile db.BackendProfile, timeout time.Duration, limits map[st
 		}
 	}
 	return models, nil
+}
+
+// backendProbeURL validates a configured profile's base URL before any
+// request: http/https with a host only, no userinfo, query or fragment
+// (ambiguous once a path is joined, and credentials belong in api_key),
+// and the probed path is joined onto the parsed URL.
+func backendProbeURL(baseURL, path string) (*url.URL, error) {
+	raw := strings.TrimSpace(baseURL)
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid base URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, fmt.Errorf("base URL must use http or https")
+	}
+	if u.Hostname() == "" {
+		return nil, fmt.Errorf("base URL has no host")
+	}
+	if u.User != nil {
+		return nil, fmt.Errorf("base URL must not embed credentials; use the API key field")
+	}
+	if strings.ContainsAny(raw, "?#") {
+		return nil, fmt.Errorf("base URL must not contain a query or fragment")
+	}
+	return u.JoinPath(path), nil
+}
+
+// backendOrigin is scheme://host:port with the default port filled in,
+// lowercased; "" when baseURL has no usable http(s) origin.
+func backendOrigin(baseURL string) string {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	host, port, err := hostPort(u.String())
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Scheme + "://" + net.JoinHostPort(host, port))
+}
+
+// sameBackendOrigin gates reuse of a stored API key: it only follows the
+// profile while scheme, host and port stay the same.
+func sameBackendOrigin(a, b string) bool {
+	oa := backendOrigin(a)
+	return oa != "" && oa == backendOrigin(b)
+}
+
+// checkBackendRedirect keeps probes (and the API key) on the configured
+// origin: same scheme, host and port on every hop, so no https→http
+// downgrade and no hop to another port of the same machine.
+func checkBackendRedirect(origin *url.URL, next *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return fmt.Errorf("stopped after 10 redirects")
+	}
+	if !sameBackendOrigin(origin.String(), next.URL.String()) {
+		return fmt.Errorf("backend redirected outside its origin (%s)", next.URL.Redacted())
+	}
+	return nil
 }
 
 // llama.cpp router reports the actual launch arguments per model.

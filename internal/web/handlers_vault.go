@@ -80,6 +80,9 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 // means the actual digits never sit in a request body a DevTools
 // Network tab could show — see Lord's screenshot that started this.
 func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
+	if refuseVaultInsecureTransport(w, r) {
+		return
+	}
 	existing, err := db.GetVaultPIN(h.DB)
 	if err == nil && !h.Gate.Unlocked(r) {
 		vaultAccessRetry(w, r, "vault.pin_already_set", existing.PINSalt, false)
@@ -124,7 +127,7 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 	// granting a key from this flow would just be wrong for anything
 	// encrypted under the *previous* PIN. Decrypting still needs a
 	// real /vault/unlock after this.
-	if err := h.Gate.grantUnlock(w, nil); err != nil {
+	if err := h.Gate.grantUnlock(w, r, nil); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -136,6 +139,9 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 // Like Setup, the raw PIN itself is never part of this request — see
 // that handler's comment.
 func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
+	if refuseVaultInsecureTransport(w, r) {
+		return
+	}
 	stored, err := db.GetVaultPIN(h.DB)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -161,7 +167,7 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 	// just means this browser's session can't decrypt vaulted files
 	// until a fresh, well-formed unlock.
 	encKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
-	if err := h.Gate.grantUnlock(w, encKey); err != nil {
+	if err := h.Gate.grantUnlock(w, r, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -178,6 +184,17 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.finishVaultAccess(w, r, stored.PINSalt)
+}
+
+// refuseVaultInsecureTransport answers 403 before Setup/Unlock read the
+// form, write the PIN, touch the lockout counter or grant a token when
+// the PIN hash would have crossed a network in clear.
+func refuseVaultInsecureTransport(w http.ResponseWriter, r *http.Request) bool {
+	if vaultTransportOK(r) {
+		return false
+	}
+	http.Error(w, errVaultInsecureTransport.Error(), http.StatusForbidden)
+	return true
 }
 
 func vaultAccessRetry(w http.ResponseWriter, r *http.Request, key, salt string, setup bool) {
@@ -321,7 +338,7 @@ func renderVaultLocked(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB) {
 // Lock clears this browser's unlock cookie — an explicit "re-lock
 // now" action rather than waiting for vaultUnlockTTL to expire.
 func (h VaultHandlers) Lock(w http.ResponseWriter, r *http.Request) {
-	revokeUnlock(w)
+	revokeUnlock(w, r)
 	http.Redirect(w, r, "/chat", http.StatusSeeOther)
 }
 
@@ -419,7 +436,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	revokeUnlock(w)
+	revokeUnlock(w, r)
 	http.Redirect(w, r, "/chat", http.StatusSeeOther)
 }
 

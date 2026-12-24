@@ -94,6 +94,70 @@ func TestFetchImportURL_RedirectToUnlistedHostBlocked(t *testing.T) {
 	}
 }
 
+func TestImportRedirect_NonHTTPSchemeBlocked(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/card.png", nil)
+	req.URL = mustParseURL(t, "ftp://127.0.0.1/card.png")
+	if err := importHTTPClient.CheckRedirect(req, []*http.Request{req}); err == nil {
+		t.Fatal("expected a redirect to a non-HTTP scheme to be refused")
+	}
+}
+
+func TestImportRedirect_LoopbackOnlyFromLoopback(t *testing.T) {
+	ctx := context.WithValue(context.Background(), importWhitelistKey{}, []string{"taverncard.com"})
+	hop := func(from, to string) error {
+		first := httptest.NewRequest(http.MethodGet, from, nil).WithContext(ctx)
+		next := httptest.NewRequest(http.MethodGet, to, nil).WithContext(ctx)
+		return importHTTPClient.CheckRedirect(next, []*http.Request{first})
+	}
+	for _, to := range []string{"http://127.0.0.1:8080/admin", "http://localhost/x", "http://[::1]:1/x"} {
+		if err := hop("https://taverncard.com/card.png", to); err == nil {
+			t.Fatalf("redirect from a remote host to %s should be refused", to)
+		}
+	}
+	if err := hop("http://127.0.0.1:4140/a.png", "http://localhost:4140/b.png"); err != nil {
+		t.Fatalf("loopback-to-loopback redirect should pass: %v", err)
+	}
+	if err := hop("https://taverncard.com/a.png", "https://taverncard.com/b.png"); err != nil {
+		t.Fatalf("whitelisted-to-whitelisted redirect should pass: %v", err)
+	}
+	if err := hop("http://127.0.0.1/a.png", "http://user:pw@127.0.0.1/b.png"); err == nil {
+		t.Fatal("redirect carrying credentials should be refused")
+	}
+}
+
+func TestFetchImportURL_CredentialsRejected(t *testing.T) {
+	withImportServer(t, testPNG)
+	for _, u := range []string{"http://user:pw@127.0.0.1:1/card.png", "https://token@taverncard.com/card.png"} {
+		if _, _, err := fetchImportURL(u, []string{"taverncard.com"}); err == nil {
+			t.Fatalf("%s: expected URL credentials to be refused", u)
+		}
+	}
+}
+
+func TestTrustedImportURL_RebuildsFromAllowedHost(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"https://WWW.CharacterHub.org:8443/a/card.png?v=2&x=%2F", "https://www.characterhub.org:8443/a/card.png?v=2&x=%2F"},
+		{"http://[::1]:4140/c.json?q=1", "http://[::1]:4140/c.json?q=1"},
+		{"http://[::1]/c.json", "http://[::1]/c.json"},
+		{"http://LOCALHOST/c%20d.json#frag", "http://localhost/c%20d.json"},
+		{"http://127.0.0.1:0080/c.json", "http://127.0.0.1:80/c.json"},
+	}
+	for _, c := range cases {
+		u := mustParseURL(t, c.in)
+		host, err := allowedImportHost(u, []string{"www.characterhub.org"})
+		if err != nil {
+			t.Fatalf("%s: %v", c.in, err)
+		}
+		got, err := trustedImportURL(u, host)
+		if err != nil || got.String() != c.want {
+			t.Fatalf("%s: got %v, %v; want %s", c.in, got, err, c.want)
+		}
+	}
+	if _, err := trustedImportURL(mustParseURL(t, "http://127.0.0.1:99999/x"), "127.0.0.1"); err == nil {
+		t.Fatal("out-of-range port should be refused")
+	}
+}
+
 func mustParseURL(t *testing.T, s string) *url.URL {
 	t.Helper()
 	u, err := url.Parse(s)

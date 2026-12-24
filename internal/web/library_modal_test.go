@@ -144,6 +144,7 @@ func TestVaultNavPINModal(t *testing.T) {
 	}
 	postPIN := func(handler http.HandlerFunc, path, form string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form))
+		r.RemoteAddr = "127.0.0.1:50000"
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set("HX-Request", "true")
 		w := httptest.NewRecorder()
