@@ -462,6 +462,7 @@
   "settings.test_reachable": "Reachable",
   "settings.test_failed": "Connection test failed.",
   "settings.api_key_origin_changed": "The saved API key is only sent to its original address (scheme, host and port). Enter the API key again for this URL. Nothing was changed.",
+  "settings.test_save_first": "Save this profile before testing it. Only local servers (127.0.0.1, ::1, localhost) can be tested before saving. Nothing was sent.",
   "settings.base_url_invalid": "The base URL must start with http:// or https:// and must not contain a username or password. Put the key in the API key field.",
   "settings.test_model_listed": "Reachable — 1 model listed",
   "settings.test_models_listed": "Reachable — {{count}} models listed",
