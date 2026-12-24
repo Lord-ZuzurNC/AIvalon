@@ -453,6 +453,8 @@
   "settings.ping_unreachable": "Injoignable (TCP)",
   "settings.test_reachable": "Connexion réussie",
   "settings.test_failed": "Le test de connexion a échoué.",
+  "settings.api_key_origin_changed": "La clé API enregistrée n’est envoyée qu’à son adresse d’origine (schéma, hôte et port). Saisissez à nouveau la clé API pour cette URL. Rien n’a été modifié.",
+  "settings.base_url_invalid": "L’URL de base doit commencer par http:// ou https:// et ne doit contenir ni nom d’utilisateur ni mot de passe. Mettez la clé dans le champ Clé API.",
   "settings.test_model_listed": "Connexion réussie. 1 modèle trouvé.",
   "settings.test_models_listed": "Connexion réussie. {{count}} modèles trouvés.",
   "settings.model_placeholder": "llama3.1 (certains serveurs ignorent ce champ)",

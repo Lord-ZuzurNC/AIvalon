@@ -2,6 +2,7 @@ package web
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/a-h/templ"
 
@@ -52,6 +54,10 @@ func (h SettingsHandlers) EditForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h SettingsHandlers) Create(w http.ResponseWriter, r *http.Request) {
+	if !savableBaseURL(r.FormValue("base_url")) {
+		http.Error(w, i18n.T(r.Context(), "settings.base_url_invalid"), http.StatusBadRequest)
+		return
+	}
 	p := profileFromForm(r, db.BackendProfile{Kind: "llm"})
 	if _, err := db.CreateBackendProfile(h.DB, p); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -76,12 +82,38 @@ func (h SettingsHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	if !savableBaseURL(r.FormValue("base_url")) {
+		http.Error(w, i18n.T(r.Context(), "settings.base_url_invalid"), http.StatusBadRequest)
+		return
+	}
+	if storedKeyBlocked(existing, r) {
+		http.Error(w, i18n.T(r.Context(), "settings.api_key_origin_changed"), http.StatusBadRequest)
+		return
+	}
 	p := profileFromForm(r, existing)
 	if err := db.UpdateBackendProfile(h.DB, p); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+// storedKeyBlocked: api_key was left blank, so the stored key would
+// follow the profile to a new scheme/host/port. Never send it there.
+func storedKeyBlocked(existing db.BackendProfile, r *http.Request) bool {
+	return existing.APIKey != "" && r.FormValue("api_key") == "" &&
+		!sameBackendOrigin(existing.BaseURL, r.FormValue("base_url"))
+}
+
+// savableBaseURL rejects non-http(s) schemes and embedded credentials.
+// Blank stays allowed: ComfyUI image profiles have no base URL.
+func savableBaseURL(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
 func (h SettingsHandlers) Delete(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +162,11 @@ func (h SettingsHandlers) ProfileTest(w http.ResponseWriter, r *http.Request) {
 		if idStr := r.FormValue("id"); idStr != "" {
 			if id, err := strconv.ParseInt(idStr, 10, 64); err == nil {
 				if existing, err := db.GetBackendProfile(h.DB, id); err == nil {
+					// 200, not 400: htmx does not swap 4xx bodies, which would hide the refusal.
+					if storedKeyBlocked(existing, r) {
+						render(w, r, TestResult(errors.New(i18n.T(r.Context(), "settings.api_key_origin_changed")), nil, r.FormValue("model")))
+						return
+					}
 					profile.APIKey = existing.APIKey
 				}
 			}
@@ -374,14 +411,15 @@ func profileFromForm(r *http.Request, base db.BackendProfile) db.BackendProfile 
 	} else {
 		base.Provider = ""
 	}
-	base.BaseURL = r.FormValue("base_url")
-	base.Model = r.FormValue("model")
 	// An empty field means "leave the existing key alone" (Create's
 	// base has no key yet, so this is a no-op there) — see Update's
 	// comment for why the form is never pre-filled with the real key.
+	// Update refuses a blank key on a new origin first (storedKeyBlocked).
 	if apiKey := r.FormValue("api_key"); apiKey != "" {
 		base.APIKey = apiKey
 	}
+	base.BaseURL = r.FormValue("base_url")
+	base.Model = r.FormValue("model")
 	base.ModelParams = map[string]float64{}
 	for key, upper := range map[string]float64{"temperature": 2, "top_p": 1, "min_p": 1, "repeat_penalty": 2} {
 		if v, err := strconv.ParseFloat(r.FormValue(key), 64); err == nil && v >= 0 && v <= upper {
@@ -429,6 +467,8 @@ func (h SettingsHandlers) LanguageUpdate(w http.ResponseWriter, r *http.Request)
 		Value:    code,
 		Path:     "/",
 		MaxAge:   31536000,
+		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 	saved := false
@@ -436,17 +476,28 @@ func (h SettingsHandlers) LanguageUpdate(w http.ResponseWriter, r *http.Request)
 		settings.Language = code
 		saved = db.UpdateAppSettings(h.DB, settings) == nil
 	}
-	// Open-redirect guard: only ever a same-site path ("//evil.com"
-	// parses as scheme-relative, so it's excluded too, not just a
-	// bare "http://…").
-	redirect := r.FormValue("redirect")
-	if redirect == "" || !strings.HasPrefix(redirect, "/") || strings.HasPrefix(redirect, "//") {
-		redirect = "/"
-	}
+	redirect := localRedirectPath(r.FormValue("redirect"))
 	if target, err := url.Parse(redirect); saved && err == nil && target.Path == "/settings" {
 		redirect = settingsSavedURL(target.Query().Get("tab"))
 	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
+}
+
+// localRedirectPath is the open-redirect guard: raw comes back as a
+// same-origin path plus query, rebuilt from its parsed parts, or "/".
+// Browsers read "\" as "/" and drop tabs/newlines, so "/\evil.com" or
+// "/\t/evil.com" would become scheme-relative "//evil.com"; reject
+// those along with anything carrying a scheme, host or userinfo.
+func localRedirectPath(raw string) string {
+	if strings.ContainsRune(raw, '\\') || strings.ContainsFunc(raw, unicode.IsControl) {
+		return "/"
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" ||
+		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || strings.ContainsRune(u.Path, '\\') {
+		return "/"
+	}
+	return (&url.URL{Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}).String()
 }
 
 func (h SettingsHandlers) ModelCatalogue(w http.ResponseWriter, r *http.Request) {
