@@ -167,7 +167,7 @@ func TestPassphraseVaultLifecycle(t *testing.T) {
 	lanSetup.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	lanW := httptest.NewRecorder()
 	vh.Setup(lanW, lanSetup)
-	if len(lanW.Result().Cookies()) != 0 || !strings.Contains(lanW.Body.String(), `role="alert">For your passphrase`) {
+	if lanW.Code != http.StatusForbidden || len(lanW.Result().Cookies()) != 0 || !strings.Contains(lanW.Body.String(), `role="alert">For your passphrase`) {
 		t.Fatal("setup over plain-HTTP LAN accepted or unexplained")
 	}
 	if _, err := db.GetVaultPIN(f.db); err != db.ErrVaultNotConfigured {

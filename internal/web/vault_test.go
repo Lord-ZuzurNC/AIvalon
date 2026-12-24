@@ -67,7 +67,9 @@ func unlockedCookie(t *testing.T, gate *VaultGate) *http.Cookie {
 func unlockedCookieWithKey(t *testing.T, gate *VaultGate, encKey []byte) *http.Cookie {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	if err := gate.grantUnlock(rec, encKey); err != nil {
+	r := httptest.NewRequest(http.MethodPost, "/vault/unlock", nil)
+	r.RemoteAddr = "127.0.0.1:50000"
+	if err := gate.grantUnlock(rec, r, encKey); err != nil {
 		t.Fatal(err)
 	}
 	return rec.Result().Cookies()[0]

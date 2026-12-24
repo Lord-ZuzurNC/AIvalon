@@ -89,6 +89,15 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 // DevTools Network tab could show — see Lord's screenshot that started
 // this. Nothing is written unless the key matches both verifiers.
 func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
+	if !vaultSecureRequest(r) {
+		freshSalt, err := newVaultSalt()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		refuseVaultInsecureTransport(w, r, freshSalt, true)
+		return
+	}
 	alreadySet := func() {
 		existing, err := db.GetVaultPIN(h.DB)
 		if err != nil {
@@ -117,10 +126,6 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		vaultAccessRetry(w, r, key, freshSalt, true)
-	}
-	if !vaultSecureRequest(r) {
-		retry("vault.insecure_context")
-		return
 	}
 	if !vaultUsesPassphrase(salt) {
 		retry("vault.hash_failed")
@@ -151,7 +156,7 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 	if !h.sealVaultedText(w, r, encKey, salt) {
 		return
 	}
-	if err := h.Gate.grantUnlock(w, encKey); err != nil {
+	if err := h.Gate.grantUnlock(w, r, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -168,8 +173,7 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if vaultNeedsSecureRequest(r, stored) {
-		vaultAccessRetry(w, r, "vault.insecure_context", stored.PINSalt, false)
+	if refuseVaultInsecureTransport(w, r, stored.PINSalt, false) {
 		return
 	}
 	if locked, _ := h.Gate.lockedOut(); locked {
@@ -189,7 +193,7 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 	if !h.sealVaultedText(w, r, encKey, stored.PINSalt) {
 		return
 	}
-	if err := h.Gate.grantUnlock(w, encKey); err != nil {
+	if err := h.Gate.grantUnlock(w, r, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -254,6 +258,20 @@ func vaultProof(r *http.Request, stored db.VaultPIN) ([]byte, bool) {
 // HTTPS or loopback, same rule as Setup. Legacy PIN vaults are unchanged.
 func vaultNeedsSecureRequest(r *http.Request, stored db.VaultPIN) bool {
 	return vaultUsesPassphrase(stored.PINSalt) && !vaultSecureRequest(r)
+}
+
+// refuseVaultInsecureTransport answers 403, with the usual explanation,
+// before Setup/Unlock read the form, write the secret, touch the lockout
+// counter or grant a token when the hash would have crossed a network in
+// clear. This covers legacy PIN vaults too: grantUnlock refuses them anyway.
+func refuseVaultInsecureTransport(w http.ResponseWriter, r *http.Request, salt string, setup bool) bool {
+	if vaultSecureRequest(r) {
+		return false
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	vaultAccessRetry(w, r, "vault.insecure_context", salt, setup)
+	return true
 }
 
 func vaultAccessRetry(w http.ResponseWriter, r *http.Request, key, salt string, setup bool) {
@@ -443,7 +461,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	}
 	// Every tab and browser loses access now, even if the reset stops
 	// halfway below; the secret itself is only dropped once nothing is left.
-	h.Gate.revokeAllUnlocks(w)
+	h.Gate.revokeAllUnlocks(w, r)
 
 	// Any failure keeps the vault secret: deleting it while encrypted
 	// content survives would lose that content's key for good.

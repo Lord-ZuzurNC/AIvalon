@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -272,12 +273,20 @@ func readUploadOrURL(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB, kind
 // isLoopbackHost: the only hosts the URL import trusts unconditionally
 // — this machine itself, where a user is most
 // likely serving their own card files from.
-func isLoopbackHost(host string) bool {
+func isLoopbackHost(host string) bool { return loopbackLiteral(host) != "" }
+
+// loopbackLiteral returns the program's own constant for an allowed
+// loopback host, so the dialed URL never carries the caller's spelling.
+func loopbackLiteral(host string) string {
 	switch strings.ToLower(host) {
-	case "127.0.0.1", "localhost", "::1":
-		return true
+	case "127.0.0.1":
+		return "127.0.0.1"
+	case "localhost":
+		return "localhost"
+	case "::1":
+		return "::1"
 	}
-	return false
+	return ""
 }
 
 // checkImportHost is the SSRF gate for "From URL" imports, applied
@@ -291,20 +300,49 @@ func isLoopbackHost(host string) bool {
 // fetched. Pin/validate the dialed IP (net.Dialer.Control) if the
 // whitelist ever holds hosts that aren't trusted public sites.
 func checkImportHost(u *url.URL, whitelist []string) error {
+	_, err := allowedImportHost(u, whitelist)
+	return err
+}
+
+// allowedImportHost is checkImportHost returning the trusted host
+// string itself: a loopback literal or the matching whitelist entry.
+func allowedImportHost(u *url.URL, whitelist []string) (string, error) {
 	host := strings.ToLower(u.Hostname())
-	if isLoopbackHost(host) {
-		return nil
+	if lit := loopbackLiteral(host); lit != "" {
+		return lit, nil
 	}
 	for _, allowed := range whitelist {
-		if host == strings.ToLower(allowed) {
-			return nil
+		if entry := strings.ToLower(allowed); host == entry {
+			return entry, nil
 		}
 	}
-	return importSourceError{
+	return "", importSourceError{
 		key:     "import.url_host_denied",
 		message: fmt.Sprintf("imports from %q aren't allowed. Allowed hosts are loopback and the domains listed in Settings → Imports.", host),
 		params:  []string{"{{host}}", host},
 	}
+}
+
+// trustedImportURL rebuilds the gated URL from trusted parts: a literal
+// scheme, the allowed host string, a re-formatted numeric port, and the
+// caller's path and query (which can't change where the request goes).
+func trustedImportURL(u *url.URL, host string) (*url.URL, error) {
+	scheme := "http"
+	if u.Scheme == "https" {
+		scheme = "https"
+	}
+	hostport := host
+	if strings.Contains(host, ":") {
+		hostport = "[" + host + "]" // IPv6 literal
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil {
+			return nil, importSourceError{key: "import.url_invalid", message: "Enter an HTTP or HTTPS link to a JSON or PNG file."}
+		}
+		hostport = net.JoinHostPort(host, strconv.FormatUint(n, 10))
+	}
+	return &url.URL{Scheme: scheme, Host: hostport, Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}, nil
 }
 
 func checkImportBody(raw []byte) error {
@@ -327,6 +365,9 @@ var importHTTPClient = &http.Client{
 		if len(via) >= 10 {
 			return fmt.Errorf("stopped after 10 redirects")
 		}
+		if (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.User != nil {
+			return importSourceError{key: "import.url_invalid", message: "Enter an HTTP or HTTPS link to a JSON or PNG file."}
+		}
 		// Loopback is trusted only when the user typed it: a remote host
 		// must not bounce the fetch onto this machine's own services.
 		if isLoopbackHost(req.URL.Hostname()) && !isLoopbackHost(via[0].URL.Hostname()) {
@@ -343,7 +384,8 @@ type importWhitelistKey struct{}
 
 func parseImportHTTPURL(rawURL string) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+	// Credentials in the URL are refused: they would be sent on and echoed in errors.
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
 		return nil, importSourceError{key: "import.url_invalid", message: "Enter an HTTP or HTTPS link to a JSON or PNG file."}
 	}
 	return u, nil
@@ -355,11 +397,16 @@ func fetchImportURL(rawURL string, whitelist []string) (raw []byte, filename str
 	if err != nil {
 		return nil, "", err
 	}
-	if err := checkImportHost(u, whitelist); err != nil {
+	host, err := allowedImportHost(u, whitelist)
+	if err != nil {
+		return nil, "", err
+	}
+	target, err := trustedImportURL(u, host)
+	if err != nil {
 		return nil, "", err
 	}
 	ctx := context.WithValue(context.Background(), importWhitelistKey{}, whitelist)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("invalid URL: %w", err)
 	}

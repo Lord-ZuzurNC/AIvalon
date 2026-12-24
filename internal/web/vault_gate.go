@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -11,9 +12,9 @@ import (
 )
 
 // vaultCookieName is the one HttpOnly cookie proving "this browser
-// already typed the PIN" — localhost-only app, so Secure isn't set
-// (there's no TLS to require), but HttpOnly+SameSite=Lax still keeps
-// it out of reach of any injected script and of cross-site requests.
+// already typed the PIN". HttpOnly+SameSite=Lax keep it from injected
+// script and cross-site requests; Secure follows requestIsHTTPS, and
+// grantUnlock refuses to issue it over plain HTTP except on loopback.
 const vaultCookieName = "aivalon_vault"
 
 // vaultUnlockTTL is how long a successful unlock holds — short enough
@@ -90,9 +91,25 @@ func (g *VaultGate) EncKey(r *http.Request) ([]byte, bool) {
 	return u.encKey, true
 }
 
+// errVaultInsecureTransport: an unlock token sent in clear across a
+// LAN would let anyone sniffing it open the vault for vaultUnlockTTL.
+var errVaultInsecureTransport = errors.New("vault unlock requires HTTPS or a loopback connection")
+
+// requestIsHTTPS reports whether r reached us over TLS. Only r.TLS
+// counts: X-Forwarded-Proto is client-controlled, so trusting it would
+// let a plain-HTTP LAN client pass the vault transport check.
+func requestIsHTTPS(r *http.Request) bool {
+	return r.TLS != nil
+}
+
 // grantUnlock issues a fresh token, stores its expiry (and encKey, if
-// the caller has one — "" means none), and sets the cookie on w.
-func (g *VaultGate) grantUnlock(w http.ResponseWriter, encKey []byte) error {
+// the caller has one — "" means none), and sets the cookie on w. Over
+// plain HTTP from a non-loopback peer it sets nothing and returns
+// errVaultInsecureTransport.
+func (g *VaultGate) grantUnlock(w http.ResponseWriter, r *http.Request, encKey []byte) error {
+	if !vaultSecureRequest(r) {
+		return errVaultInsecureTransport
+	}
 	token, err := randomHex(32)
 	if err != nil {
 		return err
@@ -112,6 +129,7 @@ func (g *VaultGate) grantUnlock(w http.ResponseWriter, encKey []byte) error {
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 		Expires:  expiry,
 	})
@@ -126,16 +144,30 @@ func (g *VaultGate) revokeUnlock(w http.ResponseWriter, r *http.Request) {
 		delete(g.tokens, c.Value)
 		g.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: vaultCookieName, Value: "", Path: "/", MaxAge: -1})
+	clearVaultCookie(w, r)
 }
 
 // revokeAllUnlocks forgets every token and enc key (other tabs, other
 // browsers), then clears this browser's cookie.
-func (g *VaultGate) revokeAllUnlocks(w http.ResponseWriter) {
+func (g *VaultGate) revokeAllUnlocks(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	clear(g.tokens)
 	g.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: vaultCookieName, Value: "", Path: "/", MaxAge: -1})
+	clearVaultCookie(w, r)
+}
+
+// clearVaultCookie expires the unlock cookie with grantUnlock's
+// attributes, so the browser overwrites that exact cookie.
+func clearVaultCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     vaultCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // lockedOut reports whether too many recent failures are still being

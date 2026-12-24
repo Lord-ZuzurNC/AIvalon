@@ -16,6 +16,7 @@ var testVaultKey = bytes.Repeat([]byte{0x42}, vaultEncKeySize)
 
 func vaultTextPost(handler http.HandlerFunc, form string, pathValues map[string]string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", "/x", strings.NewReader(form))
+	r.RemoteAddr = "127.0.0.1:50000" // the local browser; LAN HTTP is refused (cookie_redirect_security_test.go)
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	for k, v := range pathValues {
 		r.SetPathValue(k, v)
