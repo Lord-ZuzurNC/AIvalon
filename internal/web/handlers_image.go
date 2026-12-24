@@ -414,8 +414,11 @@ func (h ChatHandlers) DescribeScene(w http.ResponseWriter, r *http.Request) {
 		fail(i18n.T(ctx, "chat.scene_no_model"))
 		return
 	}
-	characters, err := db.ListCharacterCardsForSession(h.DB, sessionID)
-	if err != nil {
+	characters, err := db.ListCharacterCardsForSession(h.DB, h.textKey(r), sessionID)
+	if errors.Is(err, db.ErrVaultKeyRequired) || errors.Is(err, db.ErrVaultKeyMismatch) {
+		fail(i18n.T(ctx, "vault.text_key_required"))
+		return
+	} else if err != nil {
 		fail(err.Error())
 		return
 	}

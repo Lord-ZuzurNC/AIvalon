@@ -396,14 +396,20 @@ func fetchImportURL(rawURL string, whitelist []string) (raw []byte, filename str
 // enough to retry (delete and re-import) rather than losing nothing
 // at all. vaulted mirrors the Vault's own "+" (see WorldHandlers.Create):
 // an import triggered from inside the Vault lands already hidden.
-func createLorebookWithEntries(sqlDB *sql.DB, name string, entries []db.LorebookEntry, vaulted bool) (int64, error) {
+//
+// key seals a vaulted import's entries; a vaulted import without one is
+// refused before the lorebook row exists.
+func createLorebookWithEntries(sqlDB *sql.DB, key []byte, name string, entries []db.LorebookEntry, vaulted bool) (int64, error) {
+	if vaulted && key == nil {
+		return 0, db.ErrVaultKeyRequired
+	}
 	id, err := db.CreateLorebook(sqlDB, db.Lorebook{Name: name, IsVaulted: vaulted})
 	if err != nil {
 		return 0, err
 	}
 	for _, e := range entries {
 		e.LorebookID = id
-		if _, err := db.CreateLorebookEntry(sqlDB, e); err != nil {
+		if _, err := db.CreateLorebookEntry(sqlDB, key, e); err != nil {
 			return id, fmt.Errorf("stopped partway through its entries: %w", err)
 		}
 	}
@@ -477,6 +483,10 @@ func (h CharacterHandlers) ResumeCharacterImport(w http.ResponseWriter, r *http.
 }
 
 func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Request, raw []byte, filename string, vaulted bool) {
+	if refuseKeylessVaultImport(w, r, h.DB, h.Gate, vaulted) {
+		return
+	}
+	h.importKey = h.textKey(r)
 	originalRaw := raw // kept in case it's a PNG — reused as the lorebook's own cover, see below
 	raw, err := extractJSONFromUpload(raw)
 	if err != nil {
@@ -531,7 +541,7 @@ func (h WorldHandlers) importLorebookUpload(w http.ResponseWriter, r *http.Reque
 		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	id, err := createLorebookWithEntries(h.DB, uniqueName(name, taken), entries, vaulted)
+	id, err := createLorebookWithEntries(h.DB, h.importKey, uniqueName(name, taken), entries, vaulted)
 	if err != nil {
 		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
@@ -601,6 +611,10 @@ func (h WorldHandlers) ResumeLorebookImport(w http.ResponseWriter, r *http.Reque
 }
 
 func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.Request, raw []byte, filename string, vaulted bool) {
+	if refuseKeylessVaultImport(w, r, h.DB, h.Gate, vaulted) {
+		return
+	}
+	h.importKey = h.textKey(r)
 	originalRaw := raw // kept in case it's a PNG — reused as the character's (and its embedded lorebook's) own image, see below
 	raw, err := extractJSONFromUpload(raw)
 	if err != nil {
@@ -654,7 +668,7 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 		return
 	}
 	card.Name = uniqueName(card.Name, takenCards)
-	charID, err := db.CreateCharacterCard(h.DB, card)
+	charID, err := db.CreateCharacterCard(h.DB, h.importKey, card)
 	if err != nil {
 		writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 		return
@@ -677,7 +691,7 @@ func (h CharacterHandlers) importCharacterUpload(w http.ResponseWriter, r *http.
 			writeImportError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		lorebookID, err := createLorebookWithEntries(h.DB, uniqueName(bookName, taken), lorebookEntriesFromCharacterBook(*book), vaulted)
+		lorebookID, err := createLorebookWithEntries(h.DB, h.importKey, uniqueName(bookName, taken), lorebookEntriesFromCharacterBook(*book), vaulted)
 		if err != nil {
 			writeImportError(w, r, fmt.Sprintf("imported character %q but its embedded lorebook failed: %v", card.Name, err), http.StatusInternalServerError)
 			return

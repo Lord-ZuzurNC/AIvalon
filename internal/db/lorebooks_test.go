@@ -105,12 +105,12 @@ func TestLorebookEntryCRUD(t *testing.T) {
 		Probability:     100,
 		Enabled:         true,
 	}
-	id, err := CreateLorebookEntry(sqlDB, entry)
+	id, err := CreateLorebookEntry(sqlDB, nil, entry)
 	if err != nil {
 		t.Fatalf("CreateLorebookEntry: %v", err)
 	}
 
-	got, err := GetLorebookEntry(sqlDB, id)
+	got, err := GetLorebookEntry(sqlDB, nil, id)
 	if err != nil {
 		t.Fatalf("GetLorebookEntry: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestLorebookEntryCRUD(t *testing.T) {
 	if len(books) != 1 || books[0].EntryCount != 1 {
 		t.Fatalf("expected EntryCount 1 after adding one entry, got %+v", books)
 	}
-	secondID, err := CreateLorebookEntry(sqlDB, entry)
+	secondID, err := CreateLorebookEntry(sqlDB, nil, entry)
 	if err != nil {
 		t.Fatalf("CreateLorebookEntry (2nd): %v", err)
 	}
@@ -147,11 +147,11 @@ func TestLorebookEntryCRUD(t *testing.T) {
 
 	got.Enabled = false
 	got.Probability = 50
-	if err := UpdateLorebookEntry(sqlDB, got); err != nil {
+	if err := UpdateLorebookEntry(sqlDB, nil, got); err != nil {
 		t.Fatalf("UpdateLorebookEntry: %v", err)
 	}
 
-	entries, err := ListLorebookEntries(sqlDB, bookID)
+	entries, err := ListLorebookEntries(sqlDB, nil, bookID)
 	if err != nil {
 		t.Fatalf("ListLorebookEntries: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestLorebookEntryCRUD(t *testing.T) {
 	if err := DeleteLorebookEntry(sqlDB, id); err != nil {
 		t.Fatalf("DeleteLorebookEntry: %v", err)
 	}
-	entries, _ = ListLorebookEntries(sqlDB, bookID)
+	entries, _ = ListLorebookEntries(sqlDB, nil, bookID)
 	if len(entries) != 0 {
 		t.Fatalf("expected no entries after delete, got %+v", entries)
 	}

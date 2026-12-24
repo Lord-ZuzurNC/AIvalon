@@ -14,7 +14,7 @@ import (
 func TestWorldLocalizedTriggerStrategies(t *testing.T) {
 	f := newFixture(t)
 	for _, strategy := range []string{"selective", "constant", "legacy"} {
-		if _, err := db.CreateLorebookEntry(f.db, db.LorebookEntry{LorebookID: f.lorebook, TriggerStrategy: strategy, Content: strategy}); err != nil {
+		if _, err := db.CreateLorebookEntry(f.db, nil, db.LorebookEntry{LorebookID: f.lorebook, TriggerStrategy: strategy, Content: strategy}); err != nil {
 			t.Fatal(err)
 		}
 	}

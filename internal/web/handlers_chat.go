@@ -223,6 +223,33 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		session.ImagePresetID = presetID
 	}
 
+	// The first attached character supplies the opening greeting and its
+	// alternatives. It is read before the session exists, so a vaulted card
+	// the request cannot open refuses the whole creation.
+	var greetings []string
+	var firstCharacterID int64
+	for _, idStr := range r.Form["character_ids"] {
+		cardID, err := strconv.ParseInt(idStr, 10, 64)
+		if err != nil {
+			continue
+		}
+		card, err := db.GetCharacterCard(h.DB, h.textKey(r), cardID)
+		if vaultTextRefused(w, r, h.DB, err) {
+			return
+		} else if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		firstCharacterID = cardID
+		personaName := h.resolvePersona(session).Name
+		for _, greeting := range append([]string{card.FirstMessage}, card.AlternateGreetings...) {
+			if strings.TrimSpace(greeting) != "" {
+				greetings = append(greetings, prompt.SubstituteCardMacros(greeting, personaName, card.Name))
+			}
+		}
+		break
+	}
+
 	id, err := db.CreateSession(h.DB, h.textKey(r), session)
 	if vaultTextRefused(w, r, h.DB, err) {
 		return
@@ -231,9 +258,6 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The first attached character supplies the opening greeting and its alternatives.
-	var greetings []string
-	var firstCharacterID int64
 	for i, idStr := range r.Form["character_ids"] {
 		cardID, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
@@ -242,20 +266,6 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		if err := db.AttachCharacterToSession(h.DB, id, cardID, i); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
-		}
-		if firstCharacterID == 0 {
-			card, err := db.GetCharacterCard(h.DB, cardID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			firstCharacterID = cardID
-			personaName := h.resolvePersona(session).Name
-			for _, greeting := range append([]string{card.FirstMessage}, card.AlternateGreetings...) {
-				if strings.TrimSpace(greeting) != "" {
-					greetings = append(greetings, prompt.SubstituteCardMacros(greeting, personaName, card.Name))
-				}
-			}
 		}
 	}
 	if len(greetings) > 0 {
@@ -313,8 +323,10 @@ func (h ChatHandlers) show(w http.ResponseWriter, r *http.Request, vaultRoute bo
 		renderVaultLocked(w, r, h.DB)
 		return
 	}
-	display, err := h.displayMessages(r.Context(), session, messages)
-	if err != nil {
+	display, err := h.displayMessages(r.Context(), h.textKey(r), session, messages)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -327,13 +339,17 @@ func (h ChatHandlers) show(w http.ResponseWriter, r *http.Request, vaultRoute bo
 			failure = h.lastReplyFailure(session.ID, last.ID)
 		}
 	}
-	bgOptions, err := h.backgroundOptions(r.Context(), session)
-	if err != nil {
+	bgOptions, err := h.backgroundOptions(r.Context(), h.textKey(r), session)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	info, err := h.sessionInfo(session)
-	if err != nil {
+	info, err := h.sessionInfo(h.textKey(r), session)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -384,7 +400,7 @@ type SessionInfo struct {
 	Characters            []db.CharacterCard
 }
 
-func (h ChatHandlers) sessionInfo(session db.Session) (SessionInfo, error) {
+func (h ChatHandlers) sessionInfo(key []byte, session db.Session) (SessionInfo, error) {
 	info := SessionInfo{Persona: db.DefaultPersona}
 	if session.BackendProfileID != 0 {
 		profile, err := db.GetBackendProfile(h.DB, session.BackendProfileID)
@@ -406,7 +422,7 @@ func (h ChatHandlers) sessionInfo(session db.Session) (SessionInfo, error) {
 			return info, err
 		}
 		info.LorebookName = book.Name
-		entries, err := db.ListLorebookEntries(h.DB, session.LorebookID)
+		entries, err := db.ListLorebookEntries(h.DB, key, session.LorebookID)
 		if err != nil {
 			return info, err
 		}
@@ -416,7 +432,7 @@ func (h ChatHandlers) sessionInfo(session db.Session) (SessionInfo, error) {
 			}
 		}
 	}
-	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
+	characters, err := db.ListCharacterCardsForSession(h.DB, key, session.ID)
 	if err != nil {
 		return info, err
 	}
@@ -434,7 +450,7 @@ type BackgroundOption struct {
 	Path  string
 }
 
-func (h ChatHandlers) backgroundOptions(ctx context.Context, session db.Session) ([]BackgroundOption, error) {
+func (h ChatHandlers) backgroundOptions(ctx context.Context, key []byte, session db.Session) ([]BackgroundOption, error) {
 	var opts []BackgroundOption
 	if session.LorebookID != 0 {
 		book, err := db.GetLorebook(h.DB, session.LorebookID)
@@ -445,7 +461,7 @@ func (h ChatHandlers) backgroundOptions(ctx context.Context, session db.Session)
 			opts = append(opts, BackgroundOption{Label: i18n.T(ctx, "chat.background_world", "name", book.Name), Path: book.ImagePath})
 		}
 	}
-	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
+	characters, err := db.ListCharacterCardsForSession(h.DB, key, session.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -494,8 +510,10 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 	}
 	path := r.Form.Get("background_image_path")
 	if path != "" {
-		opts, err := h.backgroundOptions(r.Context(), session)
-		if err != nil {
+		opts, err := h.backgroundOptions(r.Context(), h.textKey(r), session)
+		if vaultTextRefused(w, r, h.DB, err) {
+			return
+		} else if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -1136,6 +1154,9 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 			(errors.As(err, &networkError) && networkError.Timeout())) {
 			failure.key = "chat.model_unreachable"
 		}
+		if errors.Is(err, db.ErrVaultKeyRequired) || errors.Is(err, db.ErrVaultKeyMismatch) {
+			failure.key, failure.detail = "vault.text_key_required", ""
+		}
 		if target == nil {
 			failure.messageID = messages[len(messages)-1].ID
 			h.setReplyFailure(session.ID, failure)
@@ -1163,7 +1184,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		h.setReplyFailure(session.ID, chatReplyFailure{})
 	}
 
-	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
+	characters, err := db.ListCharacterCardsForSession(h.DB, h.textKey(r), session.ID)
 	if err != nil {
 		emitError(err)
 		return
@@ -1186,7 +1207,7 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	display, err := h.displayMessages(r.Context(), session, []db.ChatMessage{reply})
+	display, err := h.displayMessages(r.Context(), h.textKey(r), session, []db.ChatMessage{reply})
 	if err != nil {
 		emitError(err)
 		return
@@ -1243,7 +1264,7 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 		return db.ChatMessage{}, false
 	}
 	budget := prompt.ModelContextBudget(profile.ModelParams, settings.ContextBudgetChars)
-	lorebookContent, err := h.narratorLore(session, history, budget)
+	lorebookContent, err := h.narratorLore(h.textKey(r), session, history, budget)
 	if err != nil {
 		emitError(err)
 		return db.ChatMessage{}, false
@@ -1339,8 +1360,8 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 // speaker's actual name (persona for "user", the matching character for
 // an old "character"-role row kept for history, "World" for "narrator")
 // and the message content formatted into safe styled HTML.
-func (h ChatHandlers) displayMessages(ctx context.Context, session db.Session, messages []db.ChatMessage) ([]DisplayMessage, error) {
-	characters, err := db.ListCharacterCardsForSession(h.DB, session.ID)
+func (h ChatHandlers) displayMessages(ctx context.Context, key []byte, session db.Session, messages []db.ChatMessage) ([]DisplayMessage, error) {
+	characters, err := db.ListCharacterCardsForSession(h.DB, key, session.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1405,14 +1426,14 @@ func (h ChatHandlers) loadSession(r *http.Request) (db.Session, []db.ChatMessage
 	return session, messages, nil
 }
 
-func (h ChatHandlers) narratorLore(session db.Session, history []db.ChatMessage, budget int) (string, error) {
+func (h ChatHandlers) narratorLore(key []byte, session db.Session, history []db.ChatMessage, budget int) (string, error) {
 	var lorebookContent string
 	if session.LorebookID != 0 {
 		book, err := db.GetLorebook(h.DB, session.LorebookID)
 		if err != nil {
 			return "", err
 		}
-		entries, err := db.ListLorebookEntries(h.DB, session.LorebookID)
+		entries, err := db.ListLorebookEntries(h.DB, key, session.LorebookID)
 		if err != nil {
 			return "", err
 		}

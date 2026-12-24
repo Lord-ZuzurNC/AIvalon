@@ -887,7 +887,7 @@ func TestChatPendingWriter(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h, id := newReplyTestChat(t, nil)
 			for index, name := range tc.characters {
-				card, err := db.CreateCharacterCard(h.DB, db.CharacterCard{Name: name})
+				card, err := db.CreateCharacterCard(h.DB, nil, db.CharacterCard{Name: name})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1030,14 +1030,14 @@ func TestDisplayMessages_NarratorNamedInSingleCharacterChat(t *testing.T) {
 	}
 	h := ChatHandlers{DB: sqlDB}
 	speaker := func() string {
-		out, err := h.displayMessages(t.Context(), db.Session{ID: sessionID}, []db.ChatMessage{{Role: "narrator", Content: "x"}})
+		out, err := h.displayMessages(t.Context(), nil, db.Session{ID: sessionID}, []db.ChatMessage{{Role: "narrator", Content: "x"}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return out[0].Speaker
 	}
 	for i, name := range []string{"Veyra", "Maelis"} {
-		id, err := db.CreateCharacterCard(sqlDB, db.CharacterCard{Name: name})
+		id, err := db.CreateCharacterCard(sqlDB, nil, db.CharacterCard{Name: name})
 		if err != nil {
 			t.Fatal(err)
 		}

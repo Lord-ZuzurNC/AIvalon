@@ -17,6 +17,8 @@ type WorldHandlers struct {
 	DB    *sql.DB
 	Cache *ImportCache
 	Gate  *VaultGate
+	// importKey: see CharacterHandlers.importKey.
+	importKey []byte
 }
 
 func (h WorldHandlers) List(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +58,9 @@ func (h WorldHandlers) Create(w http.ResponseWriter, r *http.Request) {
 
 func (h WorldHandlers) Show(w http.ResponseWriter, r *http.Request) {
 	book, entries, err := h.loadBook(r)
-	if err != nil {
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -195,7 +199,9 @@ func (h WorldHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 
 func (h WorldHandlers) EntryEditForm(w http.ResponseWriter, r *http.Request) {
 	book, entries, err := h.loadBook(r)
-	if err != nil {
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -208,8 +214,10 @@ func (h WorldHandlers) EntryEditForm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
-	entry, err := db.GetLorebookEntry(h.DB, entryID)
-	if err != nil {
+	entry, err := db.GetLorebookEntry(h.DB, h.textKey(r), entryID)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -287,7 +295,9 @@ func (h WorldHandlers) EntryCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry := entryFromForm(r, db.LorebookEntry{LorebookID: bookID})
-	if _, err := db.CreateLorebookEntry(h.DB, entry); err != nil {
+	if _, err := db.CreateLorebookEntry(h.DB, h.textKey(r), entry); vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -311,7 +321,9 @@ func (h WorldHandlers) EntryUpdate(w http.ResponseWriter, r *http.Request) {
 	} else if locked {
 		return
 	}
-	if existing, err := db.GetLorebookEntry(h.DB, entryID); err != nil {
+	if existing, err := db.GetLorebookEntry(h.DB, h.textKey(r), entryID); vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	} else if existing.LorebookID != bookID {
@@ -319,7 +331,9 @@ func (h WorldHandlers) EntryUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry := entryFromForm(r, db.LorebookEntry{ID: entryID, LorebookID: bookID})
-	if err := db.UpdateLorebookEntry(h.DB, entry); err != nil {
+	if err := db.UpdateLorebookEntry(h.DB, h.textKey(r), entry); vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -347,8 +361,10 @@ func (h WorldHandlers) EntryToggleEnabled(w http.ResponseWriter, r *http.Request
 	} else if locked {
 		return
 	}
-	entry, err := db.GetLorebookEntry(h.DB, entryID)
-	if err != nil {
+	entry, err := db.GetLorebookEntry(h.DB, h.textKey(r), entryID)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -357,7 +373,9 @@ func (h WorldHandlers) EntryToggleEnabled(w http.ResponseWriter, r *http.Request
 		return
 	}
 	entry.Enabled = !entry.Enabled
-	if err := db.UpdateLorebookEntry(h.DB, entry); err != nil {
+	if err := db.UpdateLorebookEntry(h.DB, h.textKey(r), entry); vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -381,7 +399,9 @@ func (h WorldHandlers) EntryDelete(w http.ResponseWriter, r *http.Request) {
 	} else if locked {
 		return
 	}
-	if existing, err := db.GetLorebookEntry(h.DB, entryID); err != nil {
+	if existing, err := db.GetLorebookEntry(h.DB, h.textKey(r), entryID); vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	} else if existing.LorebookID != bookID {
@@ -404,7 +424,7 @@ func (h WorldHandlers) loadBook(r *http.Request) (db.Lorebook, []db.LorebookEntr
 	if err != nil {
 		return db.Lorebook{}, nil, err
 	}
-	entries, err := db.ListLorebookEntries(h.DB, id)
+	entries, err := db.ListLorebookEntries(h.DB, h.textKey(r), id)
 	if err != nil {
 		return db.Lorebook{}, nil, err
 	}

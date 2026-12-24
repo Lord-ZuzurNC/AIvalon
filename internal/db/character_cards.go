@@ -2,7 +2,7 @@ package db
 
 import (
 	"database/sql"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -48,17 +48,19 @@ type CharacterCard struct {
 // ListCharacterCards returns one page of non-vaulted cards, ordered by
 // name. limit < 0 means "no limit" — see ListLorebooks.
 func ListCharacterCards(db *sql.DB, limit, offset int) ([]CharacterCard, error) {
-	return listCharacterCards(db, false, limit, offset)
+	return listCharacterCards(db, nil, false, limit, offset)
 }
 
-// ListVaultedCharacterCards is the vault's own character list.
-func ListVaultedCharacterCards(db *sql.DB) ([]CharacterCard, error) {
-	return listCharacterCards(db, true, -1, 0)
+// ListVaultedCharacterCards is the vault's own character list. key opens
+// the cards' text; without it sealed text is left blank (names, images
+// and counts stay), and a wrong key or corrupted value fails the list.
+func ListVaultedCharacterCards(db *sql.DB, key []byte) ([]CharacterCard, error) {
+	return listCharacterCards(db, key, true, -1, 0)
 }
 
-func listCharacterCards(db *sql.DB, vaulted bool, limit, offset int) ([]CharacterCard, error) {
+func listCharacterCards(db *sql.DB, key []byte, vaulted bool, limit, offset int) ([]CharacterCard, error) {
 	rows, err := db.Query(`
-		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.alternate_greetings, cc.example_messages, cc.author_note, COALESCE(cci.image_path, ''),
+		SELECT cc.id, cc.name, `+cardTextSelect+`, COALESCE(cci.image_path, ''),
 			(SELECT COUNT(*) FROM session_characters sc WHERE sc.character_card_id = cc.id),
 			(SELECT COUNT(*) FROM session_characters sc JOIN sessions s ON s.id = sc.session_id WHERE sc.character_card_id = cc.id AND s.is_vaulted = 1),
 			cc.is_vaulted
@@ -75,8 +77,16 @@ func listCharacterCards(db *sql.DB, vaulted bool, limit, offset int) ([]Characte
 	var cards []CharacterCard
 	for rows.Next() {
 		var c CharacterCard
-		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, (*cardGreetings)(&c.AlternateGreetings), &c.ExampleMessages, &c.AuthorNote, &c.ImagePath, &c.ChatCount, &c.VaultedChatCount, &c.IsVaulted); err != nil {
+		var t cardTexts
+		dest := append(append([]any{&c.ID, &c.Name}, t.dest()...), &c.ImagePath, &c.ChatCount, &c.VaultedChatCount, &c.IsVaulted)
+		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("scanning character card: %w", err)
+		}
+		if err := c.open(key, &t); err != nil {
+			if !vaulted || !errors.Is(err, ErrVaultKeyRequired) {
+				return nil, err
+			}
+			c.Description, c.Personality, c.Scenario, c.FirstMessage, c.ExampleMessages, c.AuthorNote = "", "", "", "", "", ""
 		}
 		cards = append(cards, c)
 	}
@@ -91,28 +101,25 @@ func CountCharacterCards(db *sql.DB) (int, error) {
 	return n, nil
 }
 
-func GetCharacterCard(db *sql.DB, id int64) (CharacterCard, error) {
+// GetCharacterCard opens a vaulted card's text with key. Without the key
+// (or with a wrong one) it fails rather than return a partial card.
+func GetCharacterCard(db *sql.DB, key []byte, id int64) (CharacterCard, error) {
 	var c CharacterCard
+	var t cardTexts
+	dest := append(append([]any{&c.ID, &c.Name}, t.dest()...), &c.ImagePath, &c.IsVaulted)
 	err := db.QueryRow(`
-		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.alternate_greetings, cc.example_messages, cc.author_note, COALESCE(cci.image_path, ''), cc.is_vaulted
+		SELECT cc.id, cc.name, `+cardTextSelect+`, COALESCE(cci.image_path, ''), cc.is_vaulted
 		FROM character_cards cc
 		LEFT JOIN character_card_images cci ON cci.id = cc.primary_image_id
 		WHERE cc.id = ?`, id,
-	).Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, (*cardGreetings)(&c.AlternateGreetings), &c.ExampleMessages, &c.AuthorNote, &c.ImagePath, &c.IsVaulted)
+	).Scan(dest...)
+	if err == nil {
+		err = c.open(key, &t)
+	}
 	if err != nil {
 		return CharacterCard{}, fmt.Errorf("getting character card %d: %w", id, err)
 	}
 	return c, nil
-}
-
-type cardGreetings []string
-
-func (g *cardGreetings) Scan(src any) error {
-	raw, ok := src.(string)
-	if !ok {
-		return fmt.Errorf("invalid alternate greetings type %T", src)
-	}
-	return json.Unmarshal([]byte(raw), g)
 }
 
 func cleanCardGreetings(greetings []string) []string {
@@ -125,40 +132,54 @@ func cleanCardGreetings(greetings []string) []string {
 	return cleaned
 }
 
-func CreateCharacterCard(db *sql.DB, c CharacterCard) (int64, error) {
-	c.AlternateGreetings = cleanCardGreetings(c.AlternateGreetings)
-	greetingsJSON, err := json.Marshal(c.AlternateGreetings)
-	if err != nil {
-		return 0, fmt.Errorf("encoding alternate greetings: %w", err)
+// CreateCharacterCard seals a vaulted card's text with key, and refuses
+// (ErrVaultKeyRequired) to create one without it. The row is inserted
+// with empty text first because the seal binds the card id.
+func CreateCharacterCard(db *sql.DB, key []byte, c CharacterCard) (int64, error) {
+	if c.IsVaulted && len(key) != 32 {
+		return 0, fmt.Errorf("creating character card: %w", ErrVaultKeyRequired)
 	}
-	rawJSON, err := json.Marshal(c)
+	plain, err := cardPlainTexts(c)
 	if err != nil {
-		return 0, fmt.Errorf("encoding card for raw_json: %w", err)
+		return 0, err
 	}
-	res, err := db.Exec(
-		`INSERT INTO character_cards (name, description, personality, scenario, first_message, alternate_greetings, example_messages, author_note, raw_json, is_vaulted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.Name, c.Description, c.Personality, c.Scenario, c.FirstMessage, string(greetingsJSON), c.ExampleMessages, c.AuthorNote, string(rawJSON), c.IsVaulted,
-	)
+	var id int64
+	err = inTx(db, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`INSERT INTO character_cards (name, raw_json, is_vaulted) VALUES (?, '', ?)`, c.Name, c.IsVaulted)
+		if err != nil {
+			return err
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		var k []byte
+		if c.IsVaulted {
+			k = key
+		}
+		return writeCardTexts(tx, k, id, plain)
+	})
 	if err != nil {
 		return 0, fmt.Errorf("creating character card: %w", err)
 	}
-	return res.LastInsertId()
+	return id, nil
 }
 
-func UpdateCharacterCard(db *sql.DB, c CharacterCard) error {
-	c.AlternateGreetings = cleanCardGreetings(c.AlternateGreetings)
-	greetingsJSON, err := json.Marshal(c.AlternateGreetings)
+// UpdateCharacterCard seals when the card is vaulted (key required).
+func UpdateCharacterCard(db *sql.DB, key []byte, c CharacterCard) error {
+	plain, err := cardPlainTexts(c)
 	if err != nil {
-		return fmt.Errorf("encoding alternate greetings: %w", err)
+		return err
 	}
-	rawJSON, err := json.Marshal(c)
-	if err != nil {
-		return fmt.Errorf("encoding card for raw_json: %w", err)
-	}
-	_, err = db.Exec(
-		`UPDATE character_cards SET name = ?, description = ?, personality = ?, scenario = ?, first_message = ?, alternate_greetings = ?, example_messages = ?, author_note = ?, raw_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
-		c.Name, c.Description, c.Personality, c.Scenario, c.FirstMessage, string(greetingsJSON), c.ExampleMessages, c.AuthorNote, string(rawJSON), c.ID,
-	)
+	err = inTx(db, func(tx *sql.Tx) error {
+		k, err := rowSealKey(tx, "character_cards", c.ID, key)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE character_cards SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, c.Name, c.ID); err != nil {
+			return err
+		}
+		return writeCardTexts(tx, k, c.ID, plain)
+	})
 	if err != nil {
 		return fmt.Errorf("updating character card %d: %w", c.ID, err)
 	}
@@ -176,10 +197,12 @@ func DeleteCharacterCard(db *sql.DB, id int64) ([]string, error) {
 }
 
 // ListCharacterCardsForSession returns the characters attached to a
-// session, in turn_order.
-func ListCharacterCardsForSession(db *sql.DB, sessionID int64) ([]CharacterCard, error) {
+// session, in turn_order. A vaulted card's text needs key, even in a
+// session outside the vault: without it the call fails, never returns
+// a card with its text missing.
+func ListCharacterCardsForSession(db *sql.DB, key []byte, sessionID int64) ([]CharacterCard, error) {
 	rows, err := db.Query(`
-		SELECT cc.id, cc.name, cc.description, cc.personality, cc.scenario, cc.first_message, cc.alternate_greetings, cc.example_messages, cc.author_note, COALESCE(cci.image_path, '')
+		SELECT cc.id, cc.name, `+cardTextSelect+`, COALESCE(cci.image_path, '')
 		FROM character_cards cc
 		LEFT JOIN character_card_images cci ON cci.id = cc.primary_image_id
 		JOIN session_characters sc ON sc.character_card_id = cc.id
@@ -193,8 +216,12 @@ func ListCharacterCardsForSession(db *sql.DB, sessionID int64) ([]CharacterCard,
 	var cards []CharacterCard
 	for rows.Next() {
 		var c CharacterCard
-		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.Personality, &c.Scenario, &c.FirstMessage, (*cardGreetings)(&c.AlternateGreetings), &c.ExampleMessages, &c.AuthorNote, &c.ImagePath); err != nil {
+		var t cardTexts
+		if err := rows.Scan(append(append([]any{&c.ID, &c.Name}, t.dest()...), &c.ImagePath)...); err != nil {
 			return nil, fmt.Errorf("scanning character card: %w", err)
+		}
+		if err := c.open(key, &t); err != nil {
+			return nil, fmt.Errorf("listing characters for session %d: %w", sessionID, err)
 		}
 		cards = append(cards, c)
 	}

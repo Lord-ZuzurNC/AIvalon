@@ -17,7 +17,7 @@ import (
 func TestLorebookModalAndSingleCollapse(t *testing.T) {
 	f := newFixture(t)
 	h := WorldHandlers{DB: f.db}
-	if _, err := db.CreateLorebookEntry(f.db, db.LorebookEntry{
+	if _, err := db.CreateLorebookEntry(f.db, nil, db.LorebookEntry{
 		LorebookID: f.lorebook, Keys: []string{"one", "two", "three"}, Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestLorebookModalAndSingleCollapse(t *testing.T) {
 	if strings.Count(body, `class="keys-toggle`) != 1 || !strings.Contains(body, "data-collapse-label") {
 		t.Fatal("expected one key toggle with a collapse label")
 	}
-	if _, err := db.CreateLorebookEntry(f.db, db.LorebookEntry{LorebookID: f.lorebook}); err != nil {
+	if _, err := db.CreateLorebookEntry(f.db, nil, db.LorebookEntry{LorebookID: f.lorebook}); err != nil {
 		t.Fatal(err)
 	}
 	w = httptest.NewRecorder()
@@ -207,7 +207,7 @@ func TestLorebookModalEntryActions(t *testing.T) {
 	if body := post(base+"?page=1", "keys=modal-added&content=Original&enabled=on"); !strings.Contains(body, "modal-added") {
 		t.Fatal("added entry missing from the modal")
 	}
-	entries, err := db.ListLorebookEntries(f.db, f.lorebook)
+	entries, err := db.ListLorebookEntries(f.db, nil, f.lorebook)
 	if err != nil {
 		t.Fatal(err)
 	}

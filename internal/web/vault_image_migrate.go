@@ -161,7 +161,7 @@ func reconcileVaultImages(sqlDB *sql.DB, key []byte) error {
 		}
 	}
 
-	characters, err := db.ListVaultedCharacterCards(sqlDB)
+	characters, err := db.ListVaultedCharacterCards(sqlDB, nil) // ids only, text stays sealed
 	if err != nil {
 		errs = append(errs, fmt.Sprintf("listing vaulted characters: %v", err))
 	}

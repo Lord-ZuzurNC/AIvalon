@@ -1,14 +1,15 @@
 package db
 
-// vault_text.go: at-rest encryption of a vaulted session's text
-// (message contents and their alternatives, the summary, the title).
+// vault_text.go: at-rest encryption of vaulted text: a session's
+// message contents and their alternatives, summary and title, plus the
+// character card and lorebook texts of vault_library.go.
 // Same primitive as the vault's files (AES-256-GCM, fresh random
 // nonce), plus additional data naming the row the value belongs to, so
 // a ciphertext copied into another row or column fails to open.
 //
 // The key is the vault's in-memory EncKey, passed explicitly by the
 // caller for one operation. This package never stores it. Rules:
-//   - writes to a vaulted session seal; without a key they fail with
+//   - writes to a vaulted row seal; without a key they fail with
 //     ErrVaultKeyRequired instead of writing plaintext;
 //   - reads open sealed values; without a key they fail the same way;
 //   - plaintext values (data written before this existed, or a session
@@ -134,15 +135,16 @@ type querier interface {
 	Query(string, ...any) (*sql.Rows, error)
 }
 
-// sessionSealKey takes SQLite's write lock (a no-op UPDATE) before
-// reading is_vaulted, so a concurrent MoveIn/MoveOut cannot flip the flag
-// between this check and the caller's write. It returns the key to seal
-// with, or nil for a plain session.
-func sessionSealKey(tx querier, sessionID int64, key []byte) ([]byte, error) {
+// rowSealKey takes SQLite's write lock (a no-op UPDATE) before reading
+// table's is_vaulted, so a concurrent MoveIn/MoveOut cannot flip the
+// flag between this check and the caller's write. It returns the key to
+// seal with, or nil for a row outside the vault. table is a constant
+// from this package, never user input.
+func rowSealKey(tx querier, table string, id int64, key []byte) ([]byte, error) {
 	var vaulted bool
-	err := tx.QueryRow(`UPDATE sessions SET is_vaulted = is_vaulted WHERE id = ? RETURNING is_vaulted`, sessionID).Scan(&vaulted)
+	err := tx.QueryRow(`UPDATE `+table+` SET is_vaulted = is_vaulted WHERE id = ? RETURNING is_vaulted`, id).Scan(&vaulted)
 	if err != nil {
-		return nil, fmt.Errorf("checking session %d vault state: %w", sessionID, err)
+		return nil, fmt.Errorf("checking %s %d vault state: %w", table, id, err)
 	}
 	if !vaulted {
 		return nil, nil
@@ -153,10 +155,29 @@ func sessionSealKey(tx querier, sessionID int64, key []byte) ([]byte, error) {
 	return key, nil
 }
 
+func sessionSealKey(tx querier, sessionID int64, key []byte) ([]byte, error) {
+	return rowSealKey(tx, "sessions", sessionID, key)
+}
+
+// textConverter seals (toSealed) or opens every text value of one row
+// and its children, inside tx.
+type textConverter func(tx querier, id int64, key []byte, toSealed bool) error
+
+// vaultTextTables lists every vaultable table and how its text converts.
+var vaultTextTables = []struct {
+	table   string
+	convert textConverter
+}{
+	{"sessions", convertSessionText},
+	{"character_cards", convertCardText},
+	{"lorebooks", convertLorebookText},
+}
+
 // SealVaultedText checks key against text already sealed, then seals
-// every plaintext title, summary, message and alternative of every
-// vaulted session in one transaction: either all of it is sealed or
-// nothing changes. Run on each real unlock.
+// every plaintext value of every vaulted session (title, summary,
+// messages, alternatives), character card and lorebook (entries) in one
+// transaction: either all of it is sealed or nothing changes. Run on
+// each real unlock.
 func SealVaultedText(db *sql.DB, key []byte) error {
 	if _, err := vaultGCM(key); err != nil {
 		return err
@@ -172,13 +193,15 @@ func SealVaultedText(db *sql.DB, key []byte) error {
 	if err := checkTextKey(tx, key); err != nil {
 		return err
 	}
-	ids, err := queryIDs(tx, `SELECT id FROM sessions WHERE is_vaulted = 1`)
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if err := convertSessionText(tx, id, key, true); err != nil {
+	for _, t := range vaultTextTables {
+		ids, err := queryIDs(tx, `SELECT id FROM `+t.table+` WHERE is_vaulted = 1`)
+		if err != nil {
 			return err
+		}
+		for _, id := range ids {
+			if err := t.convert(tx, id, key, true); err != nil {
+				return fmt.Errorf("%s %d: %w", t.table, id, err)
+			}
 		}
 	}
 	return tx.Commit()
@@ -187,22 +210,30 @@ func SealVaultedText(db *sql.DB, key []byte) error {
 // SealSessionText seals one vaulted session's remaining plaintext, for a
 // session just moved in by a browser that holds the key.
 func SealSessionText(db *sql.DB, key []byte, sessionID int64) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	k, err := sessionSealKey(tx, sessionID, key)
-	if err != nil || k == nil {
-		return err
-	}
-	if err := checkTextKey(tx, k); err != nil {
-		return err
-	}
-	if err := convertSessionText(tx, sessionID, k, true); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return sealRowText(db, "sessions", convertSessionText, key, sessionID)
+}
+
+// SealCharacterCardText is SealSessionText for a character card.
+func SealCharacterCardText(db *sql.DB, key []byte, id int64) error {
+	return sealRowText(db, "character_cards", convertCardText, key, id)
+}
+
+// SealLorebookText is SealSessionText for a lorebook's entries.
+func SealLorebookText(db *sql.DB, key []byte, id int64) error {
+	return sealRowText(db, "lorebooks", convertLorebookText, key, id)
+}
+
+func sealRowText(db *sql.DB, table string, convert textConverter, key []byte, id int64) error {
+	return inTx(db, func(tx *sql.Tx) error {
+		k, err := rowSealKey(tx, table, id, key)
+		if err != nil || k == nil {
+			return err
+		}
+		if err := checkTextKey(tx, k); err != nil {
+			return err
+		}
+		return convert(tx, id, k, true)
+	})
 }
 
 // MoveSessionOutOfVault decrypts every sealed value of the session and
@@ -211,21 +242,30 @@ func SealSessionText(db *sql.DB, key []byte, sessionID int64) error {
 // session never ends up visible outside the vault with text nobody can
 // read there.
 func MoveSessionOutOfVault(db *sql.DB, key []byte, sessionID int64) error {
-	tx, err := db.Begin()
-	if err != nil {
+	return moveRowOutOfVault(db, "sessions", convertSessionText, key, sessionID)
+}
+
+// MoveCharacterCardOutOfVault is MoveSessionOutOfVault for a card.
+func MoveCharacterCardOutOfVault(db *sql.DB, key []byte, id int64) error {
+	return moveRowOutOfVault(db, "character_cards", convertCardText, key, id)
+}
+
+// MoveLorebookOutOfVault is MoveSessionOutOfVault for a lorebook.
+func MoveLorebookOutOfVault(db *sql.DB, key []byte, id int64) error {
+	return moveRowOutOfVault(db, "lorebooks", convertLorebookText, key, id)
+}
+
+func moveRowOutOfVault(db *sql.DB, table string, convert textConverter, key []byte, id int64) error {
+	return inTx(db, func(tx *sql.Tx) error {
+		if _, err := rowSealKey(tx, table, id, key); err != nil && !errors.Is(err, ErrVaultKeyRequired) {
+			return err
+		}
+		if err := convert(tx, id, key, false); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE `+table+` SET is_vaulted = 0 WHERE id = ?`, id)
 		return err
-	}
-	defer tx.Rollback()
-	if _, err := sessionSealKey(tx, sessionID, key); err != nil && !errors.Is(err, ErrVaultKeyRequired) {
-		return err
-	}
-	if err := convertSessionText(tx, sessionID, key, false); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`UPDATE sessions SET is_vaulted = 0 WHERE id = ?`, sessionID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // checkTextKey opens one already-sealed value; a key that cannot must
@@ -238,6 +278,8 @@ func checkTextKey(tx querier, key []byte) error {
 		SELECT 'm', id, content FROM messages WHERE typeof(content) = 'blob'
 		UNION ALL SELECT 's', id, summary FROM sessions WHERE typeof(summary) = 'blob'
 		UNION ALL SELECT 't', id, title FROM sessions WHERE typeof(title) = 'blob'
+		UNION ALL SELECT 'c', id, description FROM character_cards WHERE typeof(description) = 'blob'
+		UNION ALL SELECT 'e', id, content FROM lorebook_entries WHERE typeof(content) = 'blob'
 		LIMIT 1`).Scan(&field, &id, &stored)
 	if err == sql.ErrNoRows {
 		return nil
@@ -245,7 +287,7 @@ func checkTextKey(tx querier, key []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = openText(key, map[string]string{"m": fieldMessage, "s": fieldSummary, "t": fieldTitle}[field], id, stored)
+	_, err = openText(key, map[string]string{"m": fieldMessage, "s": fieldSummary, "t": fieldTitle, "c": cardField("description"), "e": fieldEntryContent}[field], id, stored)
 	return err
 }
 
@@ -253,15 +295,7 @@ func checkTextKey(tx querier, key []byte) error {
 // session, or opens every sealed one back to plaintext.
 func convertSessionText(tx querier, sessionID int64, key []byte, toSealed bool) error {
 	convert := func(field string, id int64, stored storedText) (storedText, bool, error) {
-		if stored.sealed() == toSealed {
-			return stored, false, nil
-		}
-		if toSealed {
-			s, err := sealText(key, field, id, stored.v.(string))
-			return s, true, err
-		}
-		s, err := openText(key, field, id, stored)
-		return plainStored(s), true, err
+		return convertStored(key, field, id, stored, toSealed)
 	}
 	var title, summary storedText
 	if err := tx.QueryRow(`SELECT title, summary FROM sessions WHERE id = ?`, sessionID).Scan(&title, &summary); err != nil {
@@ -333,6 +367,20 @@ func convertSessionText(tx querier, sessionID int64, key []byte, toSealed bool) 
 		}
 	}
 	return nil
+}
+
+// convertStored seals a plaintext value (toSealed) or opens a sealed
+// one, and reports whether the value changed.
+func convertStored(key []byte, field string, id int64, stored storedText, toSealed bool) (storedText, bool, error) {
+	if stored.sealed() == toSealed {
+		return stored, false, nil
+	}
+	if toSealed {
+		s, err := sealText(key, field, id, stored.v.(string))
+		return s, true, err
+	}
+	s, err := openText(key, field, id, stored)
+	return plainStored(s), true, err
 }
 
 func queryIDs(q querier, query string, args ...any) ([]int64, error) {

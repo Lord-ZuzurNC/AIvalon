@@ -2,7 +2,6 @@ package db
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 )
 
@@ -147,7 +146,9 @@ func UpdateLorebookImagePath(db *sql.DB, id int64, imagePath string) error {
 	return nil
 }
 
-func ListLorebookEntries(db *sql.DB, lorebookID int64) ([]LorebookEntry, error) {
+// ListLorebookEntries opens a vaulted lorebook's entries with key; without
+// it (or with a wrong one) it fails rather than return part of the book.
+func ListLorebookEntries(db *sql.DB, key []byte, lorebookID int64) ([]LorebookEntry, error) {
 	rows, err := db.Query(
 		`SELECT id, lorebook_id, keys, content, trigger_strategy, insertion_order, probability, enabled
 		 FROM lorebook_entries WHERE lorebook_id = ? ORDER BY insertion_order, id`,
@@ -161,13 +162,13 @@ func ListLorebookEntries(db *sql.DB, lorebookID int64) ([]LorebookEntry, error) 
 	var entries []LorebookEntry
 	for rows.Next() {
 		var e LorebookEntry
-		var keysJSON string
+		var keys, content storedText
 		var enabled int
-		if err := rows.Scan(&e.ID, &e.LorebookID, &keysJSON, &e.Content, &e.TriggerStrategy, &e.InsertionOrder, &e.Probability, &enabled); err != nil {
+		if err := rows.Scan(&e.ID, &e.LorebookID, &keys, &content, &e.TriggerStrategy, &e.InsertionOrder, &e.Probability, &enabled); err != nil {
 			return nil, fmt.Errorf("scanning lorebook entry: %w", err)
 		}
-		if err := json.Unmarshal([]byte(keysJSON), &e.Keys); err != nil {
-			return nil, fmt.Errorf("decoding keys for lorebook entry %d: %w", e.ID, err)
+		if err := e.open(key, keys, content); err != nil {
+			return nil, err
 		}
 		e.Enabled = enabled != 0
 		entries = append(entries, e)
@@ -175,47 +176,63 @@ func ListLorebookEntries(db *sql.DB, lorebookID int64) ([]LorebookEntry, error) 
 	return entries, rows.Err()
 }
 
-func GetLorebookEntry(db *sql.DB, id int64) (LorebookEntry, error) {
+func GetLorebookEntry(db *sql.DB, key []byte, id int64) (LorebookEntry, error) {
 	var e LorebookEntry
-	var keysJSON string
+	var keys, content storedText
 	var enabled int
 	err := db.QueryRow(
 		`SELECT id, lorebook_id, keys, content, trigger_strategy, insertion_order, probability, enabled FROM lorebook_entries WHERE id = ?`, id,
-	).Scan(&e.ID, &e.LorebookID, &keysJSON, &e.Content, &e.TriggerStrategy, &e.InsertionOrder, &e.Probability, &enabled)
+	).Scan(&e.ID, &e.LorebookID, &keys, &content, &e.TriggerStrategy, &e.InsertionOrder, &e.Probability, &enabled)
+	if err == nil {
+		err = e.open(key, keys, content)
+	}
 	if err != nil {
 		return LorebookEntry{}, fmt.Errorf("getting lorebook entry %d: %w", id, err)
-	}
-	if err := json.Unmarshal([]byte(keysJSON), &e.Keys); err != nil {
-		return LorebookEntry{}, fmt.Errorf("decoding keys for lorebook entry %d: %w", e.ID, err)
 	}
 	e.Enabled = enabled != 0
 	return e, nil
 }
 
-func CreateLorebookEntry(db *sql.DB, e LorebookEntry) (int64, error) {
-	keysJSON, err := json.Marshal(e.Keys)
-	if err != nil {
-		return 0, fmt.Errorf("encoding keys: %w", err)
-	}
-	res, err := db.Exec(
-		`INSERT INTO lorebook_entries (lorebook_id, keys, content, trigger_strategy, insertion_order, probability, enabled) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		e.LorebookID, string(keysJSON), e.Content, e.TriggerStrategy, e.InsertionOrder, e.Probability, boolToInt(e.Enabled),
-	)
+// CreateLorebookEntry seals the entry when its lorebook is vaulted (key
+// required, ErrVaultKeyRequired otherwise).
+func CreateLorebookEntry(db *sql.DB, key []byte, e LorebookEntry) (int64, error) {
+	err := inTx(db, func(tx *sql.Tx) error {
+		k, err := rowSealKey(tx, "lorebooks", e.LorebookID, key)
+		if err != nil {
+			return err
+		}
+		res, err := tx.Exec(
+			`INSERT INTO lorebook_entries (lorebook_id, trigger_strategy, insertion_order, probability, enabled) VALUES (?, ?, ?, ?, ?)`,
+			e.LorebookID, e.TriggerStrategy, e.InsertionOrder, e.Probability, boolToInt(e.Enabled),
+		)
+		if err != nil {
+			return err
+		}
+		if e.ID, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		return writeEntryTexts(tx, k, e)
+	})
 	if err != nil {
 		return 0, fmt.Errorf("creating lorebook entry: %w", err)
 	}
-	return res.LastInsertId()
+	return e.ID, nil
 }
 
-func UpdateLorebookEntry(db *sql.DB, e LorebookEntry) error {
-	keysJSON, err := json.Marshal(e.Keys)
-	if err != nil {
-		return fmt.Errorf("encoding keys: %w", err)
-	}
-	_, err = db.Exec(
-		`UPDATE lorebook_entries SET keys = ?, content = ?, trigger_strategy = ?, insertion_order = ?, probability = ?, enabled = ? WHERE id = ?`,
-		string(keysJSON), e.Content, e.TriggerStrategy, e.InsertionOrder, e.Probability, boolToInt(e.Enabled), e.ID,
-	)
+// UpdateLorebookEntry seals when the entry's lorebook (as stored, not
+// e.LorebookID) is vaulted.
+func UpdateLorebookEntry(db *sql.DB, key []byte, e LorebookEntry) error {
+	err := inTx(db, func(tx *sql.Tx) error {
+		k, err := entrySealKey(tx, e.ID, key)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE lorebook_entries SET trigger_strategy = ?, insertion_order = ?, probability = ?, enabled = ? WHERE id = ?`,
+			e.TriggerStrategy, e.InsertionOrder, e.Probability, boolToInt(e.Enabled), e.ID); err != nil {
+			return err
+		}
+		return writeEntryTexts(tx, k, e)
+	})
 	if err != nil {
 		return fmt.Errorf("updating lorebook entry %d: %w", e.ID, err)
 	}

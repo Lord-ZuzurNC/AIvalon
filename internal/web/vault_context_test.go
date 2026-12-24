@@ -143,8 +143,12 @@ func TestVaultTabCreateMakesVaultedCharacterAndLorebook(t *testing.T) {
 	ch := CharacterHandlers{DB: f.db, Gate: gate}
 	wh := WorldHandlers{DB: f.db, Gate: gate}
 
-	w := multipartPost(t, ch.Create, map[string]string{"name": "Ghost", "vault": "1"}, nil, nil)
-	if n := f.count(t, `SELECT is_vaulted FROM character_cards WHERE name = 'Ghost'`); n != 1 || w.Header().Get("Location") != "/vault?tab=characters" {
+	// A vaulted card is sealed on creation: without a key it is refused.
+	if w := multipartPost(t, ch.Create, map[string]string{"name": "Keyless", "vault": "1"}, nil, unlockedCookie(t, gate)); w.Code != http.StatusForbidden || f.count(t, `SELECT COUNT(*) FROM character_cards WHERE name = 'Keyless'`) != 0 {
+		t.Errorf("keyless vault create character: status %d", w.Code)
+	}
+	w := multipartPost(t, ch.Create, map[string]string{"name": "Ghost", "vault": "1"}, nil, unlockedCookieWithKey(t, gate, testVaultKey))
+	if n := f.count(t, `SELECT is_vaulted FROM character_cards WHERE name = 'Ghost' AND typeof(description) = 'blob'`); n != 1 || w.Header().Get("Location") != "/vault?tab=characters" {
 		t.Errorf("vault create character: is_vaulted=%d, Location=%q", n, w.Header().Get("Location"))
 	}
 	w = multipartPost(t, ch.Create, map[string]string{"name": "Plain"}, nil, nil)
@@ -187,8 +191,8 @@ func TestVaultTabCreateMakesVaultedCharacterAndLorebook(t *testing.T) {
 
 func TestVaultChatCreatePickerMixesAndMarks(t *testing.T) {
 	f := newFixture(t)
-	plainCard, _ := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Twin"})
-	hiddenCard, _ := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Twin", IsVaulted: true})
+	plainCard, _ := db.CreateCharacterCard(f.db, nil, db.CharacterCard{Name: "Twin"})
+	hiddenCard, _ := db.CreateCharacterCard(f.db, testVaultKey, db.CharacterCard{Name: "Twin", IsVaulted: true})
 	plainBook, _ := db.CreateLorebook(f.db, db.Lorebook{Name: "Twin"})
 	hiddenBook, _ := db.CreateLorebook(f.db, db.Lorebook{Name: "Twin", IsVaulted: true})
 
@@ -266,7 +270,7 @@ func TestUnlockSurvivesActingOnVaultedItems(t *testing.T) {
 	db.SetVaultPIN(f.db, "h", "salt", 4)
 	db.SetCharacterCardVaulted(f.db, f.cardA, true)
 	db.SetSessionVaulted(f.db, f.session, true)
-	cookie := unlockedCookie(t, gate)
+	cookie := unlockedCookieWithKey(t, gate, testVaultKey)
 	stillUnlocked := func(step string, w *httptest.ResponseRecorder) {
 		t.Helper()
 		for _, c := range w.Result().Cookies() {
@@ -309,7 +313,7 @@ func TestUnlockSurvivesActingOnVaultedItems(t *testing.T) {
 func TestVaultedItemsReturnToVaultTab(t *testing.T) {
 	f := newFixture(t)
 	gate := NewVaultGate()
-	cookie := unlockedCookie(t, gate)
+	cookie := unlockedCookieWithKey(t, gate, testVaultKey)
 	ch := CharacterHandlers{DB: f.db, Gate: gate}
 	wh := WorldHandlers{DB: f.db, Gate: gate}
 	chat := ChatHandlers{DB: f.db, Gate: gate}
@@ -350,7 +354,7 @@ func TestVaultedItemsReturnToVaultTab(t *testing.T) {
 	if body := deletePost(ch.Delete, f.cardA, cookie).Body.String(); !strings.Contains(body, `href="/vault?tab=characters"`) {
 		t.Error("vaulted delete-confirm cancel should go to the vault tab")
 	}
-	newCard, _ := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Hidden", IsVaulted: true})
+	newCard, _ := db.CreateCharacterCard(f.db, testVaultKey, db.CharacterCard{Name: "Hidden", IsVaulted: true})
 	if l := loc(deletePost(ch.Delete, newCard, cookie)); l != "/vault?tab=characters" {
 		t.Errorf("vaulted character delete → %q", l)
 	}
@@ -363,11 +367,11 @@ func TestVaultedItemsReturnToVaultTab(t *testing.T) {
 	// gap was closed, these deleted the item anyway. Fresh rows:
 	// newCard/newBook above are already gone from the deletes just
 	// proven correct.
-	freshCard, _ := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Hidden 2", IsVaulted: true})
+	freshCard, _ := db.CreateCharacterCard(f.db, testVaultKey, db.CharacterCard{Name: "Hidden 2", IsVaulted: true})
 	if w := deletePost(ch.Delete, freshCard, nil); w.Code != http.StatusForbidden {
 		t.Errorf("unauthenticated vaulted character delete: status %d, want 403", w.Code)
 	}
-	if _, err := db.GetCharacterCard(f.db, freshCard); err != nil {
+	if _, err := db.GetCharacterCard(f.db, testVaultKey, freshCard); err != nil {
 		t.Error("vaulted character was deleted without the vault unlocked")
 	}
 	freshBook, _ := db.CreateLorebook(f.db, db.Lorebook{Name: "Hidden 2", IsVaulted: true})
@@ -380,7 +384,7 @@ func TestVaultedItemsReturnToVaultTab(t *testing.T) {
 	if l := loc(multipartPost(t, ch.Update, map[string]string{"name": "Should not save"}, id(freshCard), nil)); l != "" {
 		t.Errorf("unauthenticated vaulted character save should 403, got redirect %q", l)
 	}
-	if saved, _ := db.GetCharacterCard(f.db, freshCard); saved.Name == "Should not save" {
+	if saved, _ := db.GetCharacterCard(f.db, nil, freshCard); saved.Name == "Should not save" {
 		t.Error("vaulted character was saved without the vault unlocked")
 	}
 	unconfirmed := httptest.NewRequest("POST", "/x", nil)
