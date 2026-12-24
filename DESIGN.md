@@ -276,6 +276,7 @@ A two-column shell: a sticky left rail and a single reading column.
 - **Spacing rhythm:** 0.125rem (nav gaps), 0.4rem (corner inset of overlays), 0.75rem (message spacing, nav padding), 1rem (grid gaps), 1.5rem (page and rail padding).
 - **Breakpoints:** 640px for the phone layout, 1200px for the docked session panel and its visible Story label. Pico handles the base sizing tiers.
 - **Reduced motion:** Loading dots stay still and the sidebar changes width instantly when reduced motion is enabled.
+- **Forced colors:** States drawn only by fill or border tint use system colors instead: SelectedItem for the current nav item, a Highlight underline for the selected tab, a dashed border for the vaulted count, ✓/✕ for backend status, CanvasText for loading dots, score bars and bubble outlines.
 
 ## Elevation & Depth
 

@@ -110,6 +110,50 @@ func TestVignetteBadgeSplitsVisibleAndVaultedChats(t *testing.T) {
 	}
 }
 
+// Forced colors drop fills and border tints, so fill-only states need system-color rules.
+func TestForcedColorsKeepStatesVisible(t *testing.T) {
+	css, err := os.ReadFile("../../web/static/aivalon.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, block, ok := strings.Cut(string(css), "@media (forced-colors: active) {")
+	if !ok {
+		t.Fatal("no forced-colors block in aivalon.css")
+	}
+	for _, want := range []string{
+		`nav a[aria-current="page"]`, "SelectedItem",
+		`.tab-btn[aria-selected="true"]`, "Highlight",
+		".chat-count-vaulted", ".ping-dot.ping-down::before", ".loading-dots span", ".arena-bar",
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("forced-colors block lacks %q", want)
+		}
+	}
+}
+
+// A long name must stay inside its portrait card instead of growing over the ⋮ button.
+func TestVignetteLabelClampsLongNames(t *testing.T) {
+	css, err := os.ReadFile("../../web/static/aivalon.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, block, ok := strings.Cut(string(css), ".vignette-card-link .vignette-label > span {")
+	if !ok {
+		t.Fatal("no clamp rule for vignette labels")
+	}
+	block, _, _ = strings.Cut(block, "}")
+	for _, want := range []string{"-webkit-line-clamp: 4", "overflow: hidden"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("vignette label rule lacks %q", want)
+		}
+	}
+	f := newFixture(t)
+	v := vignette(get(CharacterHandlers{DB: f.db, Gate: NewVaultGate()}.List, "/x", nil, nil).Body.String(), "Merlin")
+	if !strings.Contains(v, `class="vignette-card-link" title="Merlin"`) {
+		t.Errorf("vignette link lacks the full-name title:\n%s", v)
+	}
+}
+
 func TestVignetteVaultMenuHidesItem(t *testing.T) {
 	f := newFixture(t)
 	vh := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
