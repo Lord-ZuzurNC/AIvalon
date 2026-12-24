@@ -36,7 +36,10 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("securing database file permissions: %w", err)
 	}
 
-	sqlDB, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	// busy_timeout makes a write wait for another connection's lock
+	// instead of failing at once with SQLITE_BUSY (e.g. Setup's seal
+	// transaction racing a concurrent setup's INSERT).
+	sqlDB, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, fmt.Errorf("opening database: %w", err)
 	}

@@ -178,6 +178,8 @@ try {
 
     # 2. Reinstall over user data with a newer llama.cpp and an outdated AIvalon.
     Set-Content -LiteralPath $db -Value 'user-db'
+    # The installer ships no uploads\; the app creates the folder on first upload.
+    New-Item -ItemType Directory -Force -Path (Split-Path $upload) | Out-Null
     Set-Content -LiteralPath $upload -Value 'user-upload'
     Set-Content -LiteralPath $version -Value 'v0.0.0'
     Set-Content -LiteralPath $exe -Value 'app-old'
@@ -186,6 +188,7 @@ try {
     Check ((Text $llamaServer) -eq 'llama-v2') 'llama.cpp replaced by the new build'
     Check (-not (Test-Path -LiteralPath (Join-Path $installDir 'llama.cpp\build\bin\ggml.dll'))) 'old llama.cpp files removed'
     Check ((Text $exe) -eq 'app-new') 'outdated aivalon.exe updated'
+    Check (-not (Test-Path -LiteralPath (Join-Path $installDir 'web\web'))) 'web\ copied over the existing one, not nested as web\web'
     Check ((Text $version) -eq $tag) 'VERSION updated'
     Check ((Text $db) -eq 'user-db') 'aivalon.db kept'
     Check ((Text $upload) -eq 'user-upload') 'user uploads kept'
