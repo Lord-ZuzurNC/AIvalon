@@ -21,11 +21,12 @@ package web
 // server-side from the PIN alone — it only ever exists in memory,
 // for the lifetime of an unlock token, because the browser computed
 // it client-side (vault.templ's vaultPinHashScript, domain-separated
-// from the PIN's *auth* hash — see hashClientSide's comment in
-// vault_gate.go) and handed it over at /vault/unlock. Losing the
-// cookie/restarting the server loses the key; the file on disk is
-// still there, still ciphertext, recoverable with the PIN alone (see
-// the standalone decrypt script Lord was given for exactly that case).
+// from the *auth* hash: sha256 for legacy PIN vaults — see
+// hashClientSide's comment in vault_gate.go — PBKDF2 for passphrase
+// vaults, see deriveVaultKeys) and handed it over at /vault/unlock.
+// Losing the cookie/restarting the server loses the key; the file on
+// disk is still there, still ciphertext, recoverable with the PIN or
+// passphrase alone (scripts/vault_decrypt.py).
 //
 // File format: 12-byte random nonce, then AES-GCM(key, nonce,
 // plaintext) — nonce prepended since GCM needs it again to decrypt
@@ -36,15 +37,90 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
+
+// Passphrase vaults (every vault created from now on) store their KDF in
+// pin_salt itself, "pbkdf2-sha256$<iterations>$<hex>", so legacy PIN
+// vaults (a bare hex salt) keep working with no schema change:
+//
+//	master   = PBKDF2-HMAC-SHA256(NFC(passphrase), utf8(pin_salt), iterations, 32)
+//	enc      = HMAC-SHA256(master, "aivalon-vault-enc")        // AES-256-GCM key, never stored
+//	verifier = hex(SHA-256("aivalon-vault-verifier:" || enc))  // stored as pin_hash
+//
+// Only the browser ever sees the passphrase: it derives enc with
+// WebCrypto (vault.templ) and refuses outside a secure context, so there
+// is no server-side fallback. Because the stored verifier hashes enc
+// itself, the server proves a submitted key is the vault's real key
+// before using it (see vaultProof). scripts/vault_decrypt.py derives
+// the same enc.
+// 600k iterations is OWASP's PBKDF2-SHA256 floor; a symmetric 256-bit key
+// is already the post-quantum recommendation for data at rest.
+const (
+	vaultKDFPrefix     = "pbkdf2-sha256$"
+	vaultKDFIterations = 600_000
+	// Setup takes the salt back from the form, so cap what it may ask for.
+	vaultKDFMaxIterations = 10 * vaultKDFIterations
+)
+
+func newVaultSalt() (string, error) {
+	salt, err := randomHex(16)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s%d$%s", vaultKDFPrefix, vaultKDFIterations, salt), nil
+}
+
+// vaultKDFIterationsOf returns the iteration count of a passphrase salt;
+// ok is false for a legacy PIN salt (or anything malformed).
+func vaultKDFIterationsOf(salt string) (int, bool) {
+	rest, ok := strings.CutPrefix(salt, vaultKDFPrefix)
+	if !ok {
+		return 0, false
+	}
+	iterText, saltHex, ok := strings.Cut(rest, "$")
+	iterations, err := strconv.Atoi(iterText)
+	if !ok || err != nil || iterations < vaultKDFIterations || iterations > vaultKDFMaxIterations {
+		return 0, false
+	}
+	if raw, err := hex.DecodeString(saltHex); err != nil || len(raw) < 16 {
+		return 0, false
+	}
+	return iterations, true
+}
+
+func vaultUsesPassphrase(salt string) bool {
+	_, ok := vaultKDFIterationsOf(salt)
+	return ok
+}
+
+// vaultVerifier is the pin_hash a passphrase vault stores for encKey.
+func vaultVerifier(encKey []byte) string {
+	sum := sha256.Sum256(append([]byte("aivalon-vault-verifier:"), encKey...))
+	return hex.EncodeToString(sum[:])
+}
+
+// vaultSecureRequest reports whether a browser reached us over HTTPS or
+// loopback, the only transports where WebCrypto is guaranteed and the
+// unlock cookie and derived key don't cross the network in clear.
+func vaultSecureRequest(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	return err == nil && ip != nil && ip.IsLoopback()
+}
 
 // vaultEncKeySize is AES-256's key size and also exactly what
 // sha256 produces — the client sends the hex of a sha256 digest, so

@@ -32,15 +32,19 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Vary", "HX-Request")
 	stored, err := db.GetVaultPIN(h.DB)
 	if err == db.ErrVaultNotConfigured {
-		salt, err := randomHex(16)
+		salt, err := newVaultSalt()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		msg := ""
+		if !vaultSecureRequest(r) {
+			msg = i18n.T(r.Context(), "vault.insecure_context")
+		}
 		if isHTMX(r) {
-			render(w, r, vaultAccessDialog("", salt, true, true))
+			render(w, r, vaultAccessDialog(msg, salt, true, true))
 		} else {
-			render(w, r, VaultSetupPage("", salt))
+			render(w, r, VaultSetupPage(msg, salt))
 		}
 		return
 	}
@@ -66,20 +70,20 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Setup only creates the vault's one PIN. It never replaces an existing
-// one, even for an unlocked browser: vaulted files are encrypted under a
-// PIN-derived key, so a silent overwrite would lose access to them (and
-// would let anyone holding a stray token take the vault over).
-// db.SetVaultPIN enforces this atomically, so two concurrent setups
-// can't both win.
+// Setup only creates the vault's one secret. It never replaces an
+// existing one, even for an unlocked browser: vaulted files are
+// encrypted under a secret-derived key, so a silent overwrite would lose
+// access to them (and would let anyone holding a stray token take the
+// vault over). db.SetVaultPIN enforces this atomically, so two
+// concurrent setups can't both win.
 //
-// The PIN itself never reaches this handler: vault.templ's
-// vaultPinHashScript hashes it client-side with the salt the GET above
-// embedded in the form, so pin_hash/confirm_hash are what arrive here.
-// Comparing those two hashes for equality is just as good as comparing
-// the raw values would have been (hashing is deterministic), and
-// means the actual digits never sit in a request body a DevTools
-// Network tab could show — see Lord's screenshot that started this.
+// New vaults always use a passphrase (legacy PIN vaults stay as they
+// are), and only over HTTPS or loopback. The passphrase never reaches
+// this handler: vault.templ's vaultPinHashScript derives enc_key_hash
+// and the pin_hash/confirm_hash verifiers with WebCrypto from the salt
+// the GET above embedded, so the secret never sits in a request body a
+// DevTools Network tab could show — see Lord's screenshot that started
+// this. Nothing is written unless the key matches both verifiers.
 func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 	alreadySet := func() {
 		existing, err := db.GetVaultPIN(h.DB)
@@ -98,41 +102,48 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 	}
 	r.ParseForm()
 	salt := r.FormValue("salt")
-	pinHash := r.FormValue("pin_hash")
-	confirmHash := r.FormValue("confirm_hash")
-	digits, _ := strconv.Atoi(r.FormValue("digits"))
 	retry := func(key string) {
-		if isHTMX(r) {
+		if isHTMX(r) && vaultUsesPassphrase(salt) {
 			vaultAccessRetry(w, r, key, salt, true)
 			return
 		}
-		freshSalt, err := randomHex(16)
+		freshSalt, err := newVaultSalt()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		vaultAccessRetry(w, r, key, freshSalt, true)
 	}
-	switch digits {
-	case 4, 6, 8:
-	default:
-		retry("vault.pin_length_error")
+	if !vaultSecureRequest(r) {
+		retry("vault.insecure_context")
 		return
 	}
-	if pinHash == "" || !verifyHash(pinHash, confirmHash) {
+	if !vaultUsesPassphrase(salt) {
+		retry("vault.hash_failed")
+		return
+	}
+	// The page sends the key and the verifiers of both typed passphrases;
+	// the key must match the first, the second must match too.
+	encKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
+	if encKey == nil || !verifyHash(r.FormValue("pin_hash"), vaultVerifier(encKey)) {
+		retry("vault.hash_failed")
+		return
+	}
+	verifier := vaultVerifier(encKey)
+	if !verifyHash(r.FormValue("confirm_hash"), verifier) {
 		retry("vault.pin_mismatch")
 		return
 	}
-	if err := db.SetVaultPIN(h.DB, pinHash, salt, digits); err == db.ErrVaultAlreadyConfigured {
+	if err := db.SetVaultPIN(h.DB, verifier, salt, 0); err == db.ErrVaultAlreadyConfigured {
 		alreadySet() // lost a race with a concurrent setup
 		return
 	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// Setup's form never collects enc_key_hash (see vault.templ), so the
-	// token carries no decrypt key; that needs a real /vault/unlock.
-	if err := h.Gate.grantUnlock(w, nil); err != nil {
+	// The new vault's key is known right away, so files saved before the
+	// first real unlock are already encrypted.
+	if err := h.Gate.grantUnlock(w, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -154,21 +165,13 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.ParseForm()
-	pinHash := r.FormValue("pin_hash")
-	if pinHash == "" || !verifyHash(pinHash, stored.PINHash) {
+	encKey, ok := vaultProof(r, stored)
+	if !ok {
 		h.Gate.recordFailure()
 		vaultAccessRetry(w, r, "vault.pin_wrong", stored.PINSalt, false)
 		return
 	}
 	h.Gate.recordSuccess()
-	// enc_key_hash (vault.templ's vaultPinHashScript): a second,
-	// domain-separated hash of the same PIN, used as the AES key for
-	// vaulted files — decoded here, never logged or stored, only kept
-	// in the in-memory unlock token (see VaultGate.grantUnlock).
-	// Malformed/missing isn't fatal to unlocking the vault's UI, it
-	// just means this browser's session can't decrypt vaulted files
-	// until a fresh, well-formed unlock.
-	encKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
 	if err := h.Gate.grantUnlock(w, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -186,6 +189,23 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.finishVaultAccess(w, r, stored.PINSalt)
+}
+
+// vaultProof checks a vault form against the stored secret and returns
+// the encryption key it carried. enc_key_hash (vault.templ's
+// vaultPinHashScript) is the AES key for vaulted files — decoded here,
+// never logged or stored, only kept in the in-memory unlock token (see
+// VaultGate.grantUnlock). A passphrase vault must send it, and its
+// verifier must be the stored one, so a wrong key never touches a file.
+// A legacy PIN vault checks pin_hash; a malformed key there only means
+// this session can't decrypt vaulted files until a well-formed unlock.
+func vaultProof(r *http.Request, stored db.VaultPIN) ([]byte, bool) {
+	encKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
+	if vaultUsesPassphrase(stored.PINSalt) {
+		return encKey, encKey != nil && verifyHash(vaultVerifier(encKey), stored.PINHash)
+	}
+	pinHash := r.FormValue("pin_hash")
+	return encKey, pinHash != "" && verifyHash(pinHash, stored.PINHash)
 }
 
 func vaultAccessRetry(w http.ResponseWriter, r *http.Request, key, salt string, setup bool) {
@@ -336,8 +356,8 @@ func (h VaultHandlers) Lock(w http.ResponseWriter, r *http.Request) {
 // PIN itself, back to "not configured". Requires the PIN fresh, same
 // "prove it's really you" rule as MoveOut — this is far more
 // destructive than any single unhide, so it gets at least that much
-// friction, not less. No enc_key_hash needed: everything's being
-// deleted regardless of its content, nothing here gets decrypted.
+// friction, not less. Nothing here gets decrypted, but a passphrase
+// vault still proves itself with enc_key_hash (see vaultProof).
 func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	stored, err := db.GetVaultPIN(h.DB)
 	if err != nil {
@@ -349,8 +369,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.ParseForm()
-	pinHash := r.FormValue("pin_hash")
-	if pinHash == "" || !verifyHash(pinHash, stored.PINHash) {
+	if _, ok := vaultProof(r, stored); !ok {
 		h.Gate.recordFailure()
 		v, err := loadVaultContents(h.DB)
 		if err != nil {
@@ -505,8 +524,8 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.ParseForm()
-	pinHash := r.FormValue("pin_hash")
-	if pinHash == "" || !verifyHash(pinHash, stored.PINHash) {
+	encKey, ok := vaultProof(r, stored)
+	if !ok {
 		h.Gate.recordFailure()
 		v, err := loadVaultContents(h.DB)
 		if err != nil {
@@ -525,7 +544,7 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if encKey, err := decodeVaultEncKeyHex(r.FormValue("enc_key_hash")); err == nil {
+	if encKey != nil {
 		if err := moveEntityImages(h.DB, encKey, kindKey, id, false); err != nil {
 			log.Printf("vault MoveOut %s/%d: decrypting image(s): %v", kindKey, id, err)
 		}

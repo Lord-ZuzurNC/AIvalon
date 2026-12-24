@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """vault_decrypt.py — standalone decryptor for AIvalon's vault-encrypted
 files (web/static/uploads/vault/...). No AIvalon code needed, no
-server needed to be running: just this script, your PIN, and the
-aivalon.db file (to read the non-secret salt).
+server needed to be running: just this script, your passphrase (or the
+PIN of a vault created before passphrases), and the aivalon.db file (to
+read the non-secret salt).
 
 Matches internal/web/vault_crypto.go exactly:
-  - key = sha256("aivalon-vault-enc:" + salt + pin)   (32 bytes, used directly as the AES-256 key)
+  - passphrase vault (salt "pbkdf2-sha256$<iterations>$<hex>"):
+      master = PBKDF2-HMAC-SHA256(NFC(passphrase), salt, iterations, 32)
+      key    = HMAC-SHA256(master, "aivalon-vault-enc")
+  - legacy PIN vault (bare hex salt):
+      key = sha256("aivalon-vault-enc:" + salt + pin)
   - file = 12-byte random nonce || AES-256-GCM(key, nonce, plaintext)
 
 Usage
@@ -16,8 +21,9 @@ Decrypt one file:
 Decrypt everything under web/static/uploads/vault/ into a folder:
     python3 vault_decrypt.py --db aivalon.db --all web/static/uploads/vault --out-dir decrypted/
 
-The PIN is asked for interactively (hidden input) — never pass it as
-a command-line argument, that leaves it sitting in your shell history.
+The passphrase or PIN is asked for interactively (hidden input) — never
+pass it as a command-line argument, that leaves it sitting in your shell
+history.
 
 Setup (one-time)
 -----------------
@@ -30,22 +36,15 @@ Windows (PowerShell or cmd):
 import argparse
 import getpass
 import hashlib
-import os
+import hmac
 import sqlite3
 import sys
+import unicodedata
 from pathlib import Path
-
-try:
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-except ImportError:
-    sys.exit(
-        "Missing dependency 'cryptography'. Install it with:\n"
-        "  Linux:   python3 -m pip install --user cryptography\n"
-        "  Windows: py -m pip install --user cryptography"
-    )
 
 NONCE_SIZE = 12
 DOMAIN_PREFIX = "aivalon-vault-enc:"
+KDF_PREFIX = "pbkdf2-sha256$"
 
 
 def read_salt(db_path: str) -> str:
@@ -59,11 +58,28 @@ def read_salt(db_path: str) -> str:
     return row[0]
 
 
-def derive_key(salt: str, pin: str) -> bytes:
-    return hashlib.sha256((DOMAIN_PREFIX + salt + pin).encode("utf-8")).digest()
+def is_passphrase_salt(salt: str) -> bool:
+    return salt.startswith(KDF_PREFIX)
+
+
+def derive_key(salt: str, secret: str) -> bytes:
+    if not is_passphrase_salt(salt):
+        return hashlib.sha256((DOMAIN_PREFIX + salt + secret).encode("utf-8")).digest()
+    iterations = int(salt[len(KDF_PREFIX):].split("$", 1)[0])
+    passphrase = unicodedata.normalize("NFC", secret).encode("utf-8")
+    master = hashlib.pbkdf2_hmac("sha256", passphrase, salt.encode("utf-8"), iterations, 32)
+    return hmac.new(master, b"aivalon-vault-enc", "sha256").digest()
 
 
 def decrypt_bytes(key: bytes, data: bytes) -> bytes:
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError:
+        sys.exit(
+            "Missing dependency 'cryptography'. Install it with:\n"
+            "  Linux:   python3 -m pip install --user cryptography\n"
+            "  Windows: py -m pip install --user cryptography"
+        )
     if len(data) < NONCE_SIZE:
         raise ValueError("file too short to contain a nonce")
     nonce, ciphertext = data[:NONCE_SIZE], data[NONCE_SIZE:]
@@ -86,8 +102,8 @@ def main():
         sys.exit("--all requires --out-dir")
 
     salt = read_salt(args.db)
-    pin = getpass.getpass("Vault PIN: ")
-    key = derive_key(salt, pin)
+    prompt = "Vault passphrase: " if is_passphrase_salt(salt) else "Vault PIN: "
+    key = derive_key(salt, getpass.getpass(prompt))
 
     if args.infile:
         data = Path(args.infile).read_bytes()

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,7 +50,8 @@ func TestVaultGrantPurgesExpiredTokens(t *testing.T) {
 
 func postSetup(h VaultHandlers, hash string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, "/vault/setup",
-		strings.NewReader("digits=4&salt=newsalt&pin_hash="+hash+"&confirm_hash="+hash))
+		strings.NewReader(testSetupForm(hash, hash)))
+	r.RemoteAddr = "127.0.0.1:50000"
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if cookie != nil {
 		r.AddCookie(cookie)
@@ -66,8 +68,8 @@ func TestVaultSetupNeverOverwritesPIN(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Even an unlocked browser can't replace the PIN.
-	postSetup(h, "evil", unlockedCookie(t, h.Gate))
-	postSetup(h, "evil", nil)
+	postSetup(h, "ee", unlockedCookie(t, h.Gate))
+	postSetup(h, "ee", nil)
 	got, err := db.GetVaultPIN(f.db)
 	if err != nil || got.PINHash != "orig" || got.PINSalt != "salt" {
 		t.Fatalf("PIN changed: %+v %v", got, err)
@@ -80,7 +82,7 @@ func TestVaultSetupNeverOverwritesPIN(t *testing.T) {
 func TestVaultSetupConcurrentOnlyOneWins(t *testing.T) {
 	f := newFixture(t)
 	h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
-	hashes := []string{"a1", "b2", "c3", "d4", "e5", "f6", "g7", "h8"}
+	hashes := []string{"a1", "b2", "c3", "d4", "e5", "f6", "07", "18"}
 	granted := make([]bool, len(hashes))
 	var wg sync.WaitGroup
 	for i, hash := range hashes {
@@ -99,7 +101,7 @@ func TestVaultSetupConcurrentOnlyOneWins(t *testing.T) {
 	for i, ok := range granted {
 		if ok {
 			winners++
-			if hashes[i] != got.PINHash {
+			if key, _ := hex.DecodeString(strings.Repeat(hashes[i], 32)); vaultVerifier(key) != got.PINHash {
 				t.Fatalf("unlock granted to %q but stored PIN is %q", hashes[i], got.PINHash)
 			}
 		}

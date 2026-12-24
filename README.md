@@ -11,7 +11,7 @@ You choose the characters and play your own role, and the AI plays theirs.
 
 - Runs on your computer, with no account and no online service required.
 - Import ready-made characters or create your own.
-- Generate scene images and hide private content behind a PIN.
+- Generate scene images and hide private content behind a passphrase.
 
 ## Install
 
@@ -63,7 +63,7 @@ The script needs `bash`, `curl`, and `tar`. The default folder is `~/.local/shar
 - **Use lorebooks** (World Info) for shared lore. A lorebook embedded in a card is extracted automatically.
 - **Play as yourself** with a **persona**. The AI plays the **characters**.
 - **Generate images** from a scene. Install ComfyUI and a recommended model from **Settings → Image**, or use an existing AUTOMATIC1111/Forge backend.
-- **Hide content in the Vault.** A PIN hides chats, characters, and lorebooks in the app. Their images are encrypted on disk with AES-256-GCM, but their text is not (see [Your data and network use](#your-data-and-network-use)).
+- **Hide content in the Vault.** A passphrase hides chats, characters, and lorebooks in the app (vaults created before passphrases keep their PIN). Their images are encrypted on disk with AES-256-GCM under a PBKDF2-derived key, but their text is not. The passphrase never leaves the browser, so a passphrase vault only works at `http://127.0.0.1` or over HTTPS, not over plain-HTTP LAN. If you lose the passphrase, AIvalon cannot recover it. `scripts/vault_decrypt.py` decrypts the images outside the app (see [Your data and network use](#your-data-and-network-use)).
 - **Compare models in AIrena**, the built-in roleplay benchmark.
 - **Switch the interface language** between English and French with the badge in the sidebar. The model is also asked to reply in that language.
 

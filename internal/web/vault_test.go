@@ -35,10 +35,10 @@ func TestVaultPINErrorsAreLocalized(t *testing.T) {
 		return w
 	}
 
-	if w := post(h.Reset); !strings.Contains(w.Body.String(), "Code PIN incorrect. Rien n’a été supprimé.") {
+	if w := post(h.Reset); !strings.Contains(w.Body.String(), "Code PIN ou phrase de passe incorrect. Rien n’a été supprimé.") {
 		t.Errorf("Reset wrong PIN: status %d, missing French message", w.Code)
 	}
-	if w := post(h.MoveOut); !strings.Contains(w.Body.String(), "Code PIN incorrect. Le personnage reste dans le coffre.") {
+	if w := post(h.MoveOut); !strings.Contains(w.Body.String(), "Code PIN ou phrase de passe incorrect. Le personnage reste dans le coffre.") {
 		t.Errorf("MoveOut wrong PIN: status %d, missing French message", w.Code)
 	}
 
@@ -190,12 +190,12 @@ func TestVaultMoveInOutFlipsDB(t *testing.T) {
 				t.Fatal("wrong PIN un-vaulted it")
 			}
 			// The wrong-PIN re-render reopens the shared dialog for this item.
-			reopened := fmt.Sprintf(`id="unhide-modal" class="pin-pad-modal" aria-label="PIN to unhide this %s" data-autoopen="true"`, map[string]string{
+			reopened := fmt.Sprintf(`id="unhide-modal" class="pin-pad-modal" aria-label="PIN or passphrase to unhide this %s" data-autoopen="true"`, map[string]string{
 				"chats": "chat", "characters": "character", "worlds": "lorebook",
 			}[k.kind])
 			action := fmt.Sprintf(`class="vault-out-form pin-form" action="/vault/%s/%d/out"`, k.kind, k.id(f))
 			body := w.Body.String()
-			for _, want := range []string{reopened, action, "Incorrect PIN. The " + map[string]string{"chats": "chat", "characters": "character", "worlds": "lorebook"}[k.kind] + " stays in the vault."} {
+			for _, want := range []string{reopened, action, "Incorrect PIN or passphrase. The " + map[string]string{"chats": "chat", "characters": "character", "worlds": "lorebook"}[k.kind] + " stays in the vault."} {
 				if !strings.Contains(body, want) {
 					t.Errorf("wrong-PIN response is missing %q", want)
 				}
