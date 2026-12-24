@@ -66,7 +66,7 @@ func (h CharacterHandlers) EditForm(w http.ResponseWriter, r *http.Request) {
 		// behind it is what that reveals. If it was the plain list, a
 		// single stray click "left the vault" with nothing actually
 		// hidden changing — just the wrong page sitting underneath.
-		v, err := loadVaultContents(h.DB)
+		v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

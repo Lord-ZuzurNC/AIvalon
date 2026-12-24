@@ -97,7 +97,7 @@ func TestVaultResetDeletesEverything(t *testing.T) {
 	if _, err := db.GetLorebook(f.db, bookID); err == nil {
 		t.Fatal("lorebook should be gone")
 	}
-	if _, err := db.GetSession(f.db, f.session); err == nil {
+	if _, err := db.GetSession(f.db, nil, f.session); err == nil {
 		t.Fatal("session should be gone")
 	}
 	if _, err := db.GetVaultPIN(f.db); err != db.ErrVaultNotConfigured {

@@ -35,7 +35,7 @@ func (h ChatHandlers) summarySession(w http.ResponseWriter, r *http.Request) (db
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), 400)
 		return db.Session{}, false
 	}
-	s, err := db.GetSession(h.DB, id)
+	s, err := db.GetSession(h.DB, h.textKey(r), id)
 	if err != nil {
 		http.Error(w, err.Error(), 404)
 		return s, false
@@ -104,7 +104,7 @@ func (h ChatHandlers) RebuildSummary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	job, err := h.rebuildJob(s)
+	job, err := h.rebuildJob(s, h.textKey(r))
 	if err != nil {
 		log.Printf("session %d: preparing summary: %v", s.ID, err)
 		http.Error(w, i18n.T(r.Context(), "chat.summary_failed"), 500)
@@ -130,10 +130,11 @@ type summaryJob struct {
 	budget, dropped int
 	language        string
 	rebuild         bool
+	key             []byte // vault text key, held only for the job's lifetime
 }
 
-func (h ChatHandlers) rebuildJob(s db.Session) (summaryJob, error) {
-	j := summaryJob{session: s, persona: h.resolvePersona(s), rebuild: true}
+func (h ChatHandlers) rebuildJob(s db.Session, key []byte) (summaryJob, error) {
+	j := summaryJob{session: s, persona: h.resolvePersona(s), rebuild: true, key: key}
 	settings, err := db.GetAppSettings(h.DB)
 	if err != nil {
 		return j, err
@@ -147,7 +148,7 @@ func (h ChatHandlers) rebuildJob(s db.Session) (summaryJob, error) {
 	if err != nil {
 		return j, err
 	}
-	j.history, err = db.ListMessages(h.DB, s.ID)
+	j.history, err = db.ListMessages(h.DB, j.key, s.ID)
 	if err != nil {
 		return j, err
 	}
@@ -195,7 +196,7 @@ var summaryLabel = regexp.MustCompile(`(?i)^\s*(?:\*\*)?(?:summary|résumé|stor
 func (j summaryJob) run(ctx context.Context, database *sql.DB) error {
 	// Start from the stored summary, not the reply-time snapshot: an earlier
 	// job may have saved since.
-	previous, err := db.GetSession(database, j.session.ID)
+	previous, err := db.GetSession(database, j.key, j.session.ID)
 	if err != nil {
 		return err
 	}
@@ -221,7 +222,7 @@ func (j summaryJob) run(ctx context.Context, database *sql.DB) error {
 		if !checkpoint {
 			return nil
 		}
-		saved, err := db.SaveSummary(database, previous, summary, until)
+		saved, err := db.SaveSummary(database, j.key, previous, summary, until)
 		if err != nil {
 			return err
 		}

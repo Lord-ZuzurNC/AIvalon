@@ -111,10 +111,10 @@ func TestVaultSharedListings(t *testing.T) {
 	if err := db.UpdateLorebookImagePath(f.db, f.lorebook, "uploads/vault/lorebooks/cover.png"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: "Vault chat excerpt"}); err != nil {
+	if _, err := db.CreateMessage(f.db, testVaultKey, db.ChatMessage{SessionID: f.session, Role: "user", Content: "Vault chat excerpt"}); err != nil {
 		t.Fatal(err)
 	}
-	cookie := unlockedCookie(t, gate)
+	cookie := unlockedCookieWithKey(t, gate, testVaultKey)
 	body := get(h.Show, "/vault?tab=worlds", nil, cookie).Body.String()
 	for _, marker := range []string{
 		`class="list-with-actions chat-list"`,

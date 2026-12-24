@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -18,6 +19,11 @@ type Session struct {
 	// Keep the exact stored JSON for optimistic updates during review.
 	gameStateJSON   string
 	suggestionsJSON string
+	// storedSummary is the summary as stored (maybe sealed, see
+	// vault_text.go), for SaveSummary's optimistic check; hasStored marks
+	// a Session read from the database.
+	storedSummary storedText
+	hasStored     bool
 
 	Summary             string
 	SummaryUntilID      int64
@@ -49,6 +55,33 @@ type ChatMessage struct {
 	AlternativeIndex int
 	Stopped          bool
 	FinishReason     string
+
+	// stored is Content as stored (maybe sealed). The optimistic
+	// "content = ?" checks compare it, not the plaintext.
+	stored    storedText
+	hasStored bool
+}
+
+func (m ChatMessage) storedContent() storedText {
+	if m.hasStored {
+		return m.stored
+	}
+	return plainStored(m.Content)
+}
+
+func (s Session) storedSummaryText() storedText {
+	if s.hasStored {
+		return s.storedSummary
+	}
+	return plainStored(s.Summary)
+}
+
+// open fills Content from the stored value scanned into m.stored.
+func (m *ChatMessage) open(key []byte) error {
+	m.hasStored = true
+	content, err := openText(key, fieldMessage, m.ID, m.stored)
+	m.Content = content
+	return err
 }
 
 // SessionPreview contains the list metadata for a session.
@@ -63,17 +96,20 @@ type SessionPreview struct {
 // ListSessions returns one page of non-vaulted sessions by latest activity.
 // Sessions without messages use their creation time. A negative limit returns all rows.
 func ListSessions(db *sql.DB, limit, offset int) ([]SessionPreview, error) {
-	return listSessionPreviews(db, false, limit, offset)
+	return listSessionPreviews(db, nil, false, limit, offset)
 }
 
-func ListVaultedSessionPreviews(db *sql.DB) ([]SessionPreview, error) {
-	return listSessionPreviews(db, true, -1, 0)
+// ListVaultedSessionPreviews opens titles and last messages with key. A
+// value it cannot open for lack of a key is shown empty; a wrong key or
+// a corrupted value fails the list.
+func ListVaultedSessionPreviews(db *sql.DB, key []byte) ([]SessionPreview, error) {
+	return listSessionPreviews(db, key, true, -1, 0)
 }
 
-func listSessionPreviews(db *sql.DB, vaulted bool, limit, offset int) ([]SessionPreview, error) {
+func listSessionPreviews(db *sql.DB, key []byte, vaulted bool, limit, offset int) ([]SessionPreview, error) {
 	rows, err := db.Query(`
 		SELECT s.id, s.title, s.backend_profile_id, COALESCE(s.persona_id, 0), COALESCE(s.lorebook_id, 0), s.is_vaulted,
-			COALESCE(cc.name, ''), COALESCE(cci.image_path, ''), COALESCE(m.content, ''), COALESCE(m.created_at, '')
+			COALESCE(cc.name, ''), COALESCE(cci.image_path, ''), COALESCE(m.id, 0), COALESCE(m.content, ''), COALESCE(m.created_at, '')
 		FROM sessions s
 		LEFT JOIN messages m ON m.id = (
 			SELECT id FROM messages WHERE session_id = s.id ORDER BY created_at DESC, id DESC LIMIT 1
@@ -93,8 +129,17 @@ func listSessionPreviews(db *sql.DB, vaulted bool, limit, offset int) ([]Session
 	var sessions []SessionPreview
 	for rows.Next() {
 		var s SessionPreview
-		if err := rows.Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.CharacterName, &s.CharacterImage, &s.LastMessage, &s.LastMessageAt); err != nil {
+		var lastID int64
+		var title, last storedText
+		if err := rows.Scan(&s.ID, &title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.CharacterName, &s.CharacterImage, &lastID, &last, &s.LastMessageAt); err != nil {
 			return nil, fmt.Errorf("scanning session: %w", err)
+		}
+		var err error
+		if s.Title, err = openText(key, fieldTitle, s.ID, title); err != nil && !errors.Is(err, ErrVaultKeyRequired) {
+			return nil, fmt.Errorf("opening session %d title: %w", s.ID, err)
+		}
+		if s.LastMessage, err = openText(key, fieldMessage, lastID, last); err != nil && !errors.Is(err, ErrVaultKeyRequired) {
+			return nil, fmt.Errorf("opening message %d: %w", lastID, err)
 		}
 		sessions = append(sessions, s)
 	}
@@ -110,12 +155,27 @@ func CountSessions(db *sql.DB) (int, error) {
 	return n, nil
 }
 
-func GetSession(db *sql.DB, id int64) (Session, error) {
+// GetSession opens a vaulted session's title and summary with key.
+// Without a key, sealed fields are left empty (the flags and ids that
+// vault checks need stay available); a wrong key is an error.
+func GetSession(db *sql.DB, key []byte, id int64) (Session, error) {
 	var s Session
+	var title storedText
 	err := db.QueryRow(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted, background_image_path, background_fit, COALESCE(image_preset_id, 0), summary, summary_until_id, summary_auto, game_state, game_state_suggest, game_state_suggestions FROM sessions WHERE id = ?`, id).
-		Scan(&s.ID, &s.Title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.BackgroundFit, &s.ImagePresetID, &s.Summary, &s.SummaryUntilID, &s.SummaryAuto, &s.gameStateJSON, &s.GameStateSuggest, &s.suggestionsJSON)
+		Scan(&s.ID, &title, &s.BackendProfileID, &s.PersonaID, &s.LorebookID, &s.IsVaulted, &s.BackgroundImagePath, &s.BackgroundFit, &s.ImagePresetID, &s.storedSummary, &s.SummaryUntilID, &s.SummaryAuto, &s.gameStateJSON, &s.GameStateSuggest, &s.suggestionsJSON)
 	if err == nil {
 		err = s.parseGameState()
+	}
+	if err == nil {
+		s.hasStored = true
+		if s.Title, err = openText(key, fieldTitle, s.ID, title); errors.Is(err, ErrVaultKeyRequired) {
+			err = nil
+		}
+	}
+	if err == nil {
+		if s.Summary, err = openText(key, fieldSummary, s.ID, s.storedSummary); errors.Is(err, ErrVaultKeyRequired) {
+			err = nil
+		}
 	}
 	if err != nil {
 		return Session{}, fmt.Errorf("getting session %d: %w", id, err)
@@ -123,11 +183,35 @@ func GetSession(db *sql.DB, id int64) (Session, error) {
 	return s, nil
 }
 
-func UpdateSessionSummary(db *sql.DB, id int64, text string) error {
-	if _, err := db.Exec(`UPDATE sessions SET summary = ? WHERE id = ?`, text, id); err != nil {
+func UpdateSessionSummary(db *sql.DB, key []byte, id int64, text string) error {
+	err := inTx(db, func(tx *sql.Tx) error {
+		k, err := sessionSealKey(tx, id, key)
+		if err != nil {
+			return err
+		}
+		stored, err := sealIf(k, fieldSummary, id, text)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE sessions SET summary = ? WHERE id = ?`, stored, id)
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("updating session %d summary: %w", id, err)
 	}
 	return nil
+}
+
+func inTx(db *sql.DB, fn func(*sql.Tx) error) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UpdateSessionBackground sets (or clears, with "") the wallpaper shown
@@ -168,7 +252,9 @@ func nullID(id int64) any {
 	return id
 }
 
-func CreateSession(db *sql.DB, s Session) (int64, error) {
+// CreateSession seals a vaulted session's title and summary with key,
+// and refuses (ErrVaultKeyRequired) to create one without it.
+func CreateSession(db *sql.DB, key []byte, s Session) (int64, error) {
 	var personaID, lorebookID any
 	if s.PersonaID != 0 {
 		personaID = s.PersonaID
@@ -176,14 +262,40 @@ func CreateSession(db *sql.DB, s Session) (int64, error) {
 	if s.LorebookID != 0 {
 		lorebookID = s.LorebookID
 	}
-	res, err := db.Exec(
-		`INSERT INTO sessions (title, backend_profile_id, persona_id, lorebook_id, is_vaulted, image_preset_id, summary, game_state, game_state_suggest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.Title, s.BackendProfileID, personaID, lorebookID, s.IsVaulted, nullID(s.ImagePresetID), s.Summary, s.GameState.stored(), s.GameStateSuggest,
-	)
+	if s.IsVaulted && len(key) != 32 {
+		return 0, fmt.Errorf("creating session: %w", ErrVaultKeyRequired)
+	}
+	title, summary := s.Title, s.Summary
+	if s.IsVaulted {
+		title, summary = "", "" // sealed below once the id exists, so plaintext never reaches the file
+	}
+	var id int64
+	err := inTx(db, func(tx *sql.Tx) error {
+		res, err := tx.Exec(
+			`INSERT INTO sessions (title, backend_profile_id, persona_id, lorebook_id, is_vaulted, image_preset_id, summary, game_state, game_state_suggest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			title, s.BackendProfileID, personaID, lorebookID, s.IsVaulted, nullID(s.ImagePresetID), summary, s.GameState.stored(), s.GameStateSuggest,
+		)
+		if err != nil {
+			return err
+		}
+		if id, err = res.LastInsertId(); err != nil || !s.IsVaulted {
+			return err
+		}
+		sealedTitle, err := sealText(key, fieldTitle, id, s.Title)
+		if err != nil {
+			return err
+		}
+		sealedSummary, err := sealText(key, fieldSummary, id, s.Summary)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE sessions SET title = ?, summary = ? WHERE id = ?`, sealedTitle, sealedSummary, id)
+		return err
+	})
 	if err != nil {
 		return 0, fmt.Errorf("creating session: %w", err)
 	}
-	return res.LastInsertId()
+	return id, nil
 }
 
 // DeleteSession relies on the schema's ON DELETE CASCADE (messages,
@@ -199,7 +311,9 @@ func DeleteSession(db *sql.DB, id int64) error {
 	return nil
 }
 
-func ListMessages(db *sql.DB, sessionID int64) ([]ChatMessage, error) {
+// ListMessages opens sealed contents with key; without it (or with a
+// wrong one) it fails rather than return ciphertext.
+func ListMessages(db *sql.DB, key []byte, sessionID int64) ([]ChatMessage, error) {
 	rows, err := db.Query(
 		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped, finish_reason FROM messages WHERE session_id = ? ORDER BY created_at, id`,
 		sessionID,
@@ -212,21 +326,38 @@ func ListMessages(db *sql.DB, sessionID int64) ([]ChatMessage, error) {
 	var messages []ChatMessage
 	for rows.Next() {
 		var m ChatMessage
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped, &m.FinishReason); err != nil {
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.stored, &m.ImagePath, &m.AlternativeIndex, &m.Stopped, &m.FinishReason); err != nil {
 			return nil, fmt.Errorf("scanning message: %w", err)
+		}
+		if err := m.open(key); err != nil {
+			return nil, fmt.Errorf("listing messages for session %d: %w", sessionID, err)
 		}
 		messages = append(messages, m)
 	}
 	return messages, rows.Err()
 }
 
-func CreateMessage(db *sql.DB, m ChatMessage) (int64, error) {
-	return createMessage(db, m)
+// CreateMessage seals the content when the session is vaulted (key
+// required, ErrVaultKeyRequired otherwise).
+func CreateMessage(db *sql.DB, key []byte, m ChatMessage) (int64, error) {
+	var id int64
+	err := inTx(db, func(tx *sql.Tx) error {
+		k, err := sessionSealKey(tx, m.SessionID, key)
+		if err != nil {
+			return err
+		}
+		id, err = insertMessage(tx, k, m)
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("creating message: %w", err)
+	}
+	return id, nil
 }
 
-func createMessage(db interface {
-	Exec(string, ...any) (sql.Result, error)
-}, m ChatMessage) (int64, error) {
+// insertMessage writes m, sealed under k when k is set. The row is
+// inserted empty first because the seal binds the message id.
+func insertMessage(tx querier, k []byte, m ChatMessage) (int64, error) {
 	var characterCardID, imagePath any
 	if m.CharacterCardID != 0 {
 		characterCardID = m.CharacterCardID
@@ -234,35 +365,67 @@ func createMessage(db interface {
 	if m.ImagePath != "" {
 		imagePath = m.ImagePath
 	}
-	res, err := db.Exec(
+	content := m.Content
+	if k != nil {
+		content = ""
+	}
+	res, err := tx.Exec(
 		`INSERT INTO messages (session_id, role, character_card_id, content, image_path, stopped, finish_reason) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		m.SessionID, m.Role, characterCardID, m.Content, imagePath, m.Stopped, m.FinishReason,
+		m.SessionID, m.Role, characterCardID, content, imagePath, m.Stopped, m.FinishReason,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("creating message: %w", err)
+		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil || k == nil {
+		return id, err
+	}
+	return id, sealMessageContent(tx, k, id, m.Content)
+}
+
+func sealMessageContent(tx querier, k []byte, id int64, plain string) error {
+	sealed, err := sealText(k, fieldMessage, id, plain)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE messages SET content = ? WHERE id = ?`, sealed, id)
+	return err
 }
 
 // CreateNarratorReply saves a reply only while its prompt is still the latest
 // message. A concurrent send, edit, or reply may have superseded the stream.
-func CreateNarratorReply(db *sql.DB, reply, prompt ChatMessage) (int64, error) {
-	res, err := db.Exec(`
+func CreateNarratorReply(db *sql.DB, key []byte, reply, prompt ChatMessage) (int64, error) {
+	var id int64
+	err := inTx(db, func(tx *sql.Tx) error {
+		k, err := sessionSealKey(tx, reply.SessionID, key)
+		if err != nil {
+			return err
+		}
+		content := reply.Content
+		if k != nil {
+			content = ""
+		}
+		res, err := tx.Exec(`
 		INSERT INTO messages (session_id, role, content, stopped, finish_reason)
 		SELECT session_id, 'narrator', ?, ?, ? FROM messages
 		WHERE id = ? AND session_id = ? AND role = ? AND content = ? AND alternative_idx = ?
 		  AND id = (SELECT id FROM messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
-		reply.Content, reply.Stopped, reply.FinishReason, prompt.ID, reply.SessionID, prompt.Role, prompt.Content, prompt.AlternativeIndex, reply.SessionID,
-	)
-	if err != nil {
-		return 0, fmt.Errorf("saving narrator reply: %w", err)
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return 0, err
-	} else if n == 0 {
-		return 0, fmt.Errorf("the conversation changed during generation")
-	}
-	return res.LastInsertId()
+			content, reply.Stopped, reply.FinishReason, prompt.ID, reply.SessionID, prompt.Role, prompt.storedContent(), prompt.AlternativeIndex, reply.SessionID,
+		)
+		if err != nil {
+			return fmt.Errorf("saving narrator reply: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return fmt.Errorf("the conversation changed during generation")
+		}
+		if id, err = res.LastInsertId(); err != nil || k == nil {
+			return err
+		}
+		return sealMessageContent(tx, k, id, reply.Content)
+	})
+	return id, err
 }
 
 // SetPromptStopped records whether the current unanswered turn was stopped.
@@ -270,18 +433,26 @@ func SetPromptStopped(db *sql.DB, prompt ChatMessage, stopped bool) error {
 	_, err := db.Exec(`UPDATE messages SET stopped = ?
 		WHERE id = ? AND session_id = ? AND role = 'user' AND content = ?
 		  AND id = (SELECT id FROM messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
-		stopped, prompt.ID, prompt.SessionID, prompt.Content, prompt.SessionID)
+		stopped, prompt.ID, prompt.SessionID, prompt.storedContent(), prompt.SessionID)
 	return err
 }
 
 // EditMessageAndDeleteLater edits the latest user turn and clears its replies atomically.
-func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content string) (bool, error) {
+func EditMessageAndDeleteLater(db *sql.DB, key []byte, sessionID, messageID int64, content string) (bool, error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
 
+	k, err := sessionSealKey(tx, sessionID, key)
+	if err != nil {
+		return false, err
+	}
+	stored, err := sealIf(k, fieldMessage, messageID, content)
+	if err != nil {
+		return false, err
+	}
 	var createdAt string
 	err = tx.QueryRow(`UPDATE messages AS target SET content = ?, stopped = 0
 		WHERE id = ? AND session_id = ? AND role = 'user' AND NOT EXISTS (
@@ -289,7 +460,7 @@ func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content s
 			WHERE later.session_id = target.session_id AND later.role = 'user'
 			  AND (later.created_at, later.id) > (target.created_at, target.id)
 		)
-		RETURNING created_at`, content, messageID, sessionID).Scan(&createdAt)
+		RETURNING created_at`, stored, messageID, sessionID).Scan(&createdAt)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -305,11 +476,14 @@ func EditMessageAndDeleteLater(db *sql.DB, sessionID, messageID int64, content s
 	return true, nil
 }
 
-func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {
+func GetMessage(db *sql.DB, key []byte, id int64) (ChatMessage, error) {
 	var m ChatMessage
 	err := db.QueryRow(
 		`SELECT id, session_id, role, COALESCE(character_card_id, 0), content, COALESCE(image_path, ''), alternative_idx, stopped, finish_reason FROM messages WHERE id = ?`, id,
-	).Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.Content, &m.ImagePath, &m.AlternativeIndex, &m.Stopped, &m.FinishReason)
+	).Scan(&m.ID, &m.SessionID, &m.Role, &m.CharacterCardID, &m.stored, &m.ImagePath, &m.AlternativeIndex, &m.Stopped, &m.FinishReason)
+	if err == nil {
+		err = m.open(key)
+	}
 	if err != nil {
 		return ChatMessage{}, fmt.Errorf("getting message %d: %w", id, err)
 	}
@@ -318,8 +492,23 @@ func GetMessage(db *sql.DB, id int64) (ChatMessage, error) {
 
 // UpdateMessageContent is Edit's write — see DeleteMessagesFrom for the
 // "and everything that followed is now stale" half of Edit.
-func UpdateMessageContent(db *sql.DB, id int64, content string) error {
-	_, err := db.Exec(`UPDATE messages SET content = ?, stopped = CASE WHEN role = 'user' THEN 0 ELSE stopped END, finish_reason = '' WHERE id = ?`, content, id)
+func UpdateMessageContent(db *sql.DB, key []byte, id int64, content string) error {
+	err := inTx(db, func(tx *sql.Tx) error {
+		var sessionID int64
+		if err := tx.QueryRow(`SELECT session_id FROM messages WHERE id = ?`, id).Scan(&sessionID); err != nil {
+			return err
+		}
+		k, err := sessionSealKey(tx, sessionID, key)
+		if err != nil {
+			return err
+		}
+		stored, err := sealIf(k, fieldMessage, id, content)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE messages SET content = ?, stopped = CASE WHEN role = 'user' THEN 0 ELSE stopped END, finish_reason = '' WHERE id = ?`, stored, id)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("updating message %d: %w", id, err)
 	}
@@ -365,28 +554,33 @@ func DeleteMessagesFrom(db *sql.DB, sessionID, fromMessageID int64) error {
 // of every message up to and including uptoMessageID — never the
 // original session's messages reused by reference, since further edits
 // in either session must not leak into the other. Returns the new
-// session's id so the handler can redirect straight into it.
-func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (int64, error) {
-	original, err := GetSession(db, sessionID)
+// session's id so the handler can redirect straight into it. A vaulted
+// session's copy is re-sealed under the new rows' ids, so key is
+// required for it (ErrVaultKeyRequired otherwise).
+func BranchSession(db *sql.DB, key []byte, sessionID, uptoMessageID int64, suffix string) (int64, error) {
+	original, err := GetSession(db, key, sessionID)
 	if err != nil {
 		return 0, err
+	}
+	if original.IsVaulted && len(key) != 32 {
+		return 0, ErrVaultKeyRequired
 	}
 	if uptoMessageID != 0 && original.SummaryUntilID >= uptoMessageID {
 		original.Summary = ""
 		original.SummaryUntilID = 0
 	}
-	newSessionID, err := copySessionShell(db, original, suffix)
+	messages, err := ListMessages(db, key, sessionID)
+	if err != nil {
+		return 0, fmt.Errorf("listing messages to branch: %w", err)
+	}
+	newSessionID, err := copySessionShell(db, key, original, suffix)
 	if err != nil {
 		return 0, err
 	}
 
-	messages, err := ListMessages(db, sessionID)
-	if err != nil {
-		return 0, fmt.Errorf("listing messages to branch: %w", err)
-	}
 	var until int64
 	for _, m := range messages {
-		copiedID, err := CreateMessage(db, ChatMessage{
+		copiedID, err := CreateMessage(db, key, ChatMessage{
 			SessionID:       newSessionID,
 			Role:            m.Role,
 			CharacterCardID: m.CharacterCardID,
@@ -417,13 +611,13 @@ func BranchSession(db *sql.DB, sessionID, uptoMessageID int64, suffix string) (i
 // plain full clone to branch off from (or just keep as a backup before
 // trying something risky in the original) rather than a specific-point
 // fork.
-func DuplicateSession(db *sql.DB, sessionID int64, suffix string) (int64, error) {
-	return BranchSession(db, sessionID, 0, suffix)
+func DuplicateSession(db *sql.DB, key []byte, sessionID int64, suffix string) (int64, error) {
+	return BranchSession(db, key, sessionID, 0, suffix)
 }
 
-func copySessionShell(db *sql.DB, original Session, suffix string) (int64, error) {
+func copySessionShell(db *sql.DB, key []byte, original Session, suffix string) (int64, error) {
 	sessionID := original.ID
-	newSessionID, err := CreateSession(db, Session{
+	newSessionID, err := CreateSession(db, key, Session{
 		// Even an earlier branch gets the latest state. There is no per-message state history.
 		GameState:        original.GameState,
 		GameStateSuggest: original.GameStateSuggest,
@@ -452,14 +646,28 @@ func copySessionShell(db *sql.DB, original Session, suffix string) (int64, error
 	return newSessionID, nil
 }
 
-// SaveSummary checks both fields because a manual edit keeps the same cutoff.
-func SaveSummary(db *sql.DB, previous Session, text string, until int64) (bool, error) {
-	result, err := db.Exec("UPDATE sessions SET summary=?, summary_until_id=? WHERE id=? AND summary=? AND summary_until_id=?", text, until, previous.ID, previous.Summary, previous.SummaryUntilID)
-	if err != nil {
-		return false, err
-	}
-	n, err := result.RowsAffected()
-	return n == 1, err
+// SaveSummary checks both fields because a manual edit keeps the same
+// cutoff. It seals text when the session is vaulted (key required).
+func SaveSummary(db *sql.DB, key []byte, previous Session, text string, until int64) (bool, error) {
+	var saved bool
+	err := inTx(db, func(tx *sql.Tx) error {
+		k, err := sessionSealKey(tx, previous.ID, key)
+		if err != nil {
+			return err
+		}
+		stored, err := sealIf(k, fieldSummary, previous.ID, text)
+		if err != nil {
+			return err
+		}
+		result, err := tx.Exec("UPDATE sessions SET summary=?, summary_until_id=? WHERE id=? AND summary=? AND summary_until_id=?", stored, until, previous.ID, previous.storedSummaryText(), previous.SummaryUntilID)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		saved = n == 1
+		return err
+	})
+	return saved, err
 }
 
 func SetSummaryAuto(db *sql.DB, id int64, auto bool) error {

@@ -92,7 +92,7 @@ func TestContinueReplyRoutes(t *testing.T) {
 			}
 			path := fmt.Sprintf("/chat/%d", id)
 			request(http.MethodGet, path+"/stream", nil)
-			messages, err := db.ListMessages(h.DB, id)
+			messages, err := db.ListMessages(h.DB, nil, id)
 			if err != nil || len(messages) != 2 {
 				t.Fatalf("initial generation: %+v, %v", messages, err)
 			}
@@ -101,7 +101,7 @@ func TestContinueReplyRoutes(t *testing.T) {
 				t.Fatalf("unexpected finish reason: %+v", first)
 			}
 			if tc.finish == "length" {
-				inactive, err := db.AppendReplyAlternative(h.DB, first, db.ChatMessage{Content: "An alternate reply.", FinishReason: "stop"})
+				inactive, err := db.AppendReplyAlternative(h.DB, nil, first, db.ChatMessage{Content: "An alternate reply.", FinishReason: "stop"})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -123,7 +123,7 @@ func TestContinueReplyRoutes(t *testing.T) {
 			if !strings.Contains(w.Body.String(), "data-saved-reply") || !strings.Contains(w.Body.String(), tc.want) {
 				t.Fatalf("continuation SSE: %s", w.Body.String())
 			}
-			messages, err = db.ListMessages(h.DB, id)
+			messages, err = db.ListMessages(h.DB, nil, id)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -266,6 +266,8 @@
   "vault.pin_mismatch": "Les deux codes PIN ne correspondent pas.",
   "vault.pin_rate_limit": "Trop de tentatives. Patientez un instant avant de réessayer.",
   "vault.pin_wrong": "Code PIN incorrect.",
+  "vault.text_key_required": "Ce contenu du coffre est chiffré. Verrouillez puis déverrouillez le coffre pour rétablir la clé de chiffrement, puis réessayez.",
+  "vault.text_key_mismatch": "Le code PIN est correct, mais sa clé de chiffrement n'ouvre pas le contenu du coffre. Rien n'a été modifié.",
   "vault.reset_pin_wrong": "Code PIN incorrect. Rien n’a été supprimé.",
   "vault.unhide_pin_wrong_chats": "Code PIN incorrect. La discussion reste dans le coffre.",
   "vault.unhide_pin_wrong_characters": "Code PIN incorrect. Le personnage reste dans le coffre.",

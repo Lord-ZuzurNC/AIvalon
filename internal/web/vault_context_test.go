@@ -67,7 +67,7 @@ func TestVignetteBadgeSplitsVisibleAndVaultedChats(t *testing.T) {
 	// f.session (visible) already uses cardA + lorebook; add one more
 	// visible and one vaulted session using both.
 	for _, vaulted := range []bool{false, true} {
-		id, err := db.CreateSession(f.db, db.Session{Title: "s", BackendProfileID: p, LorebookID: f.lorebook, IsVaulted: vaulted})
+		id, err := db.CreateSession(f.db, testVaultKey, db.Session{Title: "s", BackendProfileID: p, LorebookID: f.lorebook, IsVaulted: vaulted})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestVaultTabCreateMakesVaultedCharacterAndLorebook(t *testing.T) {
 	}
 
 	// The Vault page actually offers those "+" with vault=1 forms.
-	v, err := loadVaultContents(f.db)
+	v, err := loadVaultContents(f.db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestVaultChatCreatePickerMixesAndMarks(t *testing.T) {
 	plainBook, _ := db.CreateLorebook(f.db, db.Lorebook{Name: "Twin"})
 	hiddenBook, _ := db.CreateLorebook(f.db, db.Lorebook{Name: "Twin", IsVaulted: true})
 
-	v, err := loadVaultContents(f.db)
+	v, err := loadVaultContents(f.db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,8 +243,17 @@ func TestVaultChatCreatePickerMixesAndMarks(t *testing.T) {
 	r := httptest.NewRequest("POST", "/chat", strings.NewReader(fmt.Sprintf("title=Hidden+one&vault=1&backend_profile_id=%d&lorebook_id=%d&character_ids=%d", f.profileID(t), hiddenBook, hiddenCard)))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
-	ChatHandlers{DB: f.db, Gate: NewVaultGate()}.Create(w, r)
-	if n := f.count(t, `SELECT is_vaulted FROM sessions WHERE title = 'Hidden one'`); w.Code != http.StatusSeeOther || n != 1 {
+	gate := NewVaultGate()
+	r.AddCookie(unlockedCookieWithKey(t, gate, testVaultKey))
+	ChatHandlers{DB: f.db, Gate: gate}.Create(w, r)
+	// The title is sealed at rest: only the vault key reads it back.
+	if n := f.count(t, `SELECT COUNT(*) FROM sessions WHERE title = 'Hidden one'`); n != 0 {
+		t.Error("vaulted session title stored in plaintext")
+	}
+	if v, err := loadVaultContents(f.db, testVaultKey); err != nil || len(v.Sessions) != 1 || v.Sessions[0].Title != "Hidden one" {
+		t.Errorf("vaulted title does not open with the key: %+v, %v", v.Sessions, err)
+	}
+	if n := f.count(t, `SELECT is_vaulted FROM sessions WHERE typeof(title) = 'blob'`); w.Code != http.StatusSeeOther || n != 1 {
 		t.Errorf("vault chat create: status %d, is_vaulted=%d", w.Code, n)
 	}
 }

@@ -92,7 +92,7 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 			t.Fatalf("summary %+v returned %d", tc, w.Code)
 		}
 	}
-	if s, err := db.GetSession(h.DB, id); err != nil || s.Summary != strings.Repeat("é", 8000) {
+	if s, err := db.GetSession(h.DB, key, id); err != nil || s.Summary != strings.Repeat("é", 8000) {
 		t.Fatalf("summary persistence: %v", err)
 	}
 	if w := request(http.MethodPost, chatPath+"/summary", url.Values{"summary_until_id": {"0"}, "summary": {"A storm"}}, true, false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != vaultPath {
@@ -139,7 +139,7 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 	if w := request(http.MethodPost, chatPath+"/background", url.Values{"background_image_path": {""}}, true, true); w.Code != http.StatusNoContent {
 		t.Fatalf("clearing background returned %d", w.Code)
 	}
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, key, id)
 	if err != nil || session.BackgroundImagePath != "" {
 		t.Fatalf("background was not cleared: %+v, %v", session, err)
 	}

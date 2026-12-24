@@ -97,14 +97,14 @@ func TestStreamWorldReplyAbortsOnRunawayRepetition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessionID, err := db.CreateSession(sqlDB, db.Session{Title: "T", BackendProfileID: profileID})
+	sessionID, err := db.CreateSession(sqlDB, nil, db.Session{Title: "T", BackendProfileID: profileID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateMessage(sqlDB, db.ChatMessage{SessionID: sessionID, Role: "user", Content: "Go on."}); err != nil {
+	if _, err := db.CreateMessage(sqlDB, nil, db.ChatMessage{SessionID: sessionID, Role: "user", Content: "Go on."}); err != nil {
 		t.Fatal(err)
 	}
-	session, err := db.GetSession(sqlDB, sessionID)
+	session, err := db.GetSession(sqlDB, nil, sessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestStreamWorldReplyAbortsOnRunawayRepetition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	messages, err := db.ListMessages(sqlDB, sessionID)
+	messages, err := db.ListMessages(sqlDB, nil, sessionID)
 	if err != nil {
 		t.Fatal(err)
 	}

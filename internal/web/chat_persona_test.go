@@ -99,7 +99,7 @@ func TestChatStreamCutsPersonaDialogue(t *testing.T) {
 			if calls != len(tc.replies) || strings.Contains(w.Body.String(), "Dropped.") {
 				t.Fatalf("got %d calls and SSE %s", calls, w.Body.String())
 			}
-			messages, err := db.ListMessages(h.DB, id)
+			messages, err := db.ListMessages(h.DB, nil, id)
 			if err != nil {
 				t.Fatal(err)
 			}

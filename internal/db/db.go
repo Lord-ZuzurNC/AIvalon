@@ -36,7 +36,9 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("securing database file permissions: %w", err)
 	}
 
-	sqlDB, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	// secure_delete zeroes freed space, so plaintext replaced by vault
+	// ciphertext (see vault_text.go) does not linger in free pages.
+	sqlDB, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=secure_delete(1)")
 	if err != nil {
 		return nil, fmt.Errorf("opening database: %w", err)
 	}

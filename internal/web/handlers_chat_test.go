@@ -330,7 +330,7 @@ func TestChatCreate_DefaultImagePreset(t *testing.T) {
 	if err != nil || len(sessions) != 1 {
 		t.Fatalf("ListSessions: %v, %+v", err, sessions)
 	}
-	got, err := db.GetSession(sqlDB, sessions[0].ID)
+	got, err := db.GetSession(sqlDB, nil, sessions[0].ID)
 	if err != nil || got.ImagePresetID != preset {
 		t.Fatalf("session.ImagePresetID = %d, err = %v, want %d", got.ImagePresetID, err, preset)
 	}
@@ -356,11 +356,11 @@ func newReplyTestChat(t *testing.T, transport replyTestTransport) (ChatHandlers,
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessionID, err := db.CreateSession(sqlDB, db.Session{Title: "Test", BackendProfileID: profileID})
+	sessionID, err := db.CreateSession(sqlDB, nil, db.Session{Title: "Test", BackendProfileID: profileID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateMessage(sqlDB, db.ChatMessage{SessionID: sessionID, Role: "user", Content: "Go on."}); err != nil {
+	if _, err := db.CreateMessage(sqlDB, nil, db.ChatMessage{SessionID: sessionID, Role: "user", Content: "Go on."}); err != nil {
 		t.Fatal(err)
 	}
 	return NewChatHandlers(sqlDB, nil), sessionID
@@ -379,7 +379,7 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.Stream(w, r)
 	body := w.Body.String()
-	session, err := db.GetSession(h.DB, sessionID)
+	session, err := db.GetSession(h.DB, nil, sessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +391,7 @@ func TestChatStreamErrorIsTerminal(t *testing.T) {
 	if !strings.HasSuffix(body, "event: done\ndata: \n\n") || strings.Contains(body, "World:") {
 		t.Errorf("unexpected event framing: %s", body)
 	}
-	messages, err := db.ListMessages(h.DB, sessionID)
+	messages, err := db.ListMessages(h.DB, nil, sessionID)
 	if err != nil || len(messages) != 1 || messages[0].Role != "user" {
 		t.Fatalf("failed reply changed history: %v, %v", messages, err)
 	}
@@ -477,7 +477,7 @@ func TestChatReplyFailureSurvivesReloadUntilReplySucceeds(t *testing.T) {
 	}
 	fail = false
 	stream()
-	messages, err := db.ListMessages(h.DB, id)
+	messages, err := db.ListMessages(h.DB, nil, id)
 	if err != nil || len(messages) != 2 || messages[1].Role != "narrator" {
 		t.Fatalf("expected a stored reply, got %v, %v", messages, err)
 	}
@@ -506,7 +506,7 @@ func TestChatStopSavesOnlyNonemptyPartialReply(t *testing.T) {
 				body := fmt.Sprintf("data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", token)
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})
-			session, err := db.GetSession(h.DB, sessionID)
+			session, err := db.GetSession(h.DB, nil, sessionID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -514,7 +514,7 @@ func TestChatStopSavesOnlyNonemptyPartialReply(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			history, err := db.ListMessages(h.DB, sessionID)
+			history, err := db.ListMessages(h.DB, nil, sessionID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -522,7 +522,7 @@ func TestChatStopSavesOnlyNonemptyPartialReply(t *testing.T) {
 			var streamErr error
 			_, ok := h.streamWorldReply(r, httptest.NewRecorder(), session, profile, db.DefaultPersona, nil, history, nil, false,
 				func(string) { cancel() }, func(err error) { streamErr = err })
-			messages, err := db.ListMessages(h.DB, sessionID)
+			messages, err := db.ListMessages(h.DB, nil, sessionID)
 			if err != nil || streamErr != nil {
 				t.Fatalf("reading history: %v, stream error: %v", err, streamErr)
 			}
@@ -559,7 +559,7 @@ func TestPostComposerMessage(t *testing.T) {
 	if location := w.Header().Get("Location"); w.Code != http.StatusSeeOther || location != fmt.Sprintf("/chat/%d?reply=1&sent=1", f.session) {
 		t.Fatalf("composer response = %d, location %q", w.Code, location)
 	}
-	messages, err := db.ListMessages(f.db, f.session)
+	messages, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +574,7 @@ func TestSendRefusedWhileImageJobHoldsGPU(t *testing.T) {
 	if err := f.db.QueryRow("SELECT id FROM backend_profiles WHERE name = ?", "llama.cpp (local)").Scan(&profileID); err != nil {
 		t.Fatal(err)
 	}
-	sessionID, err := db.CreateSession(f.db, db.Session{Title: "Test", BackendProfileID: profileID})
+	sessionID, err := db.CreateSession(f.db, nil, db.Session{Title: "Test", BackendProfileID: profileID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +587,7 @@ func TestSendRefusedWhileImageJobHoldsGPU(t *testing.T) {
 	h := NewChatHandlers(f.db, nil)
 	w := postForm(h.PostMessage, sessionID, url.Values{"content": {"Go on."}, "composer": {"1"}})
 	const want = "An image is being generated. Your message can be sent once it is done."
-	messages, err := db.ListMessages(f.db, sessionID)
+	messages, err := db.ListMessages(f.db, nil, sessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -599,12 +599,12 @@ func TestSendRefusedWhileImageJobHoldsGPU(t *testing.T) {
 func TestRegenerateKeepsLatestAIMessage(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
-	messages, err := db.ListMessages(f.db, f.session)
+	messages, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
 	firstReply := messages[len(messages)-1].ID
-	newer, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: "next"})
+	newer, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "user", Content: "next"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +614,7 @@ func TestRegenerateKeepsLatestAIMessage(t *testing.T) {
 			t.Fatalf("regenerating message %d: status %d, want 400", id, w.Code)
 		}
 	}
-	latest, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "narrator", Content: "reply"})
+	latest, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "narrator", Content: "reply"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +622,7 @@ func TestRegenerateKeepsLatestAIMessage(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d?regenerate=%d", f.session, latest) {
 		t.Fatalf("regenerating latest AI reply: status %d, location %q", w.Code, w.Header().Get("Location"))
 	}
-	messages, err = db.ListMessages(f.db, f.session)
+	messages, err = db.ListMessages(f.db, nil, f.session)
 	if err != nil || len(messages) != 4 || messages[1].ID != firstReply || messages[2].ID != newer || messages[3].ID != latest || messages[3].Content != "reply" {
 		t.Fatalf("remaining messages: %+v, error %v", messages, err)
 	}
@@ -631,14 +631,14 @@ func TestRegenerateKeepsLatestAIMessage(t *testing.T) {
 func TestEditRegenerateOnlyAllowsLatestUserMessage(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
-	messages, err := db.ListMessages(f.db, f.session)
+	messages, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first := messages[0]
 	add := func(role string) int64 {
 		t.Helper()
-		id, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: role, Content: "new turn"})
+		id, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: role, Content: "new turn"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -654,21 +654,21 @@ func TestEditRegenerateOnlyAllowsLatestUserMessage(t *testing.T) {
 			t.Fatalf("editing earlier user message with mode %q: status %d, want 400", mode, w.Code)
 		}
 	}
-	got, err := db.ListMessages(f.db, f.session)
+	got, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil || len(got) != len(messages)+2 || got[0].Content != first.Content {
 		t.Fatalf("rejected edits changed history: %+v, error %v", got, err)
 	}
 	if w := edit(first.ID, "save"); w.Code != http.StatusSeeOther {
 		t.Fatalf("plain save of earlier user message: status %d", w.Code)
 	}
-	got, err = db.ListMessages(f.db, f.session)
+	got, err = db.ListMessages(f.db, nil, f.session)
 	if err != nil || len(got) != len(messages)+2 || got[0].Content != "revised" || got[len(got)-1].ID != reply {
 		t.Fatalf("plain save changed later history or failed to save: %+v, error %v", got, err)
 	}
 	if w := edit(latest, "regenerate"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d?reply=1", f.session) {
 		t.Fatalf("editing latest user message: status %d, location %q", w.Code, w.Header().Get("Location"))
 	}
-	got, err = db.ListMessages(f.db, f.session)
+	got, err = db.ListMessages(f.db, nil, f.session)
 	if err != nil || len(got) != len(messages)+1 || got[len(got)-1].ID != latest || got[len(got)-1].Content != "revised" {
 		t.Fatalf("latest edit should save the user turn and remove its reply: %+v, error %v", got, err)
 	}
@@ -679,11 +679,11 @@ func TestEditAIMessagePreservesLaterTurns(t *testing.T) {
 	h := ChatHandlers{DB: f.db}
 	for _, role := range []string{"character", "narrator"} {
 		t.Run(role, func(t *testing.T) {
-			id, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: role, Content: "old"})
+			id, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: role, Content: "old"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			later, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: "later"})
+			later, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "user", Content: "later"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -692,7 +692,7 @@ func TestEditAIMessagePreservesLaterTurns(t *testing.T) {
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("AI edit with regenerate: status %d, want 400", w.Code)
 			}
-			if m, err := db.GetMessage(f.db, id); err != nil || m.Content != "old" {
+			if m, err := db.GetMessage(f.db, nil, id); err != nil || m.Content != "old" {
 				t.Fatalf("AI message after rejected edit: %+v, error %v", m, err)
 			}
 			form.Set("mode", "save")
@@ -700,10 +700,10 @@ func TestEditAIMessagePreservesLaterTurns(t *testing.T) {
 			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d", f.session) {
 				t.Fatalf("AI plain edit: status %d, location %q", w.Code, w.Header().Get("Location"))
 			}
-			if m, err := db.GetMessage(f.db, id); err != nil || m.Content != "revised" || m.Role != role {
+			if m, err := db.GetMessage(f.db, nil, id); err != nil || m.Content != "revised" || m.Role != role {
 				t.Fatalf("saved AI message: %+v, error %v", m, err)
 			}
-			if _, err := db.GetMessage(f.db, later); err != nil {
+			if _, err := db.GetMessage(f.db, nil, later); err != nil {
 				t.Fatalf("later turn was lost: %v", err)
 			}
 		})
@@ -724,7 +724,7 @@ func chatMessagePost(handler http.HandlerFunc, sessionID, messageID int64, form 
 func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
-	session, err := db.GetSession(f.db, f.session)
+	session, err := db.GetSession(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -732,7 +732,7 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 		{Title: "Quiet session", BackendProfileID: session.BackendProfileID},
 		{Title: "Vault secret", BackendProfileID: session.BackendProfileID, IsVaulted: true},
 	} {
-		if _, err := db.CreateSession(f.db, candidate); err != nil {
+		if _, err := db.CreateSession(f.db, testVaultKey, candidate); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -775,11 +775,11 @@ func TestChatListShowsLatestActivityAndFirstCharacter(t *testing.T) {
 func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
-	latestUser, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: "next user turn"})
+	latestUser, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "user", Content: "next user turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	latest, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "narrator", Content: "latest"})
+	latest, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "narrator", Content: "latest"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -837,7 +837,7 @@ func TestChatPageMessageActionsAndImageControls(t *testing.T) {
 
 func TestChatShowUnansweredMessage(t *testing.T) {
 	h, id := newReplyTestChat(t, nil)
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, nil, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -938,7 +938,7 @@ func TestChatStreamMessageOptionsMatchReload(t *testing.T) {
 func TestDeleteMessageConfirmation(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
-	messages, err := db.ListMessages(f.db, f.session)
+	messages, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -949,7 +949,7 @@ func TestDeleteMessageConfirmation(t *testing.T) {
 		!strings.Contains(body, fmt.Sprintf(`href="/chat/%d" role="button" class="secondary" autofocus`, f.session)) {
 		t.Fatalf("unexpected confirmation, status %d", w.Code)
 	}
-	remaining, err := db.ListMessages(f.db, f.session)
+	remaining, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil || len(remaining) != len(messages) {
 		t.Fatalf("unconfirmed deletion changed the conversation: %v, %v", remaining, err)
 	}
@@ -957,7 +957,7 @@ func TestDeleteMessageConfirmation(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != fmt.Sprintf("/chat/%d", f.session) {
 		t.Fatalf("confirmed deletion returned %d, location %q", w.Code, w.Header().Get("Location"))
 	}
-	remaining, err = db.ListMessages(f.db, f.session)
+	remaining, err = db.ListMessages(f.db, nil, f.session)
 	if err != nil || len(remaining) != 0 {
 		t.Fatalf("confirmed deletion left messages: %v, %v", remaining, err)
 	}
@@ -984,7 +984,7 @@ func TestChatListDeleteOffersDialogAndFullPageFallback(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "all its messages") {
 		t.Errorf("unconfirmed deletion should render the full-page warning, got %d", w.Code)
 	}
-	if _, err := db.GetSession(f.db, f.session); err != nil {
+	if _, err := db.GetSession(f.db, nil, f.session); err != nil {
 		t.Fatalf("unconfirmed deletion must leave the session in place: %v", err)
 	}
 }
@@ -993,7 +993,7 @@ func TestChatMessageDeleteOffersPlainTextExcerpt(t *testing.T) {
 	f := newFixture(t)
 	h := ChatHandlers{DB: f.db}
 	content := "<b> Bonjour\n" + strings.Repeat("é", 130)
-	id, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "user", Content: content})
+	id, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "user", Content: content})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1024,7 +1024,7 @@ func TestDisplayMessages_NarratorNamedInSingleCharacterChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sqlDB.Close()
-	sessionID, err := db.CreateSession(sqlDB, db.Session{Title: "t", BackendProfileID: 1})
+	sessionID, err := db.CreateSession(sqlDB, nil, db.Session{Title: "t", BackendProfileID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

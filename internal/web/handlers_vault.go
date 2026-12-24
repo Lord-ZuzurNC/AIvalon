@@ -2,6 +2,7 @@ package web
 
 import (
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 	"sort"
@@ -169,6 +170,19 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 	// just means this browser's session can't decrypt vaulted files
 	// until a fresh, well-formed unlock.
 	encKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
+	// Seal any vaulted text still in plaintext, in one transaction. It
+	// first checks the key against text already sealed: a key that cannot
+	// open it is never granted, so it can never seal anything either.
+	if len(encKey) > 0 {
+		if err := db.SealVaultedText(h.DB, encKey); errors.Is(err, db.ErrVaultKeyMismatch) {
+			log.Printf("vault unlock: %v", err)
+			vaultAccessRetry(w, r, "vault.text_key_mismatch", stored.PINSalt, false)
+			return
+		} else if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
 	if err := h.Gate.grantUnlock(w, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -211,7 +225,7 @@ func (h VaultHandlers) finishVaultAccess(w http.ResponseWriter, r *http.Request,
 }
 
 func (h VaultHandlers) renderList(w http.ResponseWriter, r *http.Request, salt, tab string) {
-	v, err := loadVaultContents(h.DB)
+	v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -237,10 +251,12 @@ type VaultContents struct {
 	ImagePresets     []db.ImagePreset
 }
 
-func loadVaultContents(sqlDB *sql.DB) (VaultContents, error) {
+// key opens the vaulted sessions' titles and last messages; nil leaves
+// sealed ones blank.
+func loadVaultContents(sqlDB *sql.DB, key []byte) (VaultContents, error) {
 	var v VaultContents
 	var err error
-	if v.Sessions, err = db.ListVaultedSessionPreviews(sqlDB); err != nil {
+	if v.Sessions, err = db.ListVaultedSessionPreviews(sqlDB, key); err != nil {
 		return v, err
 	}
 	if v.Characters, err = db.ListVaultedCharacterCards(sqlDB); err != nil {
@@ -352,7 +368,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	pinHash := r.FormValue("pin_hash")
 	if pinHash == "" || !verifyHash(pinHash, stored.PINHash) {
 		h.Gate.recordFailure()
-		v, err := loadVaultContents(h.DB)
+		v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -362,7 +378,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Gate.recordSuccess()
 
-	v, err := loadVaultContents(h.DB)
+	v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -463,6 +479,12 @@ func (h VaultHandlers) MoveIn(w http.ResponseWriter, r *http.Request) {
 		if err := moveEntityImages(h.DB, key, kindKey, id, true); err != nil {
 			log.Printf("vault MoveIn %s/%d: encrypting image(s): %v", kindKey, id, err)
 		}
+		// Without a key the text stays plaintext until the next unlock seals it.
+		if kindKey == "chats" {
+			if err := db.SealSessionText(h.DB, key, id); err != nil {
+				log.Printf("vault MoveIn chats/%d: encrypting text: %v", id, err)
+			}
+		}
 	}
 	http.Redirect(w, r, kind.home, http.StatusSeeOther)
 }
@@ -508,7 +530,7 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 	pinHash := r.FormValue("pin_hash")
 	if pinHash == "" || !verifyHash(pinHash, stored.PINHash) {
 		h.Gate.recordFailure()
-		v, err := loadVaultContents(h.DB)
+		v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -521,7 +543,23 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		sessionVaultMoveMu.Lock()
 		defer sessionVaultMoveMu.Unlock()
 	}
-	if err := kind.set(h.DB, id, false); err != nil {
+	if kindKey == "chats" {
+		// Text is decrypted and the flag cleared in one transaction; any
+		// value that does not open aborts the move with nothing changed.
+		textKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
+		if textKey == nil {
+			textKey = vaultTextKey(h.Gate, r)
+		}
+		if err := db.MoveSessionOutOfVault(h.DB, textKey, id); err != nil {
+			if errors.Is(err, db.ErrVaultKeyRequired) || errors.Is(err, db.ErrVaultKeyMismatch) {
+				log.Printf("vault MoveOut chats/%d: %v", id, err)
+				http.Error(w, i18n.T(r.Context(), "vault.text_key_required"), http.StatusConflict)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else if err := kind.set(h.DB, id, false); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

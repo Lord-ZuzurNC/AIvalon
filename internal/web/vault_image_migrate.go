@@ -75,7 +75,7 @@ func moveEntityImages(sqlDB *sql.DB, key []byte, kindKey string, id int64, toVau
 }
 
 func moveSessionImages(sqlDB *sql.DB, key []byte, sessionID int64, toVaulted bool) error {
-	messages, err := db.ListMessages(sqlDB, sessionID)
+	messages, err := db.ListMessages(sqlDB, key, sessionID)
 	if err != nil {
 		return err
 	}

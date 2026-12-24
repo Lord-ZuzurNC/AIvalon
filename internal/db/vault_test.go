@@ -17,7 +17,7 @@ func TestVaultedCardsAndLorebooksHiddenFromBrowsingOnly(t *testing.T) {
 	hidden, _ := CreateCharacterCard(sqlDB, CharacterCard{Name: "Merlin"})
 	shownBook, _ := CreateLorebook(sqlDB, Lorebook{Name: "Camelot"})
 	hiddenBook, _ := CreateLorebook(sqlDB, Lorebook{Name: "Avalon"})
-	session, err := CreateSession(sqlDB, Session{Title: "Q", BackendProfileID: profile, LorebookID: hiddenBook})
+	session, err := CreateSession(sqlDB, nil, Session{Title: "Q", BackendProfileID: profile, LorebookID: hiddenBook})
 	if err != nil {
 		t.Fatal(err)
 	}

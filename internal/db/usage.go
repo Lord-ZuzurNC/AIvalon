@@ -39,7 +39,8 @@ func ListSessionsUsingCharacterCard(db *sql.DB, id int64) ([]SessionRef, error) 
 // entity deletes them too, so they must count — hiding them here would
 // let an "unused" delete silently wipe a vaulted chat.
 func listSessionsIn(db *sql.DB, idsSQL string, id int64) ([]SessionRef, error) {
-	rows, err := db.Query(`SELECT id, title, is_vaulted FROM sessions WHERE id IN (`+idsSQL+`) ORDER BY title COLLATE NOCASE, id`, id)
+	// A sealed (BLOB) title is never handed to a template.
+	rows, err := db.Query(`SELECT id, CASE WHEN typeof(title) = 'blob' THEN '' ELSE title END, is_vaulted FROM sessions WHERE id IN (`+idsSQL+`) ORDER BY title COLLATE NOCASE, id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("listing sessions using %d: %w", id, err)
 	}

@@ -96,7 +96,8 @@ func SetLorebookVaulted(db *sql.DB, id int64, vaulted bool) error {
 // ListVaultedSessions is the vault's own session list — the mirror of
 // ListSessions' "WHERE is_vaulted = 0" filter.
 func ListVaultedSessions(db *sql.DB) ([]Session, error) {
-	rows, err := db.Query(`SELECT id, title, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted FROM sessions WHERE is_vaulted = 1 ORDER BY created_at DESC`)
+	// Titles may be sealed; this list carries ids only, never ciphertext.
+	rows, err := db.Query(`SELECT id, CASE WHEN typeof(title) = 'blob' THEN '' ELSE title END, backend_profile_id, COALESCE(persona_id, 0), COALESCE(lorebook_id, 0), is_vaulted FROM sessions WHERE is_vaulted = 1 ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("listing vaulted sessions: %w", err)
 	}

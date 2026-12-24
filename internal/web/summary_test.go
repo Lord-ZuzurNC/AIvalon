@@ -30,11 +30,11 @@ func TestSummaryControls(t *testing.T) {
 	if w := post("/auto", "summary_auto=false"); w.Code != 204 {
 		t.Fatal(w)
 	}
-	s, err := db.GetSession(h.DB, id)
+	s, err := db.GetSession(h.DB, nil, id)
 	if err != nil || s.SummaryAuto {
 		t.Fatal(s, err)
 	}
-	if ok, err := db.SaveSummary(h.DB, s, "new", 1); err != nil || !ok {
+	if ok, err := db.SaveSummary(h.DB, nil, s, "new", 1); err != nil || !ok {
 		t.Fatal(err)
 	}
 	if w := post("", "summary_until_id=0&summary=old"); w.Code != 409 || !strings.Contains(w.Body.String(), "reload to see it") {
@@ -45,7 +45,7 @@ func TestSummaryControls(t *testing.T) {
 	if status.Code != 200 || strings.TrimSpace(status.Body.String()) != `{"running":false,"summary":"new","until":1}` {
 		t.Fatal(status)
 	}
-	if ok, err := db.SaveSummary(h.DB, s, "late", 2); err != nil || ok {
+	if ok, err := db.SaveSummary(h.DB, nil, s, "late", 2); err != nil || ok {
 		t.Fatal(ok, err)
 	}
 }
@@ -64,14 +64,14 @@ func TestSummaryJob(t *testing.T) {
 				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Summary: Updated\"}}]}\n\ndata: [DONE]\n\n")
 				return w.Result(), nil
 			})
-			s, _ := db.GetSession(h.DB, id)
+			s, _ := db.GetSession(h.DB, nil, id)
 			if !s.SummaryAuto {
 				t.Fatal("default off")
 			}
-			if ok, err := db.SaveSummary(h.DB, s, "Before", 1); err != nil || !ok {
+			if ok, err := db.SaveSummary(h.DB, nil, s, "Before", 1); err != nil || !ok {
 				t.Fatal(err)
 			}
-			s, _ = db.GetSession(h.DB, id)
+			s, _ = db.GetSession(h.DB, nil, id)
 			p, _ := db.GetBackendProfile(h.DB, s.BackendProfileID)
 			job := summaryJob{session: s, profile: p, persona: db.Persona{Name: "Sam"}, budget: 4000, language: "en", dropped: 2, history: []db.ChatMessage{{ID: 1, Content: "covered"}, {ID: 2, Role: "image"}, {ID: 3, Role: "user", Content: "event"}, {ID: 4, Content: "retained"}}}
 			if !h.startSummary(job) {
@@ -90,7 +90,7 @@ func TestSummaryJob(t *testing.T) {
 				t.Error("duplicate")
 			}
 			if edit {
-				if err := db.UpdateSessionSummary(h.DB, id, "manual"); err != nil {
+				if err := db.UpdateSessionSummary(h.DB, nil, id, "manual"); err != nil {
 					t.Error(err)
 				}
 			}
@@ -101,7 +101,7 @@ func TestSummaryJob(t *testing.T) {
 				}
 				time.Sleep(time.Millisecond)
 			}
-			got, err := db.GetSession(h.DB, id)
+			got, err := db.GetSession(h.DB, nil, id)
 			if err != nil || edit && (got.Summary != "manual" || got.SummaryUntilID != 1) || !edit && (got.Summary != "Before\n\nUpdated" || got.SummaryUntilID != 3) {
 				t.Fatal(got, err)
 			}
@@ -159,19 +159,19 @@ func testSavedReply(t *testing.T, backend string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.CreateSession(database, db.Session{Title: "test", BackendProfileID: pid})
+	id, err := db.CreateSession(database, nil, db.Session{Title: "test", BackendProfileID: pid})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, content := range []string{strings.Repeat("é", 1200), "Go on."} {
-		if _, err := db.CreateMessage(database, db.ChatMessage{SessionID: id, Role: "user", Content: content}); err != nil {
+		if _, err := db.CreateMessage(database, nil, db.ChatMessage{SessionID: id, Role: "user", Content: content}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	h := NewChatHandlers(database, nil)
-	s, _ := db.GetSession(database, id)
+	s, _ := db.GetSession(database, nil, id)
 	p, _ := db.GetBackendProfile(database, pid)
-	history, err := db.ListMessages(database, id)
+	history, err := db.ListMessages(database, nil, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func testSavedReply(t *testing.T, backend string) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	got, err := db.GetSession(database, id)
+	got, err := db.GetSession(database, nil, id)
 	if err != nil || !strings.HasPrefix(got.Summary, "A memory.") || got.SummaryUntilID != history[0].ID {
 		t.Fatal(got, err)
 	}

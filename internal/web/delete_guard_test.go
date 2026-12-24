@@ -47,14 +47,14 @@ func newFixture(t *testing.T) fixture {
 	f.unusedPersona = must(db.CreatePersona(sqlDB, db.Persona{Name: "Nobody"}))
 	f.unusedBook = must(db.CreateLorebook(sqlDB, db.Lorebook{Name: "Empty"}))
 	f.unusedCard = must(db.CreateCharacterCard(sqlDB, db.CharacterCard{Name: "Loner"}))
-	f.session = must(db.CreateSession(sqlDB, db.Session{Title: "The Quest", BackendProfileID: profile, PersonaID: f.persona, LorebookID: f.lorebook}))
+	f.session = must(db.CreateSession(sqlDB, nil, db.Session{Title: "The Quest", BackendProfileID: profile, PersonaID: f.persona, LorebookID: f.lorebook}))
 	for i, c := range []int64{f.cardA, f.cardB} {
 		if err := db.AttachCharacterToSession(sqlDB, f.session, c, i); err != nil {
 			t.Fatal(err)
 		}
 	}
-	must(db.CreateMessage(sqlDB, db.ChatMessage{SessionID: f.session, Role: "user", Content: "hi"}))
-	must(db.CreateMessage(sqlDB, db.ChatMessage{SessionID: f.session, Role: "character", CharacterCardID: f.cardA, Content: "hello"}))
+	must(db.CreateMessage(sqlDB, nil, db.ChatMessage{SessionID: f.session, Role: "user", Content: "hi"}))
+	must(db.CreateMessage(sqlDB, nil, db.ChatMessage{SessionID: f.session, Role: "character", CharacterCardID: f.cardA, Content: "hello"}))
 	return f
 }
 

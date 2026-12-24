@@ -159,7 +159,7 @@ func TestAttachCharacterToSession(t *testing.T) {
 	defer sqlDB.Close()
 
 	profileID, _ := CreateBackendProfile(sqlDB, BackendProfile{Name: "p", Kind: "llm", BaseURL: "http://x"})
-	sessionID, _ := CreateSession(sqlDB, Session{Title: "t", BackendProfileID: profileID})
+	sessionID, _ := CreateSession(sqlDB, nil, Session{Title: "t", BackendProfileID: profileID})
 	cardID, _ := CreateCharacterCard(sqlDB, CharacterCard{Name: "Merlin"})
 
 	if err := AttachCharacterToSession(sqlDB, sessionID, cardID, 0); err != nil {

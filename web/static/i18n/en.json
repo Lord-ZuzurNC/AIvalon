@@ -266,6 +266,8 @@
   "vault.pin_mismatch": "The two PINs do not match.",
   "vault.pin_rate_limit": "Too many attempts. Wait a moment before trying again.",
   "vault.pin_wrong": "Incorrect PIN.",
+  "vault.text_key_required": "This vault content is encrypted. Lock and unlock the vault again to restore the encryption key, then retry.",
+  "vault.text_key_mismatch": "The PIN is correct, but its encryption key does not open the vault content. Nothing was changed.",
   "vault.reset_pin_wrong": "Incorrect PIN. Nothing was deleted.",
   "vault.unhide_pin_wrong_chats": "Incorrect PIN. The chat stays in the vault.",
   "vault.unhide_pin_wrong_characters": "Incorrect PIN. The character stays in the vault.",

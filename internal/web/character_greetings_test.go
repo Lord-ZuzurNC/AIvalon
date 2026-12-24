@@ -65,8 +65,8 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 		t.Run(fmt.Sprintf("vaulted=%t", vaulted), func(t *testing.T) {
 			h, fixtureID := newReplyTestChat(t, nil)
 			h.Gate = NewVaultGate()
-			cookie := unlockedCookie(t, h.Gate)
-			fixture, err := db.GetSession(h.DB, fixtureID)
+			cookie := unlockedCookieWithKey(t, h.Gate, testVaultKey)
+			fixture, err := db.GetSession(h.DB, nil, fixtureID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -123,7 +123,11 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 				}
 			}
 			sessionForm := url.Values{"backend_profile_id": {fmt.Sprint(fixture.BackendProfileID)}, "character_ids": {fmt.Sprint(card.ID)}, "vault": {form.Get("vault")}}
-			w = postForm(h.Create, 0, sessionForm)
+			sessionCreate := httptest.NewRequest(http.MethodPost, "/chat", strings.NewReader(sessionForm.Encode()))
+			sessionCreate.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			sessionCreate.AddCookie(cookie)
+			w = httptest.NewRecorder()
+			h.Create(w, sessionCreate)
 			if w.Code != http.StatusSeeOther {
 				t.Fatalf("session create: %d %s", w.Code, w.Body)
 			}
@@ -133,7 +137,7 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			messages, err := db.ListMessages(h.DB, id)
+			messages, err := db.ListMessages(h.DB, testVaultKey, id)
 			initial, final := "Hello "+db.DefaultPersona.Name+"!", "See Merlin."
 			if vaulted {
 				initial, final = "Welcome!", "Farewell!"
@@ -148,6 +152,14 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 			var rows int
 			if err := h.DB.QueryRow("SELECT COUNT(*) FROM message_alternatives WHERE message_id = ?", mid).Scan(&rows); err != nil || rows != 3 {
 				t.Fatalf("greeting rows: %d, %v", rows, err)
+			}
+			wantSealed := 0
+			if vaulted {
+				wantSealed = 4 // the active greeting and its three alternatives
+			}
+			if err := h.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM messages WHERE id = ?1 AND typeof(content) = 'blob') +
+				(SELECT COUNT(*) FROM message_alternatives WHERE message_id = ?1 AND typeof(content) = 'blob')`, mid).Scan(&rows); err != nil || rows != wantSealed {
+				t.Fatalf("sealed greeting rows: %d, want %d, %v", rows, wantSealed, err)
 			}
 			show := h.Show
 			if vaulted {
@@ -168,7 +180,7 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != path+"?focus=alt-next#alt-next" {
 				t.Fatalf("selection: %d %s", w.Code, w.Header().Get("Location"))
 			}
-			message, err := db.GetMessage(h.DB, mid)
+			message, err := db.GetMessage(h.DB, testVaultKey, mid)
 			if err != nil || message.Content != final || message.AlternativeIndex != 2 {
 				t.Fatalf("selected: %+v, %v", message, err)
 			}
