@@ -5,6 +5,10 @@ server needed to be running: just this script, your passphrase (or the
 PIN of a vault created before passphrases), and the aivalon.db file (to
 read the non-secret salt).
 
+It decrypts vault FILES only. Vaulted chat text sealed inside
+aivalon.db (titles, summaries, messages) is not handled here: take the
+chat out of the vault in AIvalon to get it back as plaintext.
+
 Matches internal/web/vault_crypto.go exactly:
   - passphrase vault (salt "pbkdf2-sha256$<iterations>$<hex>"):
       master = PBKDF2-HMAC-SHA256(NFC(passphrase), salt, iterations, 32)

@@ -118,14 +118,17 @@ func (h ChatHandlers) GenerateImage(w http.ResponseWriter, r *http.Request) {
 	req.Save = func(img []byte, seed int64) error {
 		sessionVaultMoveMu.Lock()
 		defer sessionVaultMoveMu.Unlock()
-		current, err := db.GetSession(h.DB, session.ID)
+		current, err := db.GetSession(h.DB, h.textKey(r), session.ID)
 		if err != nil {
 			return err
 		}
 		if current.IsVaulted != session.IsVaulted {
 			return errors.New(i18n.T(r.Context(), "image.vault_status_changed"))
 		}
-		msgID, err := db.CreateMessage(h.DB, db.ChatMessage{
+		if current.IsVaulted && h.textKey(r) == nil {
+			return errors.New(i18n.T(r.Context(), "image.vault_key_required"))
+		}
+		msgID, err := db.CreateMessage(h.DB, h.textKey(r), db.ChatMessage{
 			SessionID: session.ID, Role: "image", Content: fmt.Sprintf("%s\n(seed %d)", description, seed),
 		})
 		if err != nil {
@@ -304,7 +307,7 @@ func (h ChatHandlers) imageSession(w http.ResponseWriter, r *http.Request) (db.S
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return db.Session{}, false
 	}
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, h.textKey(r), id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return db.Session{}, false

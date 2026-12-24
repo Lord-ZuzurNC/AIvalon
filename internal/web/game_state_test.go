@@ -105,7 +105,7 @@ func TestStateActions(t *testing.T) {
 	}
 	check := func(items, notes, pending int) {
 		t.Helper()
-		s, err := db.GetSession(h.DB, id)
+		s, err := db.GetSession(h.DB, nil, id)
 		if err != nil || len(s.GameState.Inventory) != items || len(s.GameState.Notes) != notes || len(s.GameStateSuggestions) != pending {
 			t.Fatal(s, err)
 		}
@@ -151,7 +151,7 @@ func TestStateAfterReply(t *testing.T) {
 			t.Fatal(body)
 		}
 		waitForSuggestions(t, h, id)
-		s, err := db.GetSession(h.DB, id)
+		s, err := db.GetSession(h.DB, nil, id)
 		if err != nil || (len(s.GameStateSuggestions) == 1) != on || len(s.GameState.Inventory) > 0 {
 			t.Fatal(s, err)
 		}
@@ -181,7 +181,7 @@ func TestSuggestNow(t *testing.T) {
 		return w.Result(), nil
 	})
 	for _, line := range []string{"one", "two", "three", "four"} {
-		if _, err := db.CreateMessage(h.DB, db.ChatMessage{SessionID: id, Role: "user", Content: line}); err != nil {
+		if _, err := db.CreateMessage(h.DB, nil, db.ChatMessage{SessionID: id, Role: "user", Content: line}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -276,7 +276,7 @@ func TestGameStateHTMXFragments(t *testing.T) {
 	require(body, `data-state-number>1</span>`, `name="version" value="`+suggestionVersion(changes[:1])+`"`)
 	request(http.MethodPost, "/auto", "enabled=true", http.StatusNoContent)
 	request(http.MethodPost, "/auto", "enabled=invalid", http.StatusBadRequest)
-	if s, err := db.GetSession(h.DB, id); err != nil || !s.GameStateSuggest || len(s.GameState.Notes) != 30 {
+	if s, err := db.GetSession(h.DB, nil, id); err != nil || !s.GameStateSuggest || len(s.GameState.Notes) != 30 {
 		t.Fatalf("auto setting or full state unexpectedly changed: %v, %v", s, err)
 	}
 }

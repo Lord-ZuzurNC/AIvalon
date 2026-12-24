@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -97,6 +98,10 @@ func writeTarGz(t *testing.T, path string, files map[string]string) {
 
 // Runs linux_install.sh offline: curl is a stub that copies fixtures, and the pins point at them.
 func TestLinuxInstallerVerifiesDownloads(t *testing.T) {
+	// Git Bash on Windows mangles PATH, so the curl stub could be bypassed for a real download.
+	if runtime.GOOS != "linux" {
+		t.Skip("linux_install.sh targets Linux")
+	}
 	for _, tool := range []string{"bash", "tar", "sha256sum", "find"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not available", tool)
@@ -155,7 +160,9 @@ func TestLinuxInstallerVerifiesDownloads(t *testing.T) {
 			t.Fatal(err)
 		}
 		run = func() ([]byte, error) {
-			cmd := exec.Command("bash", scriptPath)
+			// Refuse to start unless curl resolves to the stub: the test must never hit the network.
+			cmd := exec.Command("bash", "-c", `[ "$(command -v curl)" = "$1" ] || { echo "curl stub not first in PATH: $(command -v curl)" >&2; exit 97; }; exec bash "$2"`,
+				"guard", filepath.Join(bin, "curl"), scriptPath)
 			cmd.Stdin = strings.NewReader(install + "\nn\n")
 			cmd.Env = append(os.Environ(), "HOME="+home, "FIXTURES="+fixtures, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			return cmd.CombinedOutput()

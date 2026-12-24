@@ -106,7 +106,8 @@ func (h ChatHandlers) stateRunning(id int64) bool {
 	return ok
 }
 
-func (h ChatHandlers) startSuggestions(id int64) {
+// textKey is held only for the job's lifetime (see vault_text.go).
+func (h ChatHandlers) startSuggestions(id int64, textKey []byte) {
 	key := summaryKey{h.DB, id}
 	if _, busy := stateJobs.LoadOrStore(key, true); busy {
 		return
@@ -115,14 +116,14 @@ func (h ChatHandlers) startSuggestions(id int64) {
 		defer stateJobs.Delete(key)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		if err := h.suggestChanges(ctx, id); err != nil {
+		if err := h.suggestChanges(ctx, id, textKey); err != nil {
 			log.Printf("session %d: suggesting game state changes: %v", id, err)
 		}
 	}()
 }
 
-func (h ChatHandlers) suggestChanges(ctx context.Context, id int64) error {
-	s, err := db.GetSession(h.DB, id)
+func (h ChatHandlers) suggestChanges(ctx context.Context, id int64, textKey []byte) error {
+	s, err := db.GetSession(h.DB, textKey, id)
 	if err != nil {
 		return err
 	}
@@ -134,7 +135,7 @@ func (h ChatHandlers) suggestChanges(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	history, err := db.ListMessages(h.DB, id)
+	history, err := db.ListMessages(h.DB, textKey, id)
 	if err != nil {
 		return err
 	}
@@ -239,7 +240,7 @@ func (h ChatHandlers) stateStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "POST" {
-		h.startSuggestions(s.ID)
+		h.startSuggestions(s.ID, h.textKey(r))
 		running = true
 	}
 	w.Header().Set("Cache-Control", "no-store")

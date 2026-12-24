@@ -223,8 +223,10 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		session.ImagePresetID = presetID
 	}
 
-	id, err := db.CreateSession(h.DB, session)
-	if err != nil {
+	id, err := db.CreateSession(h.DB, h.textKey(r), session)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -258,7 +260,7 @@ func (h ChatHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(greetings) > 0 {
 		msg := db.ChatMessage{SessionID: id, Role: "character", CharacterCardID: firstCharacterID}
-		if err := db.CreateOpeningGreeting(h.DB, msg, greetings); err != nil {
+		if err := db.CreateOpeningGreeting(h.DB, h.textKey(r), msg, greetings); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -275,7 +277,7 @@ func chatURL(id int64, vaulted bool) string {
 }
 
 func (h ChatHandlers) sessionURL(id int64) string {
-	session, _ := db.GetSession(h.DB, id)
+	session, _ := db.GetSession(h.DB, nil, id)
 	return chatURL(id, session.IsVaulted)
 }
 
@@ -293,7 +295,9 @@ func (h ChatHandlers) Show(w http.ResponseWriter, r *http.Request) {
 
 func (h ChatHandlers) show(w http.ResponseWriter, r *http.Request, vaultRoute bool) {
 	session, messages, err := h.loadSession(r)
-	if err != nil {
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -465,7 +469,7 @@ func (h ChatHandlers) SetBackground(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, nil, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -547,7 +551,7 @@ func (h ChatHandlers) SetSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session.SummaryUntilID = until
-	saved, err := db.SaveSummary(h.DB, session, summary, until)
+	saved, err := db.SaveSummary(h.DB, h.textKey(r), session, summary, until)
 	if err == nil && !saved {
 		http.Error(w, i18n.T(r.Context(), "chat.summary_stale"), 409)
 		return
@@ -596,7 +600,7 @@ func resolveSessionCover(sessionID int64, characters []db.CharacterCard) session
 // direct URL, its Duplicate/Branch copies, and its message edits would
 // all still go through untouched.
 func (h ChatHandlers) vaultBlocks(r *http.Request, id int64) (bool, error) {
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, nil, id)
 	if err != nil {
 		return false, err
 	}
@@ -620,7 +624,7 @@ func (h ChatHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	// copy can point at the same file from a DIFFERENT session (see
 	// deleteWithSessions' own comment), so a path is only safe to
 	// remove from disk once nothing anywhere still references it.
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, h.textKey(r), id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -663,8 +667,10 @@ func (h ChatHandlers) Duplicate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "locked", http.StatusForbidden)
 		return
 	}
-	newID, err := db.DuplicateSession(h.DB, id, i18n.T(r.Context(), "chat.copy_suffix"))
-	if err != nil {
+	newID, err := db.DuplicateSession(h.DB, h.textKey(r), id, i18n.T(r.Context(), "chat.copy_suffix"))
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -677,7 +683,7 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, nil, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -705,7 +711,9 @@ func (h ChatHandlers) PostMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		defer release()
 	}
-	if _, err := db.CreateMessage(h.DB, db.ChatMessage{SessionID: id, Role: "user", Content: content}); err != nil {
+	if _, err := db.CreateMessage(h.DB, h.textKey(r), db.ChatMessage{SessionID: id, Role: "user", Content: content}); vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -737,7 +745,7 @@ func (h ChatHandlers) messageIDs(r *http.Request) (sessionID, messageID int64, e
 	} else if blocked {
 		return 0, 0, fmt.Errorf("session %d is locked", sessionID)
 	}
-	msg, err := db.GetMessage(h.DB, messageID)
+	msg, err := db.GetMessage(h.DB, h.textKey(r), messageID)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -841,7 +849,7 @@ func (h ChatHandlers) RegenerateMessage(w http.ResponseWriter, r *http.Request) 
 		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
-	messages, err := db.ListMessages(h.DB, sessionID)
+	messages, err := db.ListMessages(h.DB, h.textKey(r), sessionID)
 	if err != nil {
 		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
@@ -865,7 +873,7 @@ func (h ChatHandlers) SelectAlternative(w http.ResponseWriter, r *http.Request) 
 		h.chatActionError(w, r, "chat.alternative_unavailable", http.StatusBadRequest)
 		return
 	}
-	current, err := db.GetMessage(h.DB, messageID)
+	current, err := db.GetMessage(h.DB, h.textKey(r), messageID)
 	if err != nil {
 		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
@@ -919,7 +927,7 @@ func (h ChatHandlers) BranchMessage(w http.ResponseWriter, r *http.Request) {
 		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
-	newSessionID, err := db.BranchSession(h.DB, sessionID, messageID, i18n.T(r.Context(), "chat.branch_suffix"))
+	newSessionID, err := db.BranchSession(h.DB, h.textKey(r), sessionID, messageID, i18n.T(r.Context(), "chat.branch_suffix"))
 	if err != nil {
 		h.chatActionError(w, r, "chat.action_failed", http.StatusInternalServerError)
 		return
@@ -934,7 +942,7 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 		h.chatActionError(w, r, "chat.action_invalid_message", http.StatusBadRequest)
 		return
 	}
-	message, err := db.GetMessage(h.DB, messageID)
+	message, err := db.GetMessage(h.DB, h.textKey(r), messageID)
 	if err != nil || (message.Role != "user" && !isAIMessage(message.Role)) {
 		h.chatActionError(w, r, "chat.edit_invalid_message", http.StatusBadRequest)
 		return
@@ -948,10 +956,10 @@ func (h ChatHandlers) EditMessage(w http.ResponseWriter, r *http.Request) {
 	mode := r.FormValue("mode")
 	switch {
 	case mode == "save":
-		err = db.UpdateMessageContent(h.DB, messageID, content)
+		err = db.UpdateMessageContent(h.DB, h.textKey(r), messageID, content)
 	case message.Role == "user" && (mode == "" || mode == "regenerate"):
 		var edited bool
-		edited, err = db.EditMessageAndDeleteLater(h.DB, sessionID, messageID, content)
+		edited, err = db.EditMessageAndDeleteLater(h.DB, h.textKey(r), sessionID, messageID, content)
 		if err == nil && !edited {
 			h.chatActionError(w, r, "chat.edit_regenerate_latest_user_only", http.StatusBadRequest)
 			return
@@ -1037,7 +1045,9 @@ func (h ChatHandlers) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, messages, err := h.loadSession(r)
-	if err != nil {
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -1302,11 +1312,11 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 			emitError(errors.New("backend repeated the existing reply without continuing"))
 			return db.ChatMessage{}, false
 		}
-		msg, err = db.ExtendReply(h.DB, *replacement, msg)
+		msg, err = db.ExtendReply(h.DB, h.textKey(r), *replacement, msg)
 	} else if replacement != nil {
-		msg, err = db.AppendReplyAlternative(h.DB, *replacement, msg)
+		msg, err = db.AppendReplyAlternative(h.DB, h.textKey(r), *replacement, msg)
 	} else {
-		msg.ID, err = db.CreateNarratorReply(h.DB, msg, history[len(history)-1])
+		msg.ID, err = db.CreateNarratorReply(h.DB, h.textKey(r), msg, history[len(history)-1])
 	}
 	if err != nil {
 		if r.Context().Err() != nil {
@@ -1317,10 +1327,10 @@ func (h ChatHandlers) streamWorldReply(r *http.Request, w http.ResponseWriter, s
 	}
 	h.setReplyFailure(session.ID, chatReplyFailure{})
 	if session.GameStateSuggest && !msg.Stopped {
-		h.startSuggestions(session.ID)
+		h.startSuggestions(session.ID, h.textKey(r))
 	}
 	if session.SummaryAuto && dropped > 0 && !msg.Stopped {
-		h.startSummary(summaryJob{session: session, profile: profile, persona: persona, characters: characters, history: history, dropped: dropped, budget: budget, language: settings.Language})
+		h.startSummary(summaryJob{session: session, profile: profile, persona: persona, characters: characters, history: history, dropped: dropped, budget: budget, language: settings.Language, key: h.textKey(r)})
 	}
 	return msg, true
 }
@@ -1384,11 +1394,11 @@ func (h ChatHandlers) loadSession(r *http.Request) (db.Session, []db.ChatMessage
 	if err != nil {
 		return db.Session{}, nil, errors.New(i18n.T(r.Context(), "common.invalid_id"))
 	}
-	session, err := db.GetSession(h.DB, id)
+	session, err := db.GetSession(h.DB, h.textKey(r), id)
 	if err != nil {
 		return db.Session{}, nil, err
 	}
-	messages, err := db.ListMessages(h.DB, id)
+	messages, err := db.ListMessages(h.DB, h.textKey(r), id)
 	if err != nil {
 		return db.Session{}, nil, err
 	}

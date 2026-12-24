@@ -129,6 +129,15 @@ func (g *VaultGate) revokeUnlock(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: vaultCookieName, Value: "", Path: "/", MaxAge: -1})
 }
 
+// revokeAllUnlocks forgets every token and enc key (other tabs, other
+// browsers), then clears this browser's cookie.
+func (g *VaultGate) revokeAllUnlocks(w http.ResponseWriter) {
+	g.mu.Lock()
+	clear(g.tokens)
+	g.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: vaultCookieName, Value: "", Path: "/", MaxAge: -1})
+}
+
 // lockedOut reports whether too many recent failures are still being
 // penalized, and if so how much longer.
 func (g *VaultGate) lockedOut() (bool, time.Duration) {

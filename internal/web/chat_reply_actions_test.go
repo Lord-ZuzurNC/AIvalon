@@ -90,7 +90,7 @@ func TestRegeneratedReplyCanBeSelectedEditedAndDeleted(t *testing.T) {
 		const tokens = "data: {\"choices\":[{\"delta\":{\"content\":\"New reply.\\nUser: Dropped.\"}}]}\n\n"
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tokens))}, nil
 	})
-	messageID, err := db.CreateMessage(h.DB, db.ChatMessage{SessionID: id, Role: "narrator", Content: "Original reply."})
+	messageID, err := db.CreateMessage(h.DB, nil, db.ChatMessage{SessionID: id, Role: "narrator", Content: "Original reply."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestRegeneratedReplyCanBeSelectedEditedAndDeleted(t *testing.T) {
 	}
 	assertActive := func(content string) {
 		t.Helper()
-		m, err := db.GetMessage(h.DB, messageID)
+		m, err := db.GetMessage(h.DB, nil, messageID)
 		if err != nil || m.Content != content {
 			t.Fatalf("active reply = %q, err = %v, want %q", m.Content, err, content)
 		}

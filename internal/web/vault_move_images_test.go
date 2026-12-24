@@ -237,7 +237,7 @@ func TestMoveInMoveOutSessionGeneratedImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	msgID, err := db.CreateMessage(f.db, db.ChatMessage{SessionID: f.session, Role: "image", Content: "a castle"})
+	msgID, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "image", Content: "a castle"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestMoveInMoveOutSessionGeneratedImage(t *testing.T) {
 	moveInReq.AddCookie(unlockedWithKey)
 	vh.MoveIn(httptest.NewRecorder(), moveInReq)
 
-	messages, err := db.ListMessages(f.db, f.session)
+	messages, err := db.ListMessages(f.db, key, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}

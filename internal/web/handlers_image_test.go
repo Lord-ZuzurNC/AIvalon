@@ -101,7 +101,7 @@ func TestGenerateImageEndToEnd(t *testing.T) {
 		t.Fatalf("HX-Redirect = %q, body: %s", got, w.Body.String())
 	}
 
-	messages, err := db.ListMessages(f.db, f.session)
+	messages, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestGenerateImageEndToEnd(t *testing.T) {
 
 	// The next ordinary message lands after the image.
 	postForm(h.PostMessage, f.session, url.Values{"content": {"what a view"}})
-	messages, _ = db.ListMessages(f.db, f.session)
+	messages, _ = db.ListMessages(f.db, nil, f.session)
 	n := len(messages)
 	if messages[n-2].ID != img.ID || messages[n-1].Role != "user" || messages[n-1].Content != "what a view" {
 		t.Fatalf("order wrong — want …, image, user; got %+v", messages[n-2:])
@@ -713,7 +713,7 @@ func TestGenerateStartsJobFromReviewForm(t *testing.T) {
 	if got := received().Prompt; got != want {
 		t.Fatalf("prompt = %q, want %q", got, want)
 	}
-	messages, err := db.ListMessages(f.db, f.session)
+	messages, err := db.ListMessages(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -929,12 +929,12 @@ func TestDemoModeRefusesGenerate(t *testing.T) {
 
 func TestCancelImageOnlyInterruptsItsSession(t *testing.T) {
 	f := newFixture(t)
-	session, err := db.GetSession(f.db, f.session)
+	session, err := db.GetSession(f.db, nil, f.session)
 	if err != nil {
 		t.Fatal(err)
 	}
 	session.Title = "Another chat"
-	other, err := db.CreateSession(f.db, session)
+	other, err := db.CreateSession(f.db, nil, session)
 	if err != nil {
 		t.Fatal(err)
 	}

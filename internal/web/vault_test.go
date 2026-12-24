@@ -219,7 +219,7 @@ func TestVaultPageTabsListEachKind(t *testing.T) {
 	db.SetSessionVaulted(f.db, f.session, true)
 	db.SetCharacterCardVaulted(f.db, f.cardA, true)
 	db.SetLorebookVaulted(f.db, f.lorebook, true)
-	v, err := loadVaultContents(f.db)
+	v, err := loadVaultContents(f.db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestNavMarksExactlyTheRightSection(t *testing.T) {
 		}
 	}
 	// The vault list page (post-unlock) too.
-	v, _ := loadVaultContents(f.db)
+	v, _ := loadVaultContents(f.db, nil)
 	var b strings.Builder
 	VaultListPage(v, "salt").Render(t.Context(), &b)
 	if m := activeNavRe.FindAllStringSubmatch(b.String(), -1); len(m) != 1 || m[0][1] != "/vault" {

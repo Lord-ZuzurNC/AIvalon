@@ -2,8 +2,12 @@ package web
 
 import (
 	"database/sql"
+	"errors"
+	"io/fs"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"sync"
@@ -141,8 +145,12 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// The new vault's key is known right away, so files saved before the
-	// first real unlock are already encrypted.
+	// Text vaulted before the vault existed is sealed now, before any
+	// token is granted. The new vault's key is known right away, so files
+	// saved before the first real unlock are already encrypted.
+	if !h.sealVaultedText(w, r, encKey, salt) {
+		return
+	}
 	if err := h.Gate.grantUnlock(w, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -160,6 +168,10 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if vaultNeedsSecureRequest(r, stored) {
+		vaultAccessRetry(w, r, "vault.insecure_context", stored.PINSalt, false)
+		return
+	}
 	if locked, _ := h.Gate.lockedOut(); locked {
 		vaultAccessRetry(w, r, "vault.pin_rate_limit", stored.PINSalt, false)
 		return
@@ -172,6 +184,11 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Gate.recordSuccess()
+	// Seal any vaulted text still in plaintext, in one transaction, before
+	// the token exists (see sealVaultedText).
+	if !h.sealVaultedText(w, r, encKey, stored.PINSalt) {
+		return
+	}
 	if err := h.Gate.grantUnlock(w, encKey); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -191,6 +208,28 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 	h.finishVaultAccess(w, r, stored.PINSalt)
 }
 
+// sealVaultedText seals every plaintext vaulted text with a key about to
+// be granted, in one transaction, and answers the request itself when
+// that fails. It first checks the key against text already sealed: a key
+// that cannot open it is never granted, so it never seals anything
+// either. No key (a legacy PIN unlock without enc_key_hash) seals nothing.
+func (h VaultHandlers) sealVaultedText(w http.ResponseWriter, r *http.Request, encKey []byte, salt string) bool {
+	if len(encKey) == 0 {
+		return true
+	}
+	err := db.SealVaultedText(h.DB, encKey)
+	if errors.Is(err, db.ErrVaultKeyMismatch) {
+		log.Printf("vault unlock: %v", err)
+		vaultAccessRetry(w, r, "vault.text_key_mismatch", salt, false)
+		return false
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return false
+	}
+	return true
+}
+
 // vaultProof checks a vault form against the stored secret and returns
 // the encryption key it carried. enc_key_hash (vault.templ's
 // vaultPinHashScript) is the AES key for vaulted files — decoded here,
@@ -200,12 +239,21 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 // A legacy PIN vault checks pin_hash; a malformed key there only means
 // this session can't decrypt vaulted files until a well-formed unlock.
 func vaultProof(r *http.Request, stored db.VaultPIN) ([]byte, bool) {
+	if vaultNeedsSecureRequest(r, stored) {
+		return nil, false
+	}
 	encKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
 	if vaultUsesPassphrase(stored.PINSalt) {
 		return encKey, encKey != nil && verifyHash(vaultVerifier(encKey), stored.PINHash)
 	}
 	pinHash := r.FormValue("pin_hash")
 	return encKey, pinHash != "" && verifyHash(pinHash, stored.PINHash)
+}
+
+// vaultNeedsSecureRequest: a passphrase vault's key only travels over
+// HTTPS or loopback, same rule as Setup. Legacy PIN vaults are unchanged.
+func vaultNeedsSecureRequest(r *http.Request, stored db.VaultPIN) bool {
+	return vaultUsesPassphrase(stored.PINSalt) && !vaultSecureRequest(r)
 }
 
 func vaultAccessRetry(w http.ResponseWriter, r *http.Request, key, salt string, setup bool) {
@@ -231,7 +279,7 @@ func (h VaultHandlers) finishVaultAccess(w http.ResponseWriter, r *http.Request,
 }
 
 func (h VaultHandlers) renderList(w http.ResponseWriter, r *http.Request, salt, tab string) {
-	v, err := loadVaultContents(h.DB)
+	v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -257,10 +305,12 @@ type VaultContents struct {
 	ImagePresets     []db.ImagePreset
 }
 
-func loadVaultContents(sqlDB *sql.DB) (VaultContents, error) {
+// key opens the vaulted sessions' titles and last messages; nil leaves
+// sealed ones blank.
+func loadVaultContents(sqlDB *sql.DB, key []byte) (VaultContents, error) {
 	var v VaultContents
 	var err error
-	if v.Sessions, err = db.ListVaultedSessionPreviews(sqlDB); err != nil {
+	if v.Sessions, err = db.ListVaultedSessionPreviews(sqlDB, key); err != nil {
 		return v, err
 	}
 	if v.Characters, err = db.ListVaultedCharacterCards(sqlDB); err != nil {
@@ -364,6 +414,10 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if vaultNeedsSecureRequest(r, stored) {
+		http.Error(w, i18n.T(r.Context(), "vault.insecure_context"), http.StatusForbidden)
+		return
+	}
 	if locked, _ := h.Gate.lockedOut(); locked {
 		http.Error(w, i18n.T(r.Context(), "vault.pin_rate_limit"), http.StatusTooManyRequests)
 		return
@@ -371,7 +425,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	if _, ok := vaultProof(r, stored); !ok {
 		h.Gate.recordFailure()
-		v, err := loadVaultContents(h.DB)
+		v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -381,10 +435,23 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Gate.recordSuccess()
 
-	v, err := loadVaultContents(h.DB)
+	v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	// Every tab and browser loses access now, even if the reset stops
+	// halfway below; the secret itself is only dropped once nothing is left.
+	h.Gate.revokeAllUnlocks(w)
+
+	// Any failure keeps the vault secret: deleting it while encrypted
+	// content survives would lose that content's key for good.
+	failed := false
+	remove := func(p string) {
+		if err := removeVaultFile(p); err != nil {
+			log.Printf("vault reset: removing %s: %v", p, err)
+			failed = true
+		}
 	}
 
 	// Characters and lorebooks first: deleting either one already
@@ -399,53 +466,93 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	for _, c := range v.Characters {
 		images, err := db.ListCharacterCardImages(h.DB, c.ID)
 		if err != nil {
+			// Without the list its image files could not be removed.
 			log.Printf("vault reset: listing images for character %d: %v", c.ID, err)
+			failed = true
+			continue
 		}
 		orphaned, err := db.DeleteCharacterCard(h.DB, c.ID)
 		if err != nil {
 			log.Printf("vault reset: deleting character %d: %v", c.ID, err)
+			failed = true
 			continue
 		}
 		for _, img := range images {
-			removeUploadedFile(img.ImagePath)
+			remove(img.ImagePath)
 		}
 		for _, p := range orphaned {
-			removeUploadedFile(p)
+			remove(p)
 		}
 	}
 	for _, bk := range v.Lorebooks {
 		orphaned, err := db.DeleteLorebook(h.DB, bk.ID)
 		if err != nil {
 			log.Printf("vault reset: deleting lorebook %d: %v", bk.ID, err)
+			failed = true
 			continue
 		}
-		removeUploadedFile(bk.ImagePath)
+		remove(bk.ImagePath)
 		for _, p := range orphaned {
-			removeUploadedFile(p)
+			remove(p)
 		}
 	}
 	for _, s := range v.Sessions {
 		candidates, err := db.ImagePathsForSession(h.DB, s.ID)
 		if err != nil {
 			log.Printf("vault reset: listing images for session %d: %v", s.ID, err)
+			failed = true
+			continue
 		}
 		if err := db.DeleteSession(h.DB, s.ID); err != nil {
 			log.Printf("vault reset: deleting session %d: %v", s.ID, err)
+			failed = true
 			continue
 		}
-		if orphaned, err := db.OrphanedImagePaths(h.DB, candidates); err == nil {
-			for _, p := range orphaned {
-				removeUploadedFile(p)
-			}
+		orphaned, err := db.OrphanedImagePaths(h.DB, candidates)
+		if err != nil {
+			log.Printf("vault reset: finding orphaned images for session %d: %v", s.ID, err)
+			failed = true
+		}
+		for _, p := range orphaned {
+			remove(p)
 		}
 	}
 
-	if err := db.DeleteVault(h.DB); err != nil {
+	if failed {
+		http.Error(w, i18n.T(r.Context(), "vault.reset_incomplete"), http.StatusInternalServerError)
+		return
+	}
+	// One statement, so an item hidden or text sealed meanwhile (MoveIn
+	// needs no PIN) keeps the secret instead of racing a separate check.
+	res, err := h.DB.Exec(`DELETE FROM vault WHERE id = 1
+		AND NOT EXISTS (SELECT 1 FROM sessions WHERE is_vaulted = 1 OR typeof(title) = 'blob' OR typeof(summary) = 'blob')
+		AND NOT EXISTS (SELECT 1 FROM character_cards WHERE is_vaulted = 1)
+		AND NOT EXISTS (SELECT 1 FROM lorebooks WHERE is_vaulted = 1)
+		AND NOT EXISTS (SELECT 1 FROM messages WHERE typeof(content) = 'blob')
+		AND NOT EXISTS (SELECT 1 FROM message_alternatives WHERE typeof(content) = 'blob')`)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.Gate.revokeUnlock(w, r)
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		log.Printf("vault reset: hidden or encrypted content remains, vault secret kept")
+		http.Error(w, i18n.T(r.Context(), "vault.reset_incomplete"), http.StatusConflict)
+		return
+	}
 	http.Redirect(w, r, "/chat", http.StatusSeeOther)
+}
+
+// removeVaultFile is removeUploadedFile with its error kept: Reset must
+// know whether a (possibly encrypted) file really went away.
+func removeVaultFile(relPath string) error {
+	if relPath == "" {
+		return nil
+	}
+	err := os.Remove(filepath.Join("web", "static", stripQuery(relPath)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // MoveIn hides a session/character/lorebook in the vault — no PIN needed going in, per
@@ -481,6 +588,12 @@ func (h VaultHandlers) MoveIn(w http.ResponseWriter, r *http.Request) {
 	if key, ok := h.Gate.EncKey(r); ok {
 		if err := moveEntityImages(h.DB, key, kindKey, id, true); err != nil {
 			log.Printf("vault MoveIn %s/%d: encrypting image(s): %v", kindKey, id, err)
+		}
+		// Without a key the text stays plaintext until the next unlock seals it.
+		if kindKey == "chats" {
+			if err := db.SealSessionText(h.DB, key, id); err != nil {
+				log.Printf("vault MoveIn chats/%d: encrypting text: %v", id, err)
+			}
 		}
 	}
 	http.Redirect(w, r, kind.home, http.StatusSeeOther)
@@ -519,6 +632,10 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if vaultNeedsSecureRequest(r, stored) {
+		http.Error(w, i18n.T(r.Context(), "vault.insecure_context"), http.StatusForbidden)
+		return
+	}
 	if locked, _ := h.Gate.lockedOut(); locked {
 		http.Error(w, i18n.T(r.Context(), "vault.pin_rate_limit"), http.StatusTooManyRequests)
 		return
@@ -527,7 +644,7 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 	encKey, ok := vaultProof(r, stored)
 	if !ok {
 		h.Gate.recordFailure()
-		v, err := loadVaultContents(h.DB)
+		v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -540,7 +657,23 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		sessionVaultMoveMu.Lock()
 		defer sessionVaultMoveMu.Unlock()
 	}
-	if err := kind.set(h.DB, id, false); err != nil {
+	if kindKey == "chats" {
+		// Text is decrypted and the flag cleared in one transaction; any
+		// value that does not open aborts the move with nothing changed.
+		textKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
+		if textKey == nil {
+			textKey = vaultTextKey(h.Gate, r)
+		}
+		if err := db.MoveSessionOutOfVault(h.DB, textKey, id); err != nil {
+			if errors.Is(err, db.ErrVaultKeyRequired) || errors.Is(err, db.ErrVaultKeyMismatch) {
+				log.Printf("vault MoveOut chats/%d: %v", id, err)
+				http.Error(w, i18n.T(r.Context(), "vault.text_key_required"), http.StatusConflict)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else if err := kind.set(h.DB, id, false); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
