@@ -11,7 +11,7 @@ Vous choisissez les personnages et jouez votre propre rôle, et l’IA joue le l
 
 - Fonctionne sur votre ordinateur, sans compte ni service en ligne obligatoire.
 - Importez des personnages tout prêts ou créez les vôtres.
-- Générez des images de scènes et cachez vos contenus privés derrière un code PIN.
+- Générez des images de scènes et cachez vos contenus privés derrière une phrase de passe.
 
 ## Installation
 
@@ -65,7 +65,7 @@ Les captures montrent l’interface en anglais.
 - **Décrire votre univers** avec des grimoires (lorebooks, World Info) partagés entre les discussions. Un grimoire intégré à une fiche est extrait automatiquement.
 - **Jouer votre propre rôle** avec un **persona**. L’IA joue les **personnages**.
 - **Générer des images** à partir d’une scène. Installez ComfyUI et un modèle recommandé depuis **Réglages → Image**, ou utilisez un backend AUTOMATIC1111/Forge existant.
-- **Cacher du contenu dans le Coffre.** Un code PIN masque des discussions, personnages et grimoires dans l’application. Leurs images sont chiffrées sur le disque en AES-256-GCM, mais pas leurs textes (voir [Vos données et le réseau](#vos-données-et-le-réseau)).
+- **Cacher du contenu dans le Coffre.** Une phrase de passe masque des discussions, personnages et grimoires dans l’application (les coffres créés avant les phrases de passe gardent leur code PIN). Leurs images sont chiffrées sur le disque en AES-256-GCM avec une clé dérivée par PBKDF2, mais pas leurs textes. La phrase de passe ne quitte jamais le navigateur : un coffre à phrase de passe ne fonctionne donc que sur `http://127.0.0.1` ou en HTTPS, pas en HTTP clair sur le réseau local. Une phrase de passe perdue ne peut pas être récupérée par AIvalon. `scripts/vault_decrypt.py` déchiffre les images hors de l’application (voir [Vos données et le réseau](#vos-données-et-le-réseau)).
 - **Comparer des modèles dans AIrena**, le banc d’essai de jeu de rôle intégré.
 - **Changer la langue de l’interface** (anglais ou français) avec le badge de la barre latérale. Le modèle reçoit aussi la consigne de répondre dans cette langue.
 

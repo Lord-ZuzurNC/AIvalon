@@ -9,7 +9,10 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
-// vaultPinHashScript hashes a PIN client-side (SHA-256 of salt+pin) before any <form class="pin-form"> on the page
+// vaultPinHashScript hashes a PIN client-side (SHA-256 of salt+pin), or
+// derives a passphrase's key and verifier with WebCrypto PBKDF2 when the
+// salt names it (secure context only, never a fallback that would send
+// the passphrase), before any <form class="pin-form"> on the page
 // ever submits — so a glance at the browser's own DevTools Network tab
 // during unlock shows a hash, not the raw digits (Lord caught this: the
 // payload used to carry "pin: 564546" in the clear). The salt itself
@@ -22,7 +25,7 @@ import (
 // informational — see db.VaultPIN.Digits — never a security boundary,
 // since nothing server-side actually gates on it).
 templ vaultPinHashScript() {
-	<script data-hash-error={ i18n.T(ctx, "vault.hash_failed") }>
+	<script data-hash-error={ i18n.T(ctx, "vault.hash_failed") } data-insecure-error={ i18n.T(ctx, "vault.insecure_context") }>
 		(function () {
 			// SHA-256 (FIPS 180-4) for browsers without Web Crypto on plain HTTP.
 			function sha256Fallback(bytes) {
@@ -89,6 +92,22 @@ templ vaultPinHashScript() {
 				return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 			}
 
+			const toHex = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, "0")).join("");
+
+			// Mirrors the scheme documented above vaultKDFPrefix in vault_crypto.go.
+			async function aivalonVaultKeys(subtle, passphrase, salt, iterations) {
+				const text = new TextEncoder();
+				const base = await subtle.importKey("raw", text.encode(passphrase), "PBKDF2", false, ["deriveBits"]);
+				const master = await subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: text.encode(salt), iterations }, base, 256);
+				const mac = await subtle.importKey("raw", master, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+				const enc = new Uint8Array(await subtle.sign("HMAC", mac, text.encode("aivalon-vault-enc")));
+				const domain = text.encode("aivalon-vault-verifier:");
+				const tagged = new Uint8Array(domain.length + enc.length);
+				tagged.set(domain);
+				tagged.set(enc, domain.length);
+				return { verifier: toHex(await subtle.digest("SHA-256", tagged)), enc: toHex(enc) };
+			}
+
 			const script = document.currentScript;
 			const scope = script.closest("[data-pin-scope]") || document;
 			scope.querySelectorAll("form.pin-form").forEach(function (form) {
@@ -104,8 +123,22 @@ templ vaultPinHashScript() {
 					try {
 						const salt = form.elements.salt.value;
 						const firstLen = pinInputs[0]?.value.length || 0;
+						const kdf = /^pbkdf2-sha256\$(\d+)\$/.exec(salt);
+						const subtle = globalThis.crypto?.subtle;
 						for (const pin of pinInputs) {
 							const value = pin.value;
+							if (kdf) {
+								// Never send a passphrase: no secure context, no submit.
+								if (!window.isSecureContext || !subtle) {
+									throw Object.assign(new Error("insecure context"), { vaultMessage: script.dataset.insecureError });
+								}
+								const keys = await aivalonVaultKeys(subtle, value.normalize("NFC"), salt, Number(kdf[1]));
+								form.elements[pin.dataset.hashField].value = keys.verifier;
+								if (pin.dataset.encHashField) {
+									form.elements[pin.dataset.encHashField].value = keys.enc;
+								}
+								continue;
+							}
 							form.elements[pin.dataset.hashField].value = await aivalonSha256Hex(salt + value);
 							// Domain-separate the encryption key from the authentication hash.
 							if (pin.dataset.encHashField) {
@@ -131,9 +164,9 @@ templ vaultPinHashScript() {
 							form.submit();
 							navigating = true;
 						}
-					} catch {
+					} catch (err) {
 						if (dialog) delete dialog.dataset.submitted;
-						errorSlot.textContent = script.dataset.hashError;
+						errorSlot.textContent = err?.vaultMessage || script.dataset.hashError;
 					} finally {
 						if (!navigating) delete form.dataset.pending;
 						if (ajax && dialog?.open && form.contains(document.activeElement)) {
@@ -293,6 +326,40 @@ templ pinPad(hashField, placeholder string, showCancel bool, errMsg, encHashFiel
 	</div>
 }
 
+// vaultSecretInput keeps the PIN pad for legacy PIN vaults and asks for
+// the passphrase on every vault created since (see vaultKDFIterationsOf).
+templ vaultSecretInput(salt, hashField, label string, showCancel bool, errMsg, encHashField string) {
+	if !vaultUsesPassphrase(salt) {
+		@pinPad(hashField, label, showCancel, errMsg, encHashField)
+	} else {
+		<div class="vault-passphrase">
+			if errMsg != "" {
+				@modalError(errMsg)
+			}
+			<label>
+				{ i18n.T(ctx, "vault.passphrase_placeholder") }
+				<input
+					type="password"
+					maxlength="1024"
+					data-pin
+					data-hash-field={ hashField }
+					if encHashField != "" {
+						data-enc-hash-field={ encHashField }
+					}
+					autocomplete="current-password"
+					required="required"
+					autofocus
+					aria-label={ label }
+				/>
+			</label>
+			<button type="submit">{ i18n.T(ctx, "vault.validate") }</button>
+			if showCancel {
+				<button type="button" class="pin-pad-cancel" data-close-dialog>{ i18n.T(ctx, "common.cancel") }</button>
+			}
+		</div>
+	}
+}
+
 // lockIcon is a small closed-padlock SVG, colored like the app's other
 // destructive/guarded actions (the same red as .danger buttons) — sits
 // next to the "Vault" heading as the "lock it back up now" button,
@@ -345,24 +412,24 @@ templ vaultAccessDialog(errMsg, salt string, setup, ajax bool) {
 						<input type="hidden" name="salt" value={ salt }/>
 						<input type="hidden" name="pin_hash"/>
 						<input type="hidden" name="confirm_hash"/>
-						<input type="hidden" name="digits"/>
+						<input type="hidden" name="enc_key_hash"/>
 						<label>
-							{ i18n.T(ctx, "vault.pin_label") }
-							<input type="password" inputmode="numeric" maxlength="8" pattern="[0-9]{4}(?:[0-9]{2}){0,2}" data-pin data-hash-field="pin_hash" autocomplete="new-password" required="required"/>
+							{ i18n.T(ctx, "vault.passphrase_label") }
+							<input type="password" minlength="12" maxlength="1024" data-pin data-hash-field="pin_hash" data-enc-hash-field="enc_key_hash" autocomplete="new-password" required="required"/>
 						</label>
 						<label>
-							{ i18n.T(ctx, "vault.confirm_pin_label") }
-							<input type="password" inputmode="numeric" maxlength="8" pattern="[0-9]{4}(?:[0-9]{2}){0,2}" data-pin data-hash-field="confirm_hash" autocomplete="new-password" required="required"/>
+							{ i18n.T(ctx, "vault.confirm_passphrase_label") }
+							<input type="password" minlength="12" maxlength="1024" data-pin data-hash-field="confirm_hash" autocomplete="new-password" required="required"/>
 						</label>
 						@vaultAccessErrorSlot(errMsg)
-						<button type="submit">{ i18n.T(ctx, "vault.set_pin_submit") }</button>
+						<button type="submit">{ i18n.T(ctx, "vault.set_passphrase_submit") }</button>
 					</form>
 				} else {
 					<form method="post" action="/vault/unlock" class="pin-form" data-pin-ajax?={ ajax }>
 						<input type="hidden" name="salt" value={ salt }/>
 						<input type="hidden" name="pin_hash"/>
 						<input type="hidden" name="enc_key_hash"/>
-						@pinPad("pin_hash", i18n.T(ctx, "vault.pin_placeholder"), false, "", "enc_key_hash")
+						@vaultSecretInput(salt, "pin_hash", i18n.T(ctx, "vault.pin_placeholder"), false, "", "enc_key_hash")
 						@vaultAccessErrorSlot(errMsg)
 					</form>
 				}
@@ -470,11 +537,12 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 				@templ.Raw(i18n.T(ctx, "vault.reset_warning_html"))
 				<input type="hidden" name="salt" value={ salt }/>
 				<input type="hidden" name="pin_hash"/>
+				<input type="hidden" name="enc_key_hash"/>
 				@vaultAccessErrorSlot("")
 				if errKind == "reset" {
-					@pinPad("pin_hash", i18n.T(ctx, "vault.pin_to_delete"), true, errMsg, "")
+					@vaultSecretInput(salt, "pin_hash", i18n.T(ctx, "vault.pin_to_delete"), true, errMsg, "enc_key_hash")
 				} else {
-					@pinPad("pin_hash", i18n.T(ctx, "vault.pin_to_delete"), true, "", "")
+					@vaultSecretInput(salt, "pin_hash", i18n.T(ctx, "vault.pin_to_delete"), true, "", "enc_key_hash")
 				}
 			</form>
 		</dialog>
@@ -549,7 +617,7 @@ templ vaultUnhideDialog(salt, errMsg, errKind string, errID int64) {
 			if errID != 0 {
 				<div data-unhide-error={ action }>@modalError(errMsg)</div>
 			}
-			@pinPad("pin_hash", label, true, "", "enc_key_hash")
+			@vaultSecretInput(salt, "pin_hash", label, true, "", "enc_key_hash")
 		</form>
 	</dialog>
 }

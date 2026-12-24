@@ -144,6 +144,7 @@ func TestVaultNavPINModal(t *testing.T) {
 	}
 	postPIN := func(handler http.HandlerFunc, path, form string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form))
+		r.RemoteAddr = "127.0.0.1:50000"
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set("HX-Request", "true")
 		w := httptest.NewRecorder()
@@ -153,10 +154,10 @@ func TestVaultNavPINModal(t *testing.T) {
 	if body := getModal("/vault").Body.String(); !strings.Contains(body, `action="/vault/setup"`) || strings.Contains(body, "<!DOCTYPE") {
 		t.Fatal("expected a setup modal fragment")
 	}
-	if w := postPIN(h.Setup, "/vault/setup", "digits=4&salt=salt&pin_hash=hash&confirm_hash=other"); !strings.Contains(w.Body.String(), `role="alert"`) {
+	if w := postPIN(h.Setup, "/vault/setup", testSetupForm("ab", "ef")); !strings.Contains(w.Body.String(), `role="alert"`) {
 		t.Fatal("expected a setup retry fragment")
 	}
-	if w := postPIN(h.Setup, "/vault/setup", "digits=4&salt=salt&pin_hash=hash&confirm_hash=hash"); w.Header().Get("HX-Redirect") != "/vault?tab=chats" {
+	if w := postPIN(h.Setup, "/vault/setup", testSetupForm("ab", "ab")); w.Header().Get("HX-Redirect") != "/vault?tab=chats" {
 		t.Fatal("expected setup to redirect to the vault")
 	}
 	if body := getModal("/vault").Body.String(); !strings.Contains(body, `action="/vault/unlock"`) || strings.Contains(body, "<!DOCTYPE") {
@@ -165,7 +166,7 @@ func TestVaultNavPINModal(t *testing.T) {
 	if w := postPIN(h.Unlock, "/vault/unlock", "pin_hash=other"); !strings.Contains(w.Body.String(), `role="alert"`) {
 		t.Fatal("expected an unlock retry fragment")
 	}
-	if w := postPIN(h.Unlock, "/vault/unlock", "pin_hash=hash"); w.Header().Get("HX-Redirect") != "/vault?tab=chats" {
+	if w := postPIN(h.Unlock, "/vault/unlock", "enc_key_hash="+strings.Repeat("ab", 32)); w.Header().Get("HX-Redirect") != "/vault?tab=chats" {
 		t.Fatal("expected unlock to redirect to the vault")
 	}
 }
