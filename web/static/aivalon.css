@@ -877,6 +877,18 @@ dialog::backdrop {
 	pointer-events: none;
 }
 
+/* A long name grew the label past the card top and under the ⋮ button;
+   cap it at four lines, the link's title carries the full name. */
+.vignette-card-link .vignette-label > span {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	line-clamp: 4;
+	overflow: hidden;
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
 .vignette-card > .options-menu {
 	position: absolute;
 	top: 0.4rem;
@@ -2578,6 +2590,13 @@ body.chat-screen main {
 		gap: 0.6rem;
 	}
 
+	/* At ~6rem a 1rem bold name fits about one syllable per line. */
+	.vignette-card-link .vignette-label {
+		padding: 0.4rem 0.5rem;
+		font-size: 0.8rem;
+		line-height: 1.2;
+	}
+
 	/* PageHeaderWithViewAndCreate's right-hand group (import/view
 	   toggle/create) can wrap under the title rather than forcing
 	   it to shrink or overflow next to a long page title. */
@@ -3133,14 +3152,16 @@ body.chat-screen main {
 		display: inline;
 	}
 
+	/* Every dialog, not only #session-modal: the character and world
+	   forms had a 16px Close button and 16px-tall Image summaries. */
 	.composer-hint button,
-	#session-modal > article > header button[rel="prev"],
-	#session-modal .session-modal-body > details > summary {
+	dialog > article > header button[rel="prev"],
+	dialog details > summary {
 		min-width: 44px;
 		min-height: 44px;
 	}
 
-	#session-modal .session-modal-body > details > summary {
+	dialog details > summary {
 		align-content: center;
 	}
 }
@@ -3276,4 +3297,57 @@ body.chat-screen main {
 }
 .arena-reply {
 	white-space: pre-wrap;
+}
+
+/* Forced colors (Windows contrast themes) replace every background and
+   border color, so states drawn only with a fill or a border tint vanish.
+   Restate them with system colors. */
+@media (forced-colors: active) {
+	/* !important: the icon-rail variants set a transparent background with higher specificity. */
+	body > #site-sidebar nav a[aria-current="page"] {
+		forced-color-adjust: none;
+		background: SelectedItem !important;
+		color: SelectedItemText !important;
+	}
+
+	/* Transparent borders become visible here, so every tab would look selected. */
+	.tab-btn {
+		border-bottom-color: Canvas;
+	}
+
+	.tab-btn[aria-selected="true"] {
+		border-bottom-color: Highlight;
+		border-bottom-width: 3px;
+	}
+
+	.chat-count-vaulted {
+		border-style: dashed;
+	}
+
+	/* Same glyph in both states; give each a distinct shape. */
+	.ping-dot > [aria-hidden="true"] {
+		display: none;
+	}
+
+	.ping-dot.ping-ok::before {
+		content: "✓";
+	}
+
+	.ping-dot.ping-down::before {
+		content: "✕";
+	}
+
+	.loading-dots span,
+	.arena-bar > div {
+		forced-color-adjust: none;
+		background: CanvasText;
+	}
+
+	.arena-bar {
+		border: 1px solid CanvasText;
+	}
+
+	.chat-bubbles .message {
+		border: 1px solid CanvasText;
+	}
 }

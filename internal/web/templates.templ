@@ -552,7 +552,7 @@ templ libraryDialogHeader(title, titleID string) {
 
 templ vignetteCard(id int64, href, imagePath, name, deleteAction string, vaultAction MenuAction, chatCount, vaultedCount int, lorebook bool) {
 	<div class="vignette-card" data-search-name={ name }>
-		<a href={ templ.URL(href) } class="vignette-card-link" if lorebook {
+		<a href={ templ.URL(href) } class="vignette-card-link" title={ name } if lorebook {
 			hx-get={ href }
 			hx-target="#lorebook-detail-modal"
 			aria-haspopup="dialog"
