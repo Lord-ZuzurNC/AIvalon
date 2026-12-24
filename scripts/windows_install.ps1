@@ -21,9 +21,9 @@ $ModelUrl      = "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/reso
 # The AIvalon archive itself isn't a GitHub Release asset -- it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever windows_install.ps1 version is running.
-$AivalonTag = 'v0.5.1b'
+$AivalonTag = 'v0.5.2-beta.1'
 # SHA-256 of dist/aivalon-windows-x64.zip at $AivalonTag; TestInstallerPins checks it against dist/.
-$AivalonSha256 = 'e04d073b8bef47b18d4e58918fc39ac46dc21cc9afb29c301f60744bf7253f07'
+$AivalonSha256 = 'f9001934327a87b81ae5a0c4037a17a19b07ad23aa59bd1122e8e7841cc1dfec'
 $AivalonUrl = "https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AivalonTag/dist/aivalon-windows-x64.zip"
 
 function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }

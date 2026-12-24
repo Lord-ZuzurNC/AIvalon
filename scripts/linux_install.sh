@@ -19,9 +19,9 @@ MODEL_URL="https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/$MO
 # The AIvalon archive itself isn't a GitHub Release asset — it's committed
 # straight into the repo's /dist/ and served via raw.githubusercontent.com,
 # pinned to this tag so it matches whatever linux_install.sh version is running.
-AIVALON_TAG="v0.5.1b"
+AIVALON_TAG="v0.5.2-beta.1"
 # SHA-256 of dist/aivalon-linux-x64.tar.gz at $AIVALON_TAG; TestInstallerPins checks it against dist/.
-AIVALON_SHA256="5b3d2bf6655f1667ad1a51004c53a0e3b5ea5938e9317b29630ee65ece72647e"
+AIVALON_SHA256="c83ffdf5a05c0782aeca9b5acaa1a00f052452f64ae33e30cc96f8bbacae116b"
 AIVALON_URL="https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$AIVALON_TAG/dist/aivalon-linux-x64.tar.gz"
 
 step() { printf '\n==> %s\n' "$*"; }

@@ -7,7 +7,7 @@
 AIvalon lets you play interactive stories with AI characters, right on your own computer.
 You choose the characters and play your own role, and the AI plays theirs.
 
-> **Beta version (v0.5.1b).**
+> **Beta version (v0.5.2-beta.1).**
 
 - Runs on your computer, with no account and no online service required.
 - Import ready-made characters or create your own.
@@ -16,13 +16,13 @@ You choose the characters and play your own role, and the AI plays theirs.
 ## Install
 
 Download the latest version from the [Releases page](https://github.com/Lord-ZuzurNC/AIvalon/releases), or use the commands below.
-v0.5.1b has neither the new text encryption nor download checks; both need a build from source until the next release.
+**Upgrading from v0.5.1b or earlier? Back up first.** Stop AIvalon and copy `aivalon.db` and `web/static/uploads/` before running the installer. On the first Vault unlock, hidden text is encrypted, and older versions cannot read it (see [Your data and network use](#your-data-and-network-use)).
 The installer downloads AIvalon, a CPU build of llama.cpp, and the Qwen2.5-3B-Instruct model (about 2 GB). It asks for an install folder and offers to create a shortcut.
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 
@@ -31,7 +31,7 @@ The default folder is `%LOCALAPPDATA%\AIvalon`. The installer also installs the 
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/linux_install.sh
 bash linux_install.sh
 ```
 
@@ -95,7 +95,6 @@ When you start a newer version, it stops the previous one. If an older release h
 - **PIN vaults are weaker.** A vault created with a PIN (v0.5.1b and earlier) keeps it, and its key is a single SHA-256 of a salt and the PIN. Only new vaults use PBKDF2, so anyone with a copy of the database can try every PIN offline. To switch to a passphrase, take everything out of the Vault, delete the empty Vault, create it again, and hide your items again.
 - Encrypting text does not erase older copies. Backups, file-system snapshots, a leftover SQLite journal, or SSD remapping can still hold the plain text from before. AIvalon turns on SQLite `secure_delete` to clear freed pages in the database file itself.
 - **Back up before upgrading.** On the first unlock after the upgrade, hidden chats, characters, and lorebooks are encrypted in one step. Stop AIvalon and copy `aivalon.db` and `web/static/uploads/` first. Older AIvalon versions cannot read encrypted text. To go back to one, either take your items out of the Vault first (this decrypts them) or restore that copy. Restoring the copy loses everything changed after it. Deleting the Vault keeps its passphrase or PIN while any encrypted text remains. `scripts/vault_decrypt.py` decrypts Vault images only, not text.
-- **Installers vs. sources.** The published installers (v0.5.1b) install a version whose Vault uses a PIN and encrypts images only. Passphrases and text encryption come from building the current sources, until the next release.
 - AIvalon has no login and uses plain HTTP. If you set `AIVALON_ADDR` to a LAN address, anyone on that network can open it and read everything outside the Vault.
 
 ## Advanced setup

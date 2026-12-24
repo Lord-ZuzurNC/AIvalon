@@ -7,7 +7,7 @@
 AIvalon vous permet de vivre des histoires interactives avec des personnages IA, directement sur votre ordinateur.
 Vous choisissez les personnages et jouez votre propre rôle, et l’IA joue le leur.
 
-> **Version bêta (v0.5.1b).**
+> **Version bêta (v0.5.2-beta.1).**
 
 - Fonctionne sur votre ordinateur, sans compte ni service en ligne obligatoire.
 - Importez des personnages tout prêts ou créez les vôtres.
@@ -16,13 +16,13 @@ Vous choisissez les personnages et jouez votre propre rôle, et l’IA joue le l
 ## Installation
 
 Téléchargez la dernière version sur la [page des Releases](https://github.com/Lord-ZuzurNC/AIvalon/releases), ou utilisez les commandes ci-dessous.
-La v0.5.1b n’a ni le nouveau chiffrement du texte ni la vérification des téléchargements ; les deux demandent de compiler les sources jusqu’à la prochaine version.
+**Vous venez de la v0.5.1b ou d’avant ? Sauvegardez d’abord.** Arrêtez AIvalon et copiez `aivalon.db` et `web/static/uploads/` avant de lancer l’installeur. Au premier déverrouillage du Coffre, le texte caché est chiffré, et les versions plus anciennes ne savent pas le lire (voir [Vos données et le réseau](#vos-données-et-le-réseau)).
 L’installeur télécharge AIvalon, une version CPU de llama.cpp et le modèle Qwen2.5-3B-Instruct (environ 2 Go). Il demande un dossier d’installation et propose de créer un raccourci.
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 
@@ -31,7 +31,7 @@ Le dossier par défaut est `%LOCALAPPDATA%\AIvalon`. L’installeur installe aus
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.1b/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/linux_install.sh
 bash linux_install.sh
 ```
 
@@ -97,7 +97,6 @@ Quand vous lancez une version plus récente, elle arrête la précédente. Si un
 - **Les coffres à code PIN sont plus faibles.** Un coffre créé avec un code PIN (v0.5.1b et avant) le garde, et sa clé est un simple SHA-256 d’un sel et du code. Seuls les nouveaux coffres utilisent PBKDF2 : avec une copie de la base, on peut essayer tous les codes hors ligne. Pour passer à une phrase de passe, sortez tout du Coffre, supprimez le Coffre vide, recréez-le, puis cachez à nouveau vos éléments.
 - Chiffrer le texte n’efface pas les copies plus anciennes. Des sauvegardes, des instantanés du système de fichiers, un journal SQLite resté sur le disque ou le remappage d’un SSD peuvent encore contenir l’ancien texte en clair. AIvalon active `secure_delete` de SQLite pour effacer les pages libérées dans le fichier de la base lui-même.
 - **Sauvegardez avant la mise à jour.** Au premier déverrouillage après la mise à jour, les discussions, personnages et grimoires cachés sont chiffrés en une seule étape. Arrêtez d’abord AIvalon, puis copiez `aivalon.db` et `web/static/uploads/`. Les versions plus anciennes d’AIvalon ne savent pas lire le texte chiffré. Pour revenir à l’une d’elles, sortez d’abord vos éléments du Coffre (cela les déchiffre) ou restaurez cette copie. Restaurer la copie fait perdre tout ce qui a changé depuis. Supprimer le Coffre garde sa phrase de passe ou son code PIN tant qu’il reste du texte chiffré. `scripts/vault_decrypt.py` ne déchiffre que les images du Coffre, pas le texte.
-- **Installeurs ou sources.** Les installeurs publiés (v0.5.1b) installent une version dont le Coffre utilise un code PIN et ne chiffre que les images. Les phrases de passe et le chiffrement du texte viennent des sources actuelles, compilées vous-même, jusqu’à la prochaine version.
 - AIvalon n’a pas de connexion par compte et utilise du HTTP non chiffré. Si vous réglez `AIVALON_ADDR` sur une adresse du réseau local, toute personne sur ce réseau peut l’ouvrir et lire tout ce qui n’est pas dans le Coffre.
 
 ## Installation avancée
