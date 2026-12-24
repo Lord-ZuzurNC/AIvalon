@@ -35,7 +35,7 @@ func mustUploadCharacterImage(t *testing.T, h CharacterHandlers, characterID int
 	if err := h.saveImage(w, r, characterID); err != nil {
 		t.Fatalf("saveImage: %v", err)
 	}
-	card, err := db.GetCharacterCard(h.DB, characterID)
+	card, err := db.GetCharacterCard(h.DB, nil, characterID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestMoveInMoveOutEncryptDecryptCharacterImage(t *testing.T) {
 	key := bytes.Repeat([]byte{0x11}, vaultEncKeySize)
 	unlockedWithKey := unlockedCookieWithKey(t, gate, key)
 
-	charID, err := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Merlin2"})
+	charID, err := db.CreateCharacterCard(f.db, nil, db.CharacterCard{Name: "Merlin2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestMoveInMoveOutEncryptDecryptCharacterImage(t *testing.T) {
 	moveInReq.AddCookie(unlockedWithKey)
 	vh.MoveIn(httptest.NewRecorder(), moveInReq)
 
-	card, err := db.GetCharacterCard(f.db, charID)
+	card, err := db.GetCharacterCard(f.db, key, charID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestMoveInMoveOutEncryptDecryptCharacterImage(t *testing.T) {
 	moveOutReq.AddCookie(unlockedWithKey)
 	vh.MoveOut(httptest.NewRecorder(), moveOutReq)
 
-	card, err = db.GetCharacterCard(f.db, charID)
+	card, err = db.GetCharacterCard(f.db, nil, charID)
 	if err != nil {
 		t.Fatal(err)
 	}

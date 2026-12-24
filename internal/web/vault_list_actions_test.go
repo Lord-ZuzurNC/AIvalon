@@ -23,8 +23,8 @@ func TestVaultListRowActions(t *testing.T) {
 	if err := db.SetCharacterCardVaulted(f.db, f.cardA, true); err != nil { // used by f.session
 		t.Fatal(err)
 	}
-	freshCard, _ := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Lonely", IsVaulted: true})
-	cookie := unlockedCookie(t, gate)
+	freshCard, _ := db.CreateCharacterCard(f.db, testVaultKey, db.CharacterCard{Name: "Lonely", IsVaulted: true})
+	cookie := unlockedCookieWithKey(t, gate, testVaultKey)
 
 	body := get(vh.Show, "/vault?tab=characters", nil, cookie).Body.String()
 	for _, marker := range []string{
@@ -49,7 +49,7 @@ func TestVaultListRowActions(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "The Quest") {
 		t.Error("trashing a vaulted character still in use should show the delete-guard confirm page, not delete outright")
 	}
-	if _, err := db.GetCharacterCard(f.db, f.cardA); err != nil {
+	if _, err := db.GetCharacterCard(f.db, nil, f.cardA); err != nil {
 		t.Error("cardA should not have been deleted yet — confirm page was expected")
 	}
 
@@ -58,7 +58,7 @@ func TestVaultListRowActions(t *testing.T) {
 	if l := loc(deletePost(ch.Delete, freshCard, cookie)); l != "/vault?tab=characters" {
 		t.Errorf("trashing an unused vaulted character → %q, want /vault?tab=characters", l)
 	}
-	if _, err := db.GetCharacterCard(f.db, freshCard); err == nil {
+	if _, err := db.GetCharacterCard(f.db, nil, freshCard); err == nil {
 		t.Error("freshCard should have been deleted")
 	}
 }

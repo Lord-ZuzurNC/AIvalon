@@ -15,6 +15,10 @@ type CharacterHandlers struct {
 	DB    *sql.DB
 	Cache *ImportCache
 	Gate  *VaultGate
+	// importKey is the import request's vault key, set by the import
+	// entry points on their own per-request copy of h (value receiver);
+	// the shared handler value never holds one.
+	importKey []byte
 }
 
 func (h CharacterHandlers) List(w http.ResponseWriter, r *http.Request) {
@@ -44,8 +48,10 @@ func (h CharacterHandlers) EditForm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
-	card, err := db.GetCharacterCard(h.DB, id)
-	if err != nil {
+	card, err := db.GetCharacterCard(h.DB, h.textKey(r), id)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -92,8 +98,10 @@ func (h CharacterHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	// vault=1 comes from the Vault page's own "+" — created already
 	// hidden, never briefly listed outside it.
 	c := characterCardFromForm(r, db.CharacterCard{IsVaulted: r.FormValue("vault") == "1"})
-	id, err := db.CreateCharacterCard(h.DB, c)
-	if err != nil {
+	id, err := db.CreateCharacterCard(h.DB, h.textKey(r), c)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -114,8 +122,10 @@ func (h CharacterHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	// refuse a vaulted card without the vault unlocked (EditForm) —
 	// without this, the same card's SAVE route stayed wide open,
 	// cosmetic hiding only. Same check, same renderVaultLocked.
-	existing, err := db.GetCharacterCard(h.DB, id)
-	if err != nil {
+	existing, err := db.GetCharacterCard(h.DB, h.textKey(r), id)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -125,7 +135,9 @@ func (h CharacterHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
 	c := characterCardFromForm(r, db.CharacterCard{ID: id})
-	if err := db.UpdateCharacterCard(h.DB, c); err != nil {
+	if err := db.UpdateCharacterCard(h.DB, h.textKey(r), c); vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -133,7 +145,7 @@ func (h CharacterHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	saved, _ := db.GetCharacterCard(h.DB, id) // lookup failure → plain list, as before
+	saved, _ := db.GetCharacterCard(h.DB, h.textKey(r), id) // lookup failure → plain list, as before
 	http.Redirect(w, r, vaultHome("characters", saved.IsVaulted), http.StatusSeeOther)
 }
 
@@ -162,7 +174,7 @@ func (h CharacterHandlers) saveImage(w http.ResponseWriter, r *http.Request, id 
 		// Nothing was actually uploaded — drop the placeholder row.
 		return db.DeleteCharacterCardImage(h.DB, imageID)
 	}
-	card, err := db.GetCharacterCard(h.DB, id)
+	card, err := db.GetCharacterCard(h.DB, h.textKey(r), id)
 	if err != nil {
 		_ = db.DeleteCharacterCardImage(h.DB, imageID)
 		return err
@@ -286,8 +298,10 @@ func (h CharacterHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
-	card, err := db.GetCharacterCard(h.DB, id)
-	if err != nil {
+	card, err := db.GetCharacterCard(h.DB, h.textKey(r), id)
+	if vaultTextRefused(w, r, h.DB, err) {
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}

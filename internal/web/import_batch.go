@@ -95,6 +95,10 @@ func readFileHeader(h *multipart.FileHeader) ([]byte, error) {
 // way to scale to N files in one screen (documented trade-off, see
 // docs/DESIGN.md).
 func (h CharacterHandlers) importCharacterBatch(w http.ResponseWriter, r *http.Request, headers []*multipart.FileHeader, vaulted bool) {
+	if refuseKeylessVaultImport(w, r, h.DB, h.Gate, vaulted) {
+		return
+	}
+	h.importKey = h.textKey(r)
 	if len(headers) > maxBatchFiles {
 		http.Error(w, fmt.Sprintf("too many files in one import (max %d)", maxBatchFiles), http.StatusBadRequest)
 		return
@@ -181,7 +185,7 @@ func (h CharacterHandlers) createCharacterFromUpload(card db.CharacterCard, book
 		return "", 0, err
 	}
 	card.Name = uniqueName(card.Name, taken)
-	charID, err := db.CreateCharacterCard(h.DB, card)
+	charID, err := db.CreateCharacterCard(h.DB, h.importKey, card)
 	if err != nil {
 		return "", 0, err
 	}
@@ -198,7 +202,7 @@ func (h CharacterHandlers) createCharacterFromUpload(card db.CharacterCard, book
 		if err != nil {
 			return "", 0, err
 		}
-		lorebookID, err := createLorebookWithEntries(h.DB, uniqueName(bookName, lbTaken), lorebookEntriesFromCharacterBook(*book), vaulted)
+		lorebookID, err := createLorebookWithEntries(h.DB, h.importKey, uniqueName(bookName, lbTaken), lorebookEntriesFromCharacterBook(*book), vaulted)
 		if err != nil {
 			return "", 0, fmt.Errorf("imported character %q but its embedded lorebook failed: %w", card.Name, err)
 		}
@@ -221,6 +225,7 @@ func (h CharacterHandlers) createCharacterFromUpload(card db.CharacterCard, book
 // confirmation.
 func (h CharacterHandlers) ConfirmLanguageImportBatch(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
+	h.importKey = h.textKey(r) // a vaulted file without it fails on its own line
 	successes := append([]string{}, r.Form["already_done"]...)
 	var errs []batchFileError
 	if r.FormValue("action") == "confirm" {
@@ -245,6 +250,10 @@ func (h CharacterHandlers) ConfirmLanguageImportBatch(w http.ResponseWriter, r *
 // importLorebookBatch mirrors importCharacterBatch for World's bare
 // lorebook importer.
 func (h WorldHandlers) importLorebookBatch(w http.ResponseWriter, r *http.Request, headers []*multipart.FileHeader, vaulted bool) {
+	if refuseKeylessVaultImport(w, r, h.DB, h.Gate, vaulted) {
+		return
+	}
+	h.importKey = h.textKey(r)
 	if len(headers) > maxBatchFiles {
 		http.Error(w, fmt.Sprintf("too many files in one import (max %d)", maxBatchFiles), http.StatusBadRequest)
 		return
@@ -329,7 +338,7 @@ func (h WorldHandlers) createLorebookFromUpload(name string, entries []db.Lorebo
 		return "", 0, err
 	}
 	finalName = uniqueName(name, taken)
-	id, err = createLorebookWithEntries(h.DB, finalName, entries, vaulted)
+	id, err = createLorebookWithEntries(h.DB, h.importKey, finalName, entries, vaulted)
 	if err != nil {
 		return "", 0, err
 	}
@@ -342,6 +351,7 @@ func (h WorldHandlers) createLorebookFromUpload(name string, entries []db.Lorebo
 // ConfirmLanguageImportBatch (World) mirrors CharacterHandlers' own.
 func (h WorldHandlers) ConfirmLanguageImportBatch(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
+	h.importKey = h.textKey(r) // a vaulted file without it fails on its own line
 	successes := append([]string{}, r.Form["already_done"]...)
 	var errs []batchFileError
 	if r.FormValue("action") == "confirm" {

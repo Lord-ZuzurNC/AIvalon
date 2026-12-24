@@ -313,7 +313,7 @@ func loadVaultContents(sqlDB *sql.DB, key []byte) (VaultContents, error) {
 	if v.Sessions, err = db.ListVaultedSessionPreviews(sqlDB, key); err != nil {
 		return v, err
 	}
-	if v.Characters, err = db.ListVaultedCharacterCards(sqlDB); err != nil {
+	if v.Characters, err = db.ListVaultedCharacterCards(sqlDB, key); err != nil {
 		return v, err
 	}
 	if v.Lorebooks, err = db.ListVaultedLorebooks(sqlDB); err != nil {
@@ -590,10 +590,8 @@ func (h VaultHandlers) MoveIn(w http.ResponseWriter, r *http.Request) {
 			log.Printf("vault MoveIn %s/%d: encrypting image(s): %v", kindKey, id, err)
 		}
 		// Without a key the text stays plaintext until the next unlock seals it.
-		if kindKey == "chats" {
-			if err := db.SealSessionText(h.DB, key, id); err != nil {
-				log.Printf("vault MoveIn chats/%d: encrypting text: %v", id, err)
-			}
+		if err := vaultTextMoves[kindKey].seal(h.DB, key, id); err != nil {
+			log.Printf("vault MoveIn %s/%d: encrypting text: %v", kindKey, id, err)
 		}
 	}
 	http.Redirect(w, r, kind.home, http.StatusSeeOther)
@@ -657,23 +655,18 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		sessionVaultMoveMu.Lock()
 		defer sessionVaultMoveMu.Unlock()
 	}
-	if kindKey == "chats" {
-		// Text is decrypted and the flag cleared in one transaction; any
-		// value that does not open aborts the move with nothing changed.
-		textKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
-		if textKey == nil {
-			textKey = vaultTextKey(h.Gate, r)
-		}
-		if err := db.MoveSessionOutOfVault(h.DB, textKey, id); err != nil {
-			if errors.Is(err, db.ErrVaultKeyRequired) || errors.Is(err, db.ErrVaultKeyMismatch) {
-				log.Printf("vault MoveOut chats/%d: %v", id, err)
-				http.Error(w, i18n.T(r.Context(), "vault.text_key_required"), http.StatusConflict)
-				return
-			}
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+	// Text is decrypted and the flag cleared in one transaction; any
+	// value that does not open aborts the move with nothing changed.
+	textKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
+	if textKey == nil {
+		textKey = vaultTextKey(h.Gate, r)
+	}
+	if err := vaultTextMoves[kindKey].moveOut(h.DB, textKey, id); err != nil {
+		if errors.Is(err, db.ErrVaultKeyRequired) || errors.Is(err, db.ErrVaultKeyMismatch) {
+			log.Printf("vault MoveOut %s/%d: %v", kindKey, id, err)
+			http.Error(w, i18n.T(r.Context(), "vault.text_key_required"), http.StatusConflict)
 			return
 		}
-	} else if err := kind.set(h.DB, id, false); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

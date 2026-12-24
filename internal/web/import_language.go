@@ -435,6 +435,10 @@ func (h CharacterHandlers) ConfirmLanguageImport(w http.ResponseWriter, r *http.
 // which happened instead of a bare redirect, since the fallback case
 // has no other way to tell the user the VF copy wasn't made.
 func (h CharacterHandlers) importCharacterDual(w http.ResponseWriter, r *http.Request, raw []byte, filename string, vaulted bool) {
+	if refuseKeylessVaultImport(w, r, h.DB, h.Gate, vaulted) {
+		return
+	}
+	h.importKey = h.textKey(r)
 	voName, vfName, warning, voOnly, _, err := h.importCharacterDualCore(r.Context(), raw, filename, vaulted)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -490,7 +494,7 @@ func (h CharacterHandlers) importCharacterDualCore(ctx context.Context, raw []by
 	voCard.Name = uniqueName(card.Name+" (VO)", taken)
 	taken[voCard.Name] = true
 	voCard.IsVaulted = vaulted
-	voID, err = db.CreateCharacterCard(h.DB, voCard)
+	voID, err = db.CreateCharacterCard(h.DB, h.importKey, voCard)
 	if err != nil {
 		return "", "", "", false, 0, err
 	}
@@ -518,7 +522,7 @@ func (h CharacterHandlers) importCharacterDualCore(ctx context.Context, raw []by
 	translated.Name = uniqueName(card.Name+" ("+vfSuffix(targetCode)+")", taken)
 	taken[translated.Name] = true
 	translated.IsVaulted = vaulted
-	vfID, err := db.CreateCharacterCard(h.DB, translated)
+	vfID, err := db.CreateCharacterCard(h.DB, h.importKey, translated)
 	if err != nil {
 		return "", "", "", false, 0, err
 	}
@@ -557,7 +561,7 @@ func (h CharacterHandlers) createEmbeddedBookCopy(originalRaw []byte, book *char
 		return err
 	}
 	name := uniqueName(bookName+" ("+suffix+")", taken)
-	id, err := createLorebookWithEntries(h.DB, name, lorebookEntriesFromCharacterBook(*book), vaulted)
+	id, err := createLorebookWithEntries(h.DB, h.importKey, name, lorebookEntriesFromCharacterBook(*book), vaulted)
 	if err != nil {
 		return err
 	}
@@ -581,7 +585,7 @@ func (h CharacterHandlers) createTranslatedBookCopy(originalRaw []byte, bookName
 		return err
 	}
 	name := uniqueName(bookName+" ("+vfSuffix(targetCode)+")", taken)
-	id, err := createLorebookWithEntries(h.DB, name, entries, vaulted)
+	id, err := createLorebookWithEntries(h.DB, h.importKey, name, entries, vaulted)
 	if err != nil {
 		return err
 	}
@@ -611,6 +615,10 @@ func (h WorldHandlers) ConfirmLanguageImport(w http.ResponseWriter, r *http.Requ
 // Content only, Keys untouched, " (VF)"/" (<CODE>)"), same fallback
 // contract on no backend/failed translation.
 func (h WorldHandlers) importLorebookDual(w http.ResponseWriter, r *http.Request, raw []byte, filename string, vaulted bool) {
+	if refuseKeylessVaultImport(w, r, h.DB, h.Gate, vaulted) {
+		return
+	}
+	h.importKey = h.textKey(r)
 	voName, vfName, warning, voOnly, _, err := h.importLorebookDualCore(r.Context(), raw, filename, vaulted)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -656,7 +664,7 @@ func (h WorldHandlers) importLorebookDualCore(ctx context.Context, raw []byte, f
 
 	voName = uniqueName(name+" (VO)", taken)
 	taken[voName] = true
-	voID, err = createLorebookWithEntries(h.DB, voName, entries, vaulted)
+	voID, err = createLorebookWithEntries(h.DB, h.importKey, voName, entries, vaulted)
 	if err != nil {
 		return "", "", "", false, 0, err
 	}
@@ -676,7 +684,7 @@ func (h WorldHandlers) importLorebookDualCore(ctx context.Context, raw []byte, f
 		return voName, "", i18n.T(ctx, "import.translation_unavailable_failed"), true, voID, nil
 	}
 	vfName = uniqueName(name+" ("+vfSuffix(targetCode)+")", taken)
-	vfID, err := createLorebookWithEntries(h.DB, vfName, translatedEntries, vaulted)
+	vfID, err := createLorebookWithEntries(h.DB, h.importKey, vfName, translatedEntries, vaulted)
 	if err != nil {
 		return "", "", "", false, 0, err
 	}

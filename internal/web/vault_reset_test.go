@@ -24,7 +24,7 @@ func TestVaultResetWrongPINDeletesNothing(t *testing.T) {
 	if err := db.SetVaultPIN(f.db, "right-hash", "salt", 4); err != nil {
 		t.Fatal(err)
 	}
-	charID, err := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Stays"})
+	charID, err := db.CreateCharacterCard(f.db, nil, db.CharacterCard{Name: "Stays"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestVaultResetWrongPINDeletesNothing(t *testing.T) {
 	r.AddCookie(cookie)
 	vh.Reset(httptest.NewRecorder(), r)
 
-	if _, err := db.GetCharacterCard(f.db, charID); err != nil {
+	if _, err := db.GetCharacterCard(f.db, nil, charID); err != nil {
 		t.Fatalf("character should still exist after a wrong-PIN reset attempt: %v", err)
 	}
 	if _, err := db.GetVaultPIN(f.db); err != nil {
@@ -63,7 +63,7 @@ func TestVaultResetDeletesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	charID, err := db.CreateCharacterCard(f.db, db.CharacterCard{Name: "Gone"})
+	charID, err := db.CreateCharacterCard(f.db, nil, db.CharacterCard{Name: "Gone"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestVaultResetDeletesEverything(t *testing.T) {
 	r.AddCookie(cookie)
 	vh.Reset(httptest.NewRecorder(), r)
 
-	if _, err := db.GetCharacterCard(f.db, charID); err == nil {
+	if _, err := db.GetCharacterCard(f.db, nil, charID); err == nil {
 		t.Fatal("character should be gone")
 	}
 	if _, err := db.GetLorebook(f.db, bookID); err == nil {

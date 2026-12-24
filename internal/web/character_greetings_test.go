@@ -91,6 +91,7 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 			}
 			create := httptest.NewRequest(http.MethodPost, "/characters", &bodyBuffer)
 			create.Header.Set("Content-Type", writer.FormDataContentType())
+			create.AddCookie(cookie)
 			w := httptest.NewRecorder()
 			cards.Create(w, create)
 			if w.Code != http.StatusSeeOther {
@@ -98,7 +99,7 @@ func TestCharacterGreetingFormAndChat(t *testing.T) {
 			}
 			var listed []db.CharacterCard
 			if vaulted {
-				listed, err = db.ListVaultedCharacterCards(h.DB)
+				listed, err = db.ListVaultedCharacterCards(h.DB, testVaultKey)
 			} else {
 				listed, err = db.ListCharacterCards(h.DB, -1, 0)
 			}

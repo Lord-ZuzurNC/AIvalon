@@ -144,7 +144,7 @@ func (h ChatHandlers) rebuildJob(s db.Session, key []byte) (summaryJob, error) {
 	if err != nil {
 		return j, err
 	}
-	j.characters, err = db.ListCharacterCardsForSession(h.DB, s.ID)
+	j.characters, err = db.ListCharacterCardsForSession(h.DB, j.key, s.ID)
 	if err != nil {
 		return j, err
 	}
@@ -153,7 +153,7 @@ func (h ChatHandlers) rebuildJob(s db.Session, key []byte) (summaryJob, error) {
 		return j, err
 	}
 	j.budget = chatprompt.ModelContextBudget(j.profile.ModelParams, settings.ContextBudgetChars)
-	lore, err := h.narratorLore(s, j.history, j.budget)
+	lore, err := h.narratorLore(j.key, s, j.history, j.budget)
 	if err != nil {
 		return j, err
 	}

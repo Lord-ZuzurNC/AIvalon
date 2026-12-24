@@ -15,7 +15,7 @@ func TestCharacterCardCRUD(t *testing.T) {
 	}
 	defer sqlDB.Close()
 
-	id, err := CreateCharacterCard(sqlDB, CharacterCard{
+	id, err := CreateCharacterCard(sqlDB, nil, CharacterCard{
 		Name:         "Merlin",
 		Description:  "An ancient wizard.",
 		Personality:  "Wise, cryptic.",
@@ -23,11 +23,12 @@ func TestCharacterCardCRUD(t *testing.T) {
 		FirstMessage: "Ah, a visitor.",
 		AuthorNote:   "Works best with a model that follows third-person narration closely.",
 	})
+
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
-	got, err := GetCharacterCard(sqlDB, id)
+	got, err := GetCharacterCard(sqlDB, nil, id)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -39,7 +40,7 @@ func TestCharacterCardCRUD(t *testing.T) {
 	}
 
 	got.Personality = "Wise, cryptic, impatient."
-	if err := UpdateCharacterCard(sqlDB, got); err != nil {
+	if err := UpdateCharacterCard(sqlDB, nil, got); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 
@@ -67,12 +68,12 @@ func TestCharacterCardImageGallery(t *testing.T) {
 	}
 	defer sqlDB.Close()
 
-	id, err := CreateCharacterCard(sqlDB, CharacterCard{Name: "Merlin"})
+	id, err := CreateCharacterCard(sqlDB, nil, CharacterCard{Name: "Merlin"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
-	got, err := GetCharacterCard(sqlDB, id)
+	got, err := GetCharacterCard(sqlDB, nil, id)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -101,7 +102,7 @@ func TestCharacterCardImageGallery(t *testing.T) {
 		t.Fatalf("SetPrimaryCharacterCardImage: %v", err)
 	}
 
-	got, err = GetCharacterCard(sqlDB, id)
+	got, err = GetCharacterCard(sqlDB, nil, id)
 	if err != nil {
 		t.Fatalf("Get after first image: %v", err)
 	}
@@ -118,7 +119,7 @@ func TestCharacterCardImageGallery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCharacterCardImage (second): %v", err)
 	}
-	got, _ = GetCharacterCard(sqlDB, id)
+	got, _ = GetCharacterCard(sqlDB, nil, id)
 	if got.ImagePath != "uploads/characters/1.png" {
 		t.Fatalf("adding a secondary image changed the primary: got %+v", got)
 	}
@@ -135,7 +136,7 @@ func TestCharacterCardImageGallery(t *testing.T) {
 	if err := SetPrimaryCharacterCardImage(sqlDB, id, img2ID); err != nil {
 		t.Fatalf("SetPrimaryCharacterCardImage (promote): %v", err)
 	}
-	got, _ = GetCharacterCard(sqlDB, id)
+	got, _ = GetCharacterCard(sqlDB, nil, id)
 	if got.ImagePath != "uploads/characters/2.png" {
 		t.Fatalf("promotion did not swap the primary: got %+v", got)
 	}
@@ -145,7 +146,7 @@ func TestCharacterCardImageGallery(t *testing.T) {
 	if err := DeleteCharacterCardImage(sqlDB, img2ID); err != nil {
 		t.Fatalf("DeleteCharacterCardImage: %v", err)
 	}
-	got, _ = GetCharacterCard(sqlDB, id)
+	got, _ = GetCharacterCard(sqlDB, nil, id)
 	if got.ImagePath != "" {
 		t.Fatalf("expected primary pointer to clear after deleting it, got %+v", got)
 	}
@@ -160,13 +161,13 @@ func TestAttachCharacterToSession(t *testing.T) {
 
 	profileID, _ := CreateBackendProfile(sqlDB, BackendProfile{Name: "p", Kind: "llm", BaseURL: "http://x"})
 	sessionID, _ := CreateSession(sqlDB, nil, Session{Title: "t", BackendProfileID: profileID})
-	cardID, _ := CreateCharacterCard(sqlDB, CharacterCard{Name: "Merlin"})
+	cardID, _ := CreateCharacterCard(sqlDB, nil, CharacterCard{Name: "Merlin"})
 
 	if err := AttachCharacterToSession(sqlDB, sessionID, cardID, 0); err != nil {
 		t.Fatalf("Attach: %v", err)
 	}
 
-	cards, err := ListCharacterCardsForSession(sqlDB, sessionID)
+	cards, err := ListCharacterCardsForSession(sqlDB, nil, sessionID)
 	if err != nil {
 		t.Fatalf("ListCharacterCardsForSession: %v", err)
 	}
@@ -201,19 +202,19 @@ func TestCharacterAlternateGreetingsRoundTrip(t *testing.T) {
 		t.Fatalf("migration default: %q, %v", stored, err)
 	}
 
-	id, err = CreateCharacterCard(sqlDB, CharacterCard{Name: "Merlin", AlternateGreetings: []string{"Hi", "", "Hello"}})
+	id, err = CreateCharacterCard(sqlDB, nil, CharacterCard{Name: "Merlin", AlternateGreetings: []string{"Hi", "", "Hello"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	card, err := GetCharacterCard(sqlDB, id)
+	card, err := GetCharacterCard(sqlDB, nil, id)
 	if err != nil || !slices.Equal(card.AlternateGreetings, []string{"Hi", "Hello"}) {
 		t.Fatalf("created: %+v, %v", card, err)
 	}
 	card.AlternateGreetings = []string{"", "Welcome"}
-	if err := UpdateCharacterCard(sqlDB, card); err != nil {
+	if err := UpdateCharacterCard(sqlDB, nil, card); err != nil {
 		t.Fatal(err)
 	}
-	card, err = GetCharacterCard(sqlDB, id)
+	card, err = GetCharacterCard(sqlDB, nil, id)
 	if err != nil || !slices.Equal(card.AlternateGreetings, []string{"Welcome"}) {
 		t.Fatalf("updated: %+v, %v", card, err)
 	}

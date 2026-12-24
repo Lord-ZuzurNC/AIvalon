@@ -35,10 +35,24 @@ func filePost(h http.HandlerFunc, filename string, fileBody []byte, extraFields 
 // list.
 func TestVaultImportLandsVaulted(t *testing.T) {
 	f := newFixture(t)
-	ch := CharacterHandlers{DB: f.db, Cache: NewImportCache()}
-	wh := WorldHandlers{DB: f.db, Cache: ch.Cache}
+	gate := NewVaultGate()
+	ch := CharacterHandlers{DB: f.db, Cache: NewImportCache(), Gate: gate}
+	wh := WorldHandlers{DB: f.db, Cache: ch.Cache, Gate: gate}
+	keyCookie := unlockedCookieWithKey(t, gate, testVaultKey)
+	withKey := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { r.AddCookie(keyCookie); h(w, r) }
+	}
 
-	w := filePost(ch.ImportCharacterJSON, "merlin.json", []byte(`{"data":{"name":"Merlin From Vault","alternate_greetings":["Welcome!"]}}`), map[string]string{"vault": "1"})
+	// Without a key a vaulted import is refused before anything exists.
+	keyless := `{"data":{"name":"Keyless","character_book":{"name":"Keyless Lore","entries":[{"keys":["k"],"content":"c","enabled":true}]}}}`
+	if w := filePost(ch.ImportCharacterJSON, "k.json", []byte(keyless), map[string]string{"vault": "1"}); w.Code != http.StatusForbidden {
+		t.Errorf("keyless vaulted import: status %d, want 403", w.Code)
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM character_cards WHERE name = 'Keyless'`) + f.count(t, `SELECT COUNT(*) FROM lorebooks WHERE name = 'Keyless Lore'`); n != 0 {
+		t.Errorf("keyless vaulted import left %d rows", n)
+	}
+
+	w := filePost(withKey(ch.ImportCharacterJSON), "merlin.json", []byte(`{"data":{"name":"Merlin From Vault","description":"secret-import-desc","alternate_greetings":["Welcome!"]}}`), map[string]string{"vault": "1"})
 	if l := w.Header().Get("Location"); l != "/vault?tab=characters" {
 		t.Errorf("vaulted character import redirect → %q, want /vault?tab=characters", l)
 	}
@@ -46,9 +60,12 @@ func TestVaultImportLandsVaulted(t *testing.T) {
 		t.Errorf("imported character is_vaulted = %d, want 1", n)
 	}
 
-	cards, err := db.ListVaultedCharacterCards(f.db)
-	if err != nil || len(cards) != 1 || len(cards[0].AlternateGreetings) != 1 || cards[0].AlternateGreetings[0] != "Welcome!" {
+	cards, err := db.ListVaultedCharacterCards(f.db, testVaultKey)
+	if err != nil || len(cards) != 1 || len(cards[0].AlternateGreetings) != 1 || cards[0].AlternateGreetings[0] != "Welcome!" || cards[0].Description != "secret-import-desc" {
 		t.Fatalf("vaulted greetings: %+v, %v", cards, err)
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM character_cards WHERE description LIKE '%secret-import%' OR raw_json LIKE '%secret-import%' OR alternate_greetings LIKE '%Welcome%'`); n != 0 {
+		t.Error("vaulted import stored card text in plaintext")
 	}
 
 	w = filePost(ch.ImportCharacterJSON, "arthur.json", []byte(`{"data":{"name":"Arthur Plain"}}`), nil)
@@ -62,7 +79,7 @@ func TestVaultImportLandsVaulted(t *testing.T) {
 	}
 
 	silBook := `{"entries":{"0":{"key":["avalon"],"content":"A hidden isle.","order":0}}}`
-	w = filePost(wh.ImportLorebookJSON, "avalon.json", []byte(silBook), map[string]string{"vault": "1"})
+	w = filePost(withKey(wh.ImportLorebookJSON), "avalon.json", []byte(silBook), map[string]string{"vault": "1"})
 	if l := w.Header().Get("Location"); l != "/vault?tab=worlds" {
 		t.Errorf("vaulted lorebook import redirect → %q, want /vault?tab=worlds", l)
 	}
@@ -74,7 +91,7 @@ func TestVaultImportLandsVaulted(t *testing.T) {
 	// embedded lorebook must land vaulted too — same hidden-ness as
 	// the character it rode in with.
 	cardWithBook := `{"data":{"name":"Vivien","character_book":{"name":"Vivien Lore","entries":[{"keys":["magic"],"content":"She knows magic.","enabled":true}]}}}`
-	w = filePost(ch.ImportCharacterJSON, "vivien.json", []byte(cardWithBook), map[string]string{"vault": "1"})
+	w = filePost(withKey(ch.ImportCharacterJSON), "vivien.json", []byte(cardWithBook), map[string]string{"vault": "1"})
 	if l := w.Header().Get("Location"); l != "/vault?tab=characters" {
 		t.Errorf("vaulted character-with-book import redirect → %q", l)
 	}
@@ -83,5 +100,8 @@ func TestVaultImportLandsVaulted(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT is_vaulted FROM lorebooks WHERE name = 'Vivien Lore'`); n != 1 {
 		t.Error("Vivien's embedded lorebook should be vaulted too, not just the character")
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM lorebook_entries WHERE typeof(content) != 'blob' OR typeof(keys) != 'blob'`); n != 0 {
+		t.Errorf("%d vaulted lorebook entries stored in plaintext", n)
 	}
 }

@@ -42,11 +42,11 @@ func newFixture(t *testing.T) fixture {
 	profile := must(db.CreateBackendProfile(sqlDB, db.BackendProfile{Name: "p", Kind: "llm", BaseURL: "http://x"}))
 	f.persona = must(db.CreatePersona(sqlDB, db.Persona{Name: "Hero"}))
 	f.lorebook = must(db.CreateLorebook(sqlDB, db.Lorebook{Name: "Avalon"}))
-	f.cardA = must(db.CreateCharacterCard(sqlDB, db.CharacterCard{Name: "Merlin"}))
-	f.cardB = must(db.CreateCharacterCard(sqlDB, db.CharacterCard{Name: "Arthur"}))
+	f.cardA = must(db.CreateCharacterCard(sqlDB, nil, db.CharacterCard{Name: "Merlin"}))
+	f.cardB = must(db.CreateCharacterCard(sqlDB, nil, db.CharacterCard{Name: "Arthur"}))
 	f.unusedPersona = must(db.CreatePersona(sqlDB, db.Persona{Name: "Nobody"}))
 	f.unusedBook = must(db.CreateLorebook(sqlDB, db.Lorebook{Name: "Empty"}))
-	f.unusedCard = must(db.CreateCharacterCard(sqlDB, db.CharacterCard{Name: "Loner"}))
+	f.unusedCard = must(db.CreateCharacterCard(sqlDB, nil, db.CharacterCard{Name: "Loner"}))
 	f.session = must(db.CreateSession(sqlDB, nil, db.Session{Title: "The Quest", BackendProfileID: profile, PersonaID: f.persona, LorebookID: f.lorebook}))
 	for i, c := range []int64{f.cardA, f.cardB} {
 		if err := db.AttachCharacterToSession(sqlDB, f.session, c, i); err != nil {

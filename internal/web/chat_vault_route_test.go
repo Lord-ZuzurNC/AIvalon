@@ -20,7 +20,7 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 	h.Gate = NewVaultGate()
 	key := bytes.Repeat([]byte{0x42}, vaultEncKeySize)
 	cookie := unlockedCookieWithKey(t, h.Gate, key)
-	card, err := db.CreateCharacterCard(h.DB, db.CharacterCard{Name: "Vault character", IsVaulted: true})
+	card, err := db.CreateCharacterCard(h.DB, key, db.CharacterCard{Name: "Vault character", IsVaulted: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,12 @@ func TestVaultChatRouteAndBackground(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		return w
 	}
-	if w := request(http.MethodGet, chatPath, nil, false, false); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/chat" class="back-link"`) {
+	// The chat is not vaulted but its character is: its sealed text needs
+	// the key, so a locked browser gets the unlock pad, not a partial page.
+	if w := request(http.MethodGet, chatPath, nil, false, false); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "Vault character") {
+		t.Fatalf("normal chat with a vaulted character while locked: %d", w.Code)
+	}
+	if w := request(http.MethodGet, chatPath, nil, true, false); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/chat" class="back-link"`) {
 		t.Fatalf("normal chat did not render a Back link: %d", w.Code)
 	}
 	if w := request(http.MethodGet, vaultPath, nil, true, false); w.Code != http.StatusNotFound {

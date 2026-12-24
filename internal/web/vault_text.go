@@ -24,7 +24,28 @@ func vaultTextKey(gate *VaultGate, r *http.Request) []byte {
 	return key
 }
 
-func (h ChatHandlers) textKey(r *http.Request) []byte { return vaultTextKey(h.Gate, r) }
+func (h ChatHandlers) textKey(r *http.Request) []byte      { return vaultTextKey(h.Gate, r) }
+func (h CharacterHandlers) textKey(r *http.Request) []byte { return vaultTextKey(h.Gate, r) }
+func (h WorldHandlers) textKey(r *http.Request) []byte     { return vaultTextKey(h.Gate, r) }
+
+// vaultTextMoves: how each vault kind's text is sealed on MoveIn and
+// opened, with the flag cleared in the same transaction, on MoveOut.
+var vaultTextMoves = map[string]struct {
+	seal, moveOut func(*sql.DB, []byte, int64) error
+}{
+	"chats":      {db.SealSessionText, db.MoveSessionOutOfVault},
+	"characters": {db.SealCharacterCardText, db.MoveCharacterCardOutOfVault},
+	"worlds":     {db.SealLorebookText, db.MoveLorebookOutOfVault},
+}
+
+// refuseKeylessVaultImport answers a vaulted import whose request holds
+// no key before anything is created, so the import never lands half-way.
+func refuseKeylessVaultImport(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB, gate *VaultGate, vaulted bool) bool {
+	if !vaulted || vaultTextKey(gate, r) != nil {
+		return false
+	}
+	return vaultTextRefused(w, r, sqlDB, db.ErrVaultKeyRequired)
+}
 
 // vaultTextRefused answers a request that hit vaulted text it cannot
 // open or seal: the unlock pad, so a fresh unlock can supply the key.

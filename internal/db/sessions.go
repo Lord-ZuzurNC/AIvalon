@@ -633,7 +633,7 @@ func copySessionShell(db *sql.DB, key []byte, original Session, suffix string) (
 		return 0, fmt.Errorf("creating %s session: %w", suffix, err)
 	}
 
-	characters, err := ListCharacterCardsForSession(db, sessionID)
+	characters, err := ListCharacterCardsForSession(db, key, sessionID)
 	if err != nil {
 		return 0, fmt.Errorf("listing characters to copy: %w", err)
 	}

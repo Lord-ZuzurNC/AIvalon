@@ -454,11 +454,11 @@ func TestImportLorebookJSON_LanguageMismatchAndDualImport(t *testing.T) {
 	if voID == 0 || vfID == 0 {
 		t.Fatalf("expected both 'book (VO)' and 'book (EN)' (target language is English by default — see vfSuffix), got %+v", books)
 	}
-	voEntries, err := db.ListLorebookEntries(sqlDB, voID)
+	voEntries, err := db.ListLorebookEntries(sqlDB, nil, voID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	vfEntries, err := db.ListLorebookEntries(sqlDB, vfID)
+	vfEntries, err := db.ListLorebookEntries(sqlDB, nil, vfID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -122,7 +122,7 @@ func TestVaultedDirectURLsRefusedUntilUnlocked(t *testing.T) {
 	}
 	// Use a name that cannot also occur in the public sidebar.
 	const privateName = "Vaulted mage"
-	if err := db.UpdateCharacterCard(f.db, db.CharacterCard{ID: f.cardA, Name: privateName}); err != nil {
+	if err := db.UpdateCharacterCard(f.db, nil, db.CharacterCard{ID: f.cardA, Name: privateName}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.SetCharacterCardVaulted(f.db, f.cardA, true); err != nil {
@@ -131,7 +131,7 @@ func TestVaultedDirectURLsRefusedUntilUnlocked(t *testing.T) {
 	if err := db.SetLorebookVaulted(f.db, f.lorebook, true); err != nil {
 		t.Fatal(err)
 	}
-	entryID, err := db.CreateLorebookEntry(f.db, db.LorebookEntry{LorebookID: f.lorebook, Content: "secret lore", TriggerStrategy: "constant", Probability: 100, Enabled: true})
+	entryID, err := db.CreateLorebookEntry(f.db, testVaultKey, db.LorebookEntry{LorebookID: f.lorebook, Content: "secret lore", TriggerStrategy: "constant", Probability: 100, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestVaultedDirectURLsRefusedUntilUnlocked(t *testing.T) {
 			if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), c.secret) {
 				t.Fatalf("locked: status %d, leaked=%v", w.Code, strings.Contains(w.Body.String(), c.secret))
 			}
-			w = get(c.h, "/x", c.vals, unlockedCookie(t, gate))
+			w = get(c.h, "/x", c.vals, unlockedCookieWithKey(t, gate, testVaultKey))
 			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), c.secret) {
 				t.Fatalf("unlocked: status %d, want 200 showing %q", w.Code, c.secret)
 			}

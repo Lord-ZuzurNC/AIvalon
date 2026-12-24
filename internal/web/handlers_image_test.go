@@ -495,7 +495,7 @@ func TestDemoModeDisablesGeneration(t *testing.T) {
 // request would be just as wrong as leaking into the chat itself.
 func TestDescribeSceneUsesLLMAndSubstitutesMacros(t *testing.T) {
 	f := newFixture(t)
-	if err := db.UpdateCharacterCard(f.db, db.CharacterCard{ID: f.cardA, Name: "Merlin", Description: "{{char}} watches over {{user}}."}); err != nil {
+	if err := db.UpdateCharacterCard(f.db, nil, db.CharacterCard{ID: f.cardA, Name: "Merlin", Description: "{{char}} watches over {{user}}."}); err != nil {
 		t.Fatal(err)
 	}
 	baseURL, received := mockLLM(t, `{"background":"stone tower","shot":"wide","characters":[{"name":"Merlin","appearance":"an old wizard","clothing":"detailed robes","action":"reading","position":"left"}]}`)
