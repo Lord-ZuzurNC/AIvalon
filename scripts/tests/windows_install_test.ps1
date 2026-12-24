@@ -63,7 +63,10 @@ function Invoke-WebRequest { param([string]$Uri, [string]$OutFile, [switch]$UseB
         elseif ($Uri -ceq 'https://aka.ms/vs/17/release/vc_redist.x64.exe') { $cfg.model }
         else { throw "unexpected download $Uri" }
     Copy-Item -LiteralPath $src -Destination $OutFile }
-function Start-Process { Log 'START-PROCESS'; [pscustomobject]@{ ExitCode = 0 } }
+# The vc_redist fixture is unsigned; a runner without the VC++ DLLs would otherwise fail the signature check.
+function Get-AuthenticodeSignature { param([string]$LiteralPath) Log 'SIGCHECK'
+    [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, C=US' } } }
+function Start-Process { Log 'START-PROCESS';[pscustomobject]@{ ExitCode = 0 } }
 function Get-MockUserPath { if (Test-Path -LiteralPath $cfg.userPath) { Get-Content -LiteralPath $cfg.userPath -Raw } else { '' } }
 function Set-MockUserPath { param($a) Log 'SET-USER-PATH'; Set-Content -LiteralPath $cfg.userPath -Value $a[1] -NoNewline }
 $global:LASTEXITCODE = 0
