@@ -71,7 +71,11 @@ func TestPlanUninstall(t *testing.T) {
 func TestUninstallRemovesComfyEngineKeepsModels(t *testing.T) {
 	for _, name := range []string{"comfyui", "data/comfyui"} {
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
+			// runUninstall passes a resolved folder; Windows TEMP may be an 8.3 short path.
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
 			exe := installFile(t, dir, "aivalon", "")
 			engine := filepath.Join(dir, name)
 			db := installFile(t, filepath.Dir(engine), "aivalon.db", "")
