@@ -454,6 +454,7 @@
   "settings.test_reachable": "Connexion réussie",
   "settings.test_failed": "Le test de connexion a échoué.",
   "settings.api_key_origin_changed": "La clé API enregistrée n’est envoyée qu’à son adresse d’origine (schéma, hôte et port). Saisissez à nouveau la clé API pour cette URL. Rien n’a été modifié.",
+  "settings.test_save_first": "Enregistrez ce profil avant de le tester. Seuls les serveurs locaux (127.0.0.1, ::1, localhost) peuvent être testés avant l’enregistrement. Rien n’a été envoyé.",
   "settings.base_url_invalid": "L’URL de base doit commencer par http:// ou https:// et ne doit contenir ni nom d’utilisateur ni mot de passe. Mettez la clé dans le champ Clé API.",
   "settings.test_model_listed": "Connexion réussie. 1 modèle trouvé.",
   "settings.test_models_listed": "Connexion réussie. {{count}} modèles trouvés.",

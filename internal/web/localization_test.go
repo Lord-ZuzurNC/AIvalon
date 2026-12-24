@@ -88,7 +88,7 @@ func TestLocalizedChatAndWorldCounts(t *testing.T) {
 }
 
 func TestProfileTestLocalizedError(t *testing.T) {
-	form := url.Values{"base_url": {"http://<backend>"}}
+	form := url.Values{"base_url": {"http://<backend>:port"}}
 	r := httptest.NewRequest(http.MethodPost, "/settings/backend-profiles/test", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()

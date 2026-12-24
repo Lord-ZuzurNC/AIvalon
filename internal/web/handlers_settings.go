@@ -4,9 +4,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -113,7 +115,54 @@ func savableBaseURL(raw string) bool {
 		return true
 	}
 	u, err := url.Parse(raw)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
+}
+
+// Hosts a profile may be tested on before it is saved.
+const (
+	loopbackIPv4 = "127.0.0.1"
+	loopbackIPv6 = "::1"
+	loopbackName = "localhost"
+)
+
+var loopbackTestPath = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)*/?$`)
+
+// loopbackTestBase rebuilds an explicit loopback base URL from constant
+// scheme and host, a numeric port and a plain path; ok is false otherwise.
+func loopbackTestBase(u *url.URL) (string, bool) {
+	var host, scheme string
+	switch strings.ToLower(u.Hostname()) {
+	case loopbackIPv4:
+		host = loopbackIPv4
+	case loopbackIPv6:
+		host = loopbackIPv6
+	case loopbackName:
+		host = loopbackName
+	default:
+		return "", false
+	}
+	switch u.Scheme {
+	case "http":
+		scheme = "http"
+	case "https":
+		scheme = "https"
+	default:
+		return "", false
+	}
+	_, port, err := hostPort(u.String())
+	if err != nil {
+		return "", false
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 {
+		return "", false
+	}
+	p := u.Path
+	dotSegment := slices.ContainsFunc(strings.Split(p, "/"), func(s string) bool { return s == "." || s == ".." })
+	if u.RawPath != "" || !loopbackTestPath.MatchString(p) || dotSegment {
+		return "", false
+	}
+	return scheme + "://" + net.JoinHostPort(host, strconv.FormatUint(n, 10)) + "/" + strings.TrimPrefix(p, "/"), true
 }
 
 func (h SettingsHandlers) Delete(w http.ResponseWriter, r *http.Request) {
@@ -150,30 +199,45 @@ func (h SettingsHandlers) ProfilePing(w http.ResponseWriter, r *http.Request) {
 }
 
 // ProfileTest is the on-demand "Test" button inside the add/edit
-// form — it reads the form's OWN current fields (not the stored
-// profile) so testing works before a new profile has ever been
-// saved, and falls back to the stored API key when the field was
-// left blank with an existing id, same "blank means keep it" rule
-// Update already applies.
+// form. Unsaved URLs are only probed on explicit loopback servers;
+// any other destination must be the URL already saved under the
+// submitted id, and the probe then uses the stored value. A blank
+// api_key falls back to the stored key, same "blank means keep it"
+// rule Update already applies.
+// All refusals answer 200, not 400: htmx does not swap 4xx bodies.
 func (h SettingsHandlers) ProfileTest(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	profile := db.BackendProfile{Kind: r.FormValue("kind"), BaseURL: r.FormValue("base_url"), APIKey: r.FormValue("api_key")}
-	if profile.APIKey == "" {
-		if idStr := r.FormValue("id"); idStr != "" {
-			if id, err := strconv.ParseInt(idStr, 10, 64); err == nil {
-				if existing, err := db.GetBackendProfile(h.DB, id); err == nil {
-					// 200, not 400: htmx does not swap 4xx bodies, which would hide the refusal.
-					if storedKeyBlocked(existing, r) {
-						render(w, r, TestResult(errors.New(i18n.T(r.Context(), "settings.api_key_origin_changed")), nil, r.FormValue("model")))
-						return
-					}
-					profile.APIKey = existing.APIKey
-				}
-			}
+	model := r.FormValue("model")
+	raw := strings.TrimSpace(r.FormValue("base_url"))
+	u, err := backendProbeURL(raw, "")
+	if err != nil {
+		render(w, r, TestResult(err, nil, model))
+		return
+	}
+	var existing *db.BackendProfile
+	if id, err := strconv.ParseInt(r.FormValue("id"), 10, 64); err == nil {
+		if p, err := db.GetBackendProfile(h.DB, id); err == nil {
+			existing = &p
 		}
 	}
+	profile := db.BackendProfile{Kind: r.FormValue("kind"), APIKey: r.FormValue("api_key")}
+	if base, ok := loopbackTestBase(u); ok {
+		profile.BaseURL = base
+	} else if existing != nil && strings.TrimSpace(existing.BaseURL) == raw {
+		profile.BaseURL = existing.BaseURL
+	} else {
+		render(w, r, TestResult(errors.New(i18n.T(r.Context(), "settings.test_save_first")), nil, model))
+		return
+	}
+	if profile.APIKey == "" && existing != nil {
+		if storedKeyBlocked(*existing, r) {
+			render(w, r, TestResult(errors.New(i18n.T(r.Context(), "settings.api_key_origin_changed")), nil, model))
+			return
+		}
+		profile.APIKey = existing.APIKey
+	}
 	models, err := testBackendConnection(profile)
-	render(w, r, TestResult(err, models, r.FormValue("model")))
+	render(w, r, TestResult(err, models, model))
 }
 
 func (h SettingsHandlers) PersonaEditForm(w http.ResponseWriter, r *http.Request) {

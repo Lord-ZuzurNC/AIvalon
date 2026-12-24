@@ -371,9 +371,71 @@ func TestSavableBaseURL(t *testing.T) {
 			t.Errorf("%q should be savable", ok)
 		}
 	}
-	for _, bad := range []string{"ftp://h/v1", "file:///etc/passwd", "javascript:alert(1)", "127.0.0.1:8080", "http://user@h/v1", "https://u:p@h/v1"} {
+	for _, bad := range []string{"ftp://h/v1", "file:///etc/passwd", "javascript:alert(1)", "127.0.0.1:8080", "http://user@h/v1", "https://u:p@h/v1", "http:///v1", "https://:8080/v1"} {
 		if savableBaseURL(bad) {
 			t.Errorf("%q should be rejected", bad)
 		}
+	}
+}
+
+func TestLoopbackTestBase(t *testing.T) {
+	for raw, want := range map[string]string{
+		"http://127.0.0.1:8080/v1":   "http://127.0.0.1:8080/v1",
+		"http://LOCALHOST:11434/v1/": "http://localhost:11434/v1/",
+		"https://localhost/v1":       "https://localhost:443/v1",
+		"http://[::1]:1234":          "http://[::1]:1234/",
+	} {
+		u, _ := url.Parse(raw)
+		if got, ok := loopbackTestBase(u); !ok || got != want {
+			t.Errorf("%q: got %q %v, want %q", raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{"http://127.0.0.2:8080/v1", "http://localhost.example/v1", "http://127.0.0.1:0/v1",
+		"http://127.0.0.1:8080/v1/../x", "http://127.0.0.1:8080/a%2Fb", "http://127.0.0.1:8080/a%20b", "https://api.example.com/v1"} {
+		u, _ := url.Parse(raw)
+		if got, ok := loopbackTestBase(u); ok {
+			t.Errorf("%q should be refused, got %q", raw, got)
+		}
+	}
+}
+
+// Unsaved remote URLs are refused before any request; a saved remote
+// profile is probed at its stored URL. The transport stub keeps both offline.
+func TestProfileTest_RemoteRequiresSavedURL(t *testing.T) {
+	const remote = "https://api.example.com/v1"
+	var got []string
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	http.DefaultTransport = replyTestTransport(func(r *http.Request) (*http.Response, error) {
+		got = append(got, r.URL.String()+" "+r.Header.Get("Authorization"))
+		w := httptest.NewRecorder()
+		w.Write([]byte(`{"data":[{"id":"m1"}]}`))
+		return w.Result(), nil
+	})
+	h, p := newKeyedProfileDB(t, remote)
+	id := strconv.FormatInt(p.ID, 10)
+
+	for _, c := range []struct {
+		lang, want string
+		form       url.Values
+	}{
+		{"en", "Save this profile before testing it", url.Values{"kind": {"llm"}, "base_url": {remote}}},
+		{"fr", "Enregistrez ce profil avant de le tester", url.Values{"kind": {"llm"}, "base_url": {"https://api.example.com/v2"}, "id": {id}, "api_key": {"k"}}},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/settings/backend-profiles/test", strings.NewReader(c.form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ProfileTest(w, req.WithContext(i18n.WithLang(req.Context(), c.lang)))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("%v: got %d %s", c.form, w.Code, w.Body.String())
+		}
+	}
+	if len(got) != 0 {
+		t.Fatalf("refused tests sent requests: %q", got)
+	}
+
+	w := postProfileTest(h, url.Values{"id": {id}, "kind": {"llm"}, "base_url": {remote}})
+	if len(got) != 1 || got[0] != remote+"/models Bearer stored-secret" || !strings.Contains(w.Body.String(), "m1") {
+		t.Fatalf("saved remote profile: requests %q, body %s", got, w.Body.String())
 	}
 }
