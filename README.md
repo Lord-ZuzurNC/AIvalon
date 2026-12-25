@@ -7,7 +7,7 @@
 AIvalon lets you play interactive stories with AI characters, right on your own computer.
 You choose the characters and play your own role, and the AI plays theirs.
 
-> **Beta version (v0.5.2-beta.1).**
+> **Beta version (v0.5.2-beta.2): GPU builds of llama.cpp and the Mahou roleplay model.**
 
 - Runs on your computer, with no account and no online service required.
 - Import ready-made characters or create your own.
@@ -17,12 +17,12 @@ You choose the characters and play your own role, and the AI plays theirs.
 
 Download the latest version from the [Releases page](https://github.com/Lord-ZuzurNC/AIvalon/releases), or use the commands below.
 **Upgrading from v0.5.1b or earlier? Back up first.** Stop AIvalon and copy `aivalon.db` and `web/static/uploads/` before running the installer. On the first Vault unlock, hidden text is encrypted, and older versions cannot read it (see [Your data and network use](#your-data-and-network-use)).
-The installer downloads AIvalon, a CPU build of llama.cpp, and the Qwen2.5-3B-Instruct model (about 2 GB). It asks for an install folder and offers to create a shortcut.
+The v0.5.2-beta.2 installer downloads AIvalon, a llama.cpp build for your hardware (GPU or CPU, see below), and the qwen-4b-2507-rp-mahou model (about 2.5 GB). It asks for an install folder and offers to create a shortcut.
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.2/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 
@@ -31,13 +31,22 @@ The default folder is `%LOCALAPPDATA%\AIvalon`. The installer also installs the 
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.2/linux_install.sh
 bash linux_install.sh
 ```
 
 The script needs `bash`, `curl`, `tar`, and `sha256sum`. The default folder is `~/.local/share/aivalon`, and the `aivalon` command goes in `~/.local/bin`.
 
 **Upgrade:** run the newer installer and choose the same folder. Your database and uploads are kept.
+
+**GPU support.** The installer picks a [llama.cpp b13710](https://github.com/ggml-org/llama.cpp/releases/tag/b13710) build for your hardware:
+
+- NVIDIA: CUDA 12.8 on Linux, CUDA 12.4 with its cudart runtime on Windows.
+- AMD: Vulkan on Linux, ROCm 10 on Windows.
+- Intel: SYCL when available.
+- Otherwise CPU.
+
+Each build is kept only if `llama-server --list-devices` sees the GPU. If not, the installer falls back to CPU. A download that does not match its SHA-256 stops the installer instead. New installs, CPU or GPU, get [qwen-4b-2507-rp-mahou](https://huggingface.co/mradermacher/qwen-4b-2507-rp-mahou-GGUF) (`Q4_K_M`, 2.50 GB, by Pranavz, quantized by mradermacher). It is trained for roleplay in English, and its French is still to be evaluated. An existing install keeps its Qwen2.5 model. On Linux, these installers also need `timeout` and `sort`.
 
 ## First chat
 
@@ -119,7 +128,7 @@ AIvalon does not run models itself. It works with any OpenAI-compatible backend,
    ```
 
    `-cmoe` keeps MoE weights on the CPU, `-rea off` hides reasoning output, `--sleep-idle-seconds 15` frees VRAM when the model is idle, and `-c 8192` sets the context size. Keep AIvalon's context budget below that size.
-   To have AIvalon start and stop llama.cpp itself, set `AIVALON_LLAMA_BIN` and `AIVALON_LLAMA_MODELS_DIR` instead.
+   To have AIvalon start and stop llama.cpp itself, set `AIVALON_LLAMA_BIN` and `AIVALON_LLAMA_MODELS_DIR` instead. AIvalon then uses `--moe-cache-fit` instead of `-cmoe` on a CUDA or HIP GPU, and `--no-mmproj` to load models for text only, when your llama-server supports these options.
 
 3. Extract `aivalon-linux-x64.tar.gz` or `aivalon-windows-x64.zip`. Keep the `web/` folder next to the binary and run AIvalon from that folder. Windows SmartScreen may warn because the binary is not signed.
 4. In **Settings → AI models**, set the **Base URL** (for example `http://127.0.0.1:9931/v1`) and click **Test connection**. Then choose a model. For roleplay, Temperature ≈ 1.0 and Top P ≈ 0.9 are a good starting point.

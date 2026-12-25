@@ -102,7 +102,7 @@ func serve(listener net.Listener) int {
 	}
 	i18n.SetDefault(reg)
 
-	sqlDB, err := db.Open(dbPath)
+	sqlDB, err := openDB(dbPath, llamaModelsDir)
 	if err != nil {
 		log.Printf("database: %v", err)
 		return 1
@@ -183,6 +183,29 @@ func serve(listener net.Listener) int {
 		}
 	}
 	return 0
+}
+
+// firstRunModel is the llama.cpp router id of the bundled roleplay GGUF.
+const firstRunModel = "qwen-4b-2507-rp-mahou.Q4_K_M"
+
+// openDB opens the database. Only when it is created by this call, and the
+// first-run GGUF is in modelsDir, does it point the still-seeded local
+// profile at that model; existing databases are never touched.
+func openDB(path, modelsDir string) (*sql.DB, error) {
+	_, statErr := os.Stat(path)
+	sqlDB, err := db.Open(path)
+	if err != nil || !errors.Is(statErr, os.ErrNotExist) || modelsDir == "" {
+		return sqlDB, err
+	}
+	st, err := os.Stat(filepath.Join(modelsDir, firstRunModel+".gguf"))
+	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
+		return sqlDB, nil
+	}
+	if _, err := sqlDB.Exec(`UPDATE backend_profiles SET model = ? WHERE name = ? AND kind = 'llm' AND model = 'Qwen2.5-3B-Instruct-Q4_K_M'`,
+		firstRunModel, db.BundledLlamaProfileName); err != nil {
+		log.Printf("first-run model: %v", err)
+	}
+	return sqlDB, nil
 }
 
 func openBrowser(url string) {

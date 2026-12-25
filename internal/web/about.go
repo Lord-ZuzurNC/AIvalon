@@ -3,7 +3,7 @@ package web
 import "net/http"
 
 // AppVersion must match the installer tag in both install scripts each release.
-const AppVersion = "v0.5.2-beta.1"
+const AppVersion = "v0.5.2-beta.2"
 
 // RepoURL is the source link on the About page.
 const RepoURL = "https://github.com/Lord-ZuzurNC/AIvalon"

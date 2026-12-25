@@ -52,7 +52,22 @@ Both unset: no supervisor, startup is exactly as before (bring your own backend,
 
 **Health URL** is derived from the `llama.cpp (local)` backend profile's `base_url` (seeded by migration 00018): strip `/v1`, append `/health` — `http://127.0.0.1:9931/v1` → `http://127.0.0.1:9931/health`; the port in that URL is also the `--port` passed to the child. If the profile row is gone, a warning is logged and the default `http://127.0.0.1:9931/v1` is used.
 
-Startup: if `/health` already answers `200 {"status":"ok"}`, nothing is spawned. If the port accepts connections but isn't healthy (another program, or a llama-server still loading), AIvalon exits 1 rather than guessing. Otherwise it spawns `llama-server -cmoe -rea off --sleep-idle-seconds 15 -c 8192 --models-dir … --port …`, stdout/stderr appended to `llama-server.log` next to the database file. Until `/health` is ok every page (except `/static/`) serves the loading screen with a `Refresh: 1` header; after 60s, or if the child exits first, it serves a plain 503 error instead and logs it.
+Startup: if `/health` already answers `200 {"status":"ok"}`, nothing is spawned. If the port accepts connections but isn't healthy (another program, or a llama-server still loading), AIvalon exits 1 rather than guessing. Otherwise it spawns `llama-server <flags> -rea off --sleep-idle-seconds 15 --models-dir … --port …`, stdout/stderr appended to `llama-server.log` next to the database file. Until `/health` is ok every page (except `/static/`) serves the loading screen with a `Refresh: 1` header; after 60s, or if the child exits first, it serves a plain 503 error instead and logs it.
+
+**Flags from the installed build** (`llamaFlags`). AIvalon reads `llama-server --help` and passes only options it lists. `--moe-cache-fit` replaces `-cmoe` when the build supports it and `--list-devices` shows a CUDA or HIP device (`CUDA0:`, `ROCm0:`). Otherwise `-cmoe` stays, and dense models ignore it. `--no-mmproj` is added when supported, because chat is text only and images come from the separate image backend. With `--models-preset`, a generated `llama-models.ini` sets each model's context size (8192 by default). Without it, `-c 8192` is passed.
+
+**Installer build choice (since v0.5.2-beta.2).** v0.5.2-beta.1 shipped the CPU build of llama.cpp b13676 and Qwen2.5-3B. The installers now pin [llama.cpp b13710](https://github.com/ggml-org/llama.cpp/releases/tag/b13710) and try candidates in this order:
+
+| Hardware | Linux | Windows |
+| --- | --- | --- |
+| NVIDIA (driver supports the CUDA version) | CUDA 12.8 + cudart | CUDA 12.4 + cudart |
+| AMD | Vulkan | ROCm 10.0 |
+| Intel (Arc or Iris Xe on Windows) | SYCL | SYCL |
+| Anything else, or every GPU build failed | CPU | CPU |
+
+Detection only picks candidates. Each archive must match its pinned SHA-256: a mismatch deletes the file and stops the installer, with no fallback. A build is kept only if `llama-server --list-devices` exits 0 within 60 s and lists a device of its own kind (software Vulkan drivers do not count). Otherwise the installer tries the next candidate, down to CPU. The previous `llama.cpp/` folder is swapped out only after the new one passes.
+
+New installs, CPU or GPU, get [`qwen-4b-2507-rp-mahou.Q4_K_M.gguf`](https://huggingface.co/mradermacher/qwen-4b-2507-rp-mahou-GGUF) (2.50 GB, mradermacher quantization of Pranavz's model). It is trained for roleplay in English, and its French is not evaluated yet. An existing install keeps its Qwen2.5-3B model.
 
 **No orphan processes.** The child runs in its own process group (`Setpgid`). On SIGINT/SIGTERM or `ListenAndServe` failing, AIvalon shuts the HTTP server down and SIGTERMs the whole group (`kill(-pid)`), waits 5s, then SIGKILLs the group. On Linux, `Pdeathsig` additionally has the kernel SIGTERM the child if AIvalon dies without cleaning up (SIGKILL, OOM). Linux is the only verified path.
 

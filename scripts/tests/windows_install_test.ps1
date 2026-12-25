@@ -14,9 +14,18 @@ if ($source -notmatch "\`$LlamaTag\s*=\s*'([^']+)'") { throw 'Cannot find $Llama
 $llamaTag = $Matches[1]
 $llamaAsset = "llama-$llamaTag-bin-win-cpu-x64.zip"
 $modelRevision = '0123456789abcdef0123456789abcdef01234567'  # fixture commit, any 40-hex value
-$llamaUrl = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaTag/$llamaAsset"
+$llamaBase = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaTag"
+$llamaUrl = "$llamaBase/$llamaAsset"
+# GPU build fixtures: key -> (pin name, exact pinned URL).
+$gpuAssets = [ordered]@{
+    cuda   = @('LlamaCudaSha256', "$llamaBase/llama-$llamaTag-bin-win-cuda-12.4-x64.zip")
+    cudart = @('CudartSha256', "$llamaBase/cudart-llama-bin-win-cuda-12.4-x64.zip")
+    rocm   = @('LlamaRocmSha256', "$llamaBase/llama-$llamaTag-bin-win-rocm-10.0-x64.zip")
+    sycl   = @('LlamaSyclSha256', "$llamaBase/llama-$llamaTag-bin-win-sycl-x64.zip")
+}
 $appUrl = "https://raw.githubusercontent.com/Lord-ZuzurNC/AIvalon/$tag/dist/aivalon-windows-x64.zip"
-$modelUrl = "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/$modelRevision/Qwen2.5-3B-Instruct-Q4_K_M.gguf"
+$modelUrl = "https://huggingface.co/mradermacher/qwen-4b-2507-rp-mahou-GGUF/resolve/$modelRevision/qwen-4b-2507-rp-mahou.Q4_K_M.gguf"
+$legacyModelUrl = "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/$modelRevision/Qwen2.5-3B-Instruct-Q4_K_M.gguf"
 
 # The test copy pins the fixtures' own SHA-256 values, so the installer's real Verify runs on every download.
 function Set-Pin([string]$text, [string]$name, [string]$value) {
@@ -57,16 +66,33 @@ function Invoke-RestMethod { Log "API $args"; throw 'unexpected API call' }
 function Invoke-WebRequest { param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
     Log "DOWNLOAD $Uri"
     # Exact pinned URLs only: a drifted tag, asset or revision fails the run.
-    $src = if ($Uri -ceq $cfg.llamaUrl) { $cfg.llamaZip }
-        elseif ($Uri -ceq $cfg.appUrl) { $cfg.appZip }
-        elseif ($Uri -ceq $cfg.modelUrl) { $cfg.model }
-        elseif ($Uri -ceq 'https://aka.ms/vs/17/release/vc_redist.x64.exe') { $cfg.model }
-        else { throw "unexpected download $Uri" }
-    Copy-Item -LiteralPath $src -Destination $OutFile }
+    $hit = @($cfg.downloads.PSObject.Properties | Where-Object { $_.Name -ceq $Uri })
+    if (-not $hit) { throw "unexpected download $Uri" }
+    if ($hit[0].Value -ceq 'FAIL') { throw "simulated network failure for $Uri" }
+    Copy-Item -LiteralPath $hit[0].Value -Destination $OutFile }
 # The vc_redist fixture is unsigned; a runner without the VC++ DLLs would otherwise fail the signature check.
 function Get-AuthenticodeSignature { param([string]$LiteralPath) Log 'SIGCHECK'
     [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, C=US' } } }
-function Start-Process { Log 'START-PROCESS';[pscustomobject]@{ ExitCode = 0 } }
+# The machine's GPUs and driver come from the run config, never from the test runner.
+function Get-CimInstance { param([string]$ClassName) Log "CIM $ClassName"; @($cfg.gpus) | ForEach-Object { [pscustomobject]@{ Name = $_ } } }
+function nvidia-smi { if ($cfg.smi) { $cfg.smi } }
+# A fixture llama-server.exe holds its --list-devices output. A first line "needs <dll>" makes it
+# exit 1 with no output unless that DLL sits next to it, like a missing runtime.
+function Start-Process { param([string]$FilePath, $ArgumentList, [string]$RedirectStandardOutput, [string]$RedirectStandardError)
+    if ($FilePath -notlike '*llama-server.exe') { Log 'START-PROCESS'; return [pscustomobject]@{ ExitCode = 0 } }
+    Log "PROBE $ArgumentList"
+    $lines = @(Get-Content -LiteralPath $FilePath)
+    $code = 0
+    if ($lines.Count -and $lines[0] -like 'needs *') {
+        $dll = Join-Path (Split-Path $FilePath) $lines[0].Substring(6)
+        if (Test-Path -LiteralPath $dll) { $lines = @($lines | Select-Object -Skip 1) } else { $code = 1; $lines = @() }
+    }
+    Set-Content -LiteralPath $RedirectStandardOutput -Value ($lines -join "`n")
+    Set-Content -LiteralPath $RedirectStandardError -Value ''
+    $p = [pscustomobject]@{ ExitCode = $code; Handle = 1 }
+    $p | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) $true }
+    $p | Add-Member -MemberType ScriptMethod -Name Kill -Value { }
+    $p }
 function Get-MockUserPath { if (Test-Path -LiteralPath $cfg.userPath) { Get-Content -LiteralPath $cfg.userPath -Raw } else { '' } }
 function Set-MockUserPath { param($a) Log 'SET-USER-PATH'; Set-Content -LiteralPath $cfg.userPath -Value $a[1] -NoNewline }
 $global:LASTEXITCODE = 0
@@ -87,13 +113,27 @@ function New-Zip([string]$name, [hashtable]$files) {
 }
 
 # $pins overrides the default pins (each served file's own SHA-256) to test rejection.
-function Invoke-Installer([string]$name, [string]$llamaZip, [string]$appZip, [hashtable]$pins = @{}) {
+# $gpu serves GPU fixtures by $gpuAssets key (a zip path, or 'FAIL' for a network error);
+# $gpus are the adapter names Win32_VideoController reports and $smi is nvidia-smi's output.
+function Invoke-Installer([string]$name, [string]$llamaZip, [string]$appZip, [hashtable]$pins = @{},
+                          [hashtable]$gpu = @{}, [string[]]$gpus = @(), [string]$smi = '') {
     $run = Join-Path $sandbox "run-$name"
     $temp = Join-Path $run 'temp'
     New-Item -ItemType Directory -Force -Path $temp | Out-Null
     $values = @{
         LlamaSha256 = (Sha $llamaZip); AivalonSha256 = (Sha $appZip)
         ModelSha256 = (Sha $script:modelFixture); ModelRevision = $modelRevision
+        LegacyModelSha256 = (Sha $script:legacyModelFixture); LegacyModelRevision = $modelRevision
+    }
+    $downloads = @{
+        $llamaUrl = $llamaZip; $appUrl = $appZip; $modelUrl = $script:modelFixture; $legacyModelUrl = $script:legacyModelFixture
+        'https://aka.ms/vs/17/release/vc_redist.x64.exe' = $script:modelFixture
+    }
+    foreach ($k in $gpuAssets.Keys) {
+        # Unserved GPU assets still need a well-formed pin, or the installer refuses to start.
+        $served = $gpu.ContainsKey($k) -and $gpu[$k] -cne 'FAIL'
+        $values[$gpuAssets[$k][0]] = if ($served) { Sha $gpu[$k] } else { Sha $script:modelFixture }
+        if ($gpu.ContainsKey($k)) { $downloads[$gpuAssets[$k][1]] = $gpu[$k] }
     }
     foreach ($k in $pins.Keys) { $values[$k] = $pins[$k] }
     $copy = $patched
@@ -102,8 +142,7 @@ function Invoke-Installer([string]$name, [string]$llamaZip, [string]$appZip, [ha
     Set-Content -LiteralPath $installerCopy -Value $copy -Encoding UTF8
     $cfg = [ordered]@{
         installer = $installerCopy; installDir = $script:installDir
-        llamaUrl = $llamaUrl; appUrl = $appUrl; modelUrl = $modelUrl
-        llamaZip = $llamaZip; appZip = $appZip; model = $script:modelFixture
+        downloads = $downloads; gpus = @($gpus); smi = $smi
         temp = $temp; log = (Join-Path $run 'calls.log'); userPath = $script:userPathFile
     }
     $cfgPath = Join-Path $run 'config.json'
@@ -133,6 +172,8 @@ try {
     Set-Content -LiteralPath $harnessPath -Value $harness -Encoding UTF8
     $modelFixture = Join-Path $sandbox 'fixtures\model.gguf'
     Set-Content -LiteralPath $modelFixture -Value 'gguf'
+    $legacyModelFixture = Join-Path $sandbox 'fixtures\legacy.gguf'
+    Set-Content -LiteralPath $legacyModelFixture -Value 'qwen'
 
     $llamaV1 = New-Zip 'llama-v1' @{ 'build\bin\llama-server.exe' = 'llama-v1'; 'build\bin\ggml.dll' = 'dll' }
     $llamaV2 = New-Zip 'llama-v2' @{ 'build\bin\llama-server.exe' = 'llama-v2' }
@@ -143,6 +184,16 @@ try {
     }
     $garbage = Join-Path $sandbox 'fixtures\garbage.zip'
     Set-Content -LiteralPath $garbage -Value 'this is not a zip archive'
+    # GPU archives are flat, like the real ones; llama-server.exe holds its --list-devices output.
+    $llamaCuda = New-Zip 'llama-cuda' @{
+        'llama-server.exe' = "needs cudart64_12.dll`nAvailable devices:`n  CUDA0: NVIDIA GeForce RTX 4070 (12282 MiB, 11520 MiB free)"
+        'ggml-cuda.dll' = 'cuda'
+    }
+    $llamaCudaNoDevice = New-Zip 'llama-cuda-nodevice' @{ 'llama-server.exe' = 'Available devices:'; 'ggml-cuda.dll' = 'cuda' }
+    $cudart = New-Zip 'cudart' @{ 'cudart64_12.dll' = 'rt'; 'cublas64_12.dll' = 'rt' }
+    $cudartNoDll = New-Zip 'cudart-nodll' @{ 'readme.txt' = 'no runtime here' }
+    $llamaRocm = New-Zip 'llama-rocm' @{ 'llama-server.exe' = "Available devices:`n  ROCm0: AMD Radeon RX 7900 XTX (24560 MiB, 24000 MiB free)" }
+    $llamaSycl = New-Zip 'llama-sycl' @{ 'llama-server.exe' = "Available devices:`n  SYCL0: Intel(R) Arc(TM) A770 Graphics (16225 MiB, 15000 MiB free)" }
 
     $llamaServer = Join-Path $installDir 'llama.cpp\build\bin\llama-server.exe'
     $exe = Join-Path $installDir 'aivalon.exe'
@@ -150,7 +201,8 @@ try {
     $upload = Join-Path $installDir 'web\static\uploads\user.png'
     $db = Join-Path $installDir 'aivalon.db'
     $version = Join-Path $installDir 'VERSION'
-    $model = Join-Path $installDir 'models\Qwen2.5-3B-Instruct-Q4_K_M.gguf'
+    $model = Join-Path $installDir 'models\qwen-4b-2507-rp-mahou.Q4_K_M.gguf'
+    $legacyModel = Join-Path $installDir 'models\Qwen2.5-3B-Instruct-Q4_K_M.gguf'
     $launcher = Join-Path $installDir 'run-aivalon.ps1'
     $binDir = Join-Path $installDir 'bin'
 
@@ -175,6 +227,7 @@ try {
     Check (@(Get-ChildItem -LiteralPath $r.Temp -Force).Count -eq 0) 'installer temp folder cleaned up'
     Check (-not (Test-Path -LiteralPath (Join-Path $installDir '.write-test'))) 'write probe removed'
     Check-NoStaging 'fresh install'
+    Check (-not ($r.Calls -like 'PROBE*')) 'no GPU: no device probe, CPU build used'
 
     # 2. Reinstall over user data with a newer llama.cpp and an outdated AIvalon.
     Set-Content -LiteralPath $db -Value 'user-db'
@@ -206,7 +259,7 @@ try {
     foreach ($case in @(@('llama-garbage', $garbage), @('llama-noserver', $llamaNoServer))) {
         $r = Invoke-Installer $case[0] $case[1] $app
         Check ($r.Code -eq 1) "$($case[0]) fails with exit 1`n$($r.Output)"
-        Check ($r.Output -like "*Extraction of $llamaAsset failed*") "$($case[0]) reports the extraction failure"
+        Check ($r.Output -like "*Installing $llamaAsset failed*") "$($case[0]) reports the llama.cpp failure"
         Check ((Text $llamaServer) -eq 'llama-v2') "$($case[0]) keeps the previous llama.cpp"
         Check ((Text $exe) -eq 'app-new') "$($case[0]) keeps aivalon.exe"
         Check ((Text $db) -eq 'user-db') "$($case[0]) keeps aivalon.db"
@@ -251,9 +304,119 @@ try {
     Set-Content -LiteralPath $model -Value 'old-model'
     $r = Invoke-Installer 'model-mismatch' $llamaV2 $app @{ ModelSha256 = (Sha $garbage) }
     Check ($r.Code -eq 1) "mismatching model fails with exit 1`n$($r.Output)"
-    Check ($r.Output -like '*SHA-256 mismatch for Qwen2.5-3B-Instruct-Q4_K_M.gguf.part*') 'model mismatch reported'
+    Check ($r.Output -like '*SHA-256 mismatch for qwen-4b-2507-rp-mahou.Q4_K_M.gguf.part*') 'model mismatch reported'
     Check ((Text $model) -eq 'old-model') 'model mismatch keeps the existing model'
     Check (-not (Test-Path -LiteralPath "$model.part")) 'model mismatch deletes the .part'
+
+    # 7b. An upgrade (aivalon.db present) that only has the legacy Qwen2.5 model keeps and verifies it.
+    Remove-Item -LiteralPath $model -Force
+    Set-Content -LiteralPath $legacyModel -Value 'qwen'
+    $r = Invoke-Installer 'legacy-model' $llamaV2 $app
+    Check ($r.Code -eq 0) "legacy model upgrade exits 0`n$($r.Output)"
+    Check ((Text $legacyModel) -eq 'qwen') 'legacy model kept'
+    Check (-not (Test-Path -LiteralPath $model)) 'legacy install does not download the new model'
+    Check (-not ($r.Calls -like '*.gguf')) 'verified legacy model not downloaded again'
+
+    Set-Content -LiteralPath $legacyModel -Value 'qwen-damaged'
+    $r = Invoke-Installer 'legacy-model-damaged' $llamaV2 $app
+    Check ($r.Code -eq 0) "damaged legacy model upgrade exits 0`n$($r.Output)"
+    Check (@($r.Calls -ceq "DOWNLOAD $legacyModelUrl").Count -eq 1) 'damaged legacy model downloaded again from its pin'
+    Check ((Text $legacyModel) -eq 'qwen') 'damaged legacy model replaced by the verified one'
+    Check (-not (Test-Path -LiteralPath $model)) 'damaged legacy install does not download the new model'
+
+    $r = Invoke-Installer 'legacy-model-mismatch' $llamaV2 $app @{ LegacyModelSha256 = (Sha $garbage) }
+    Check ($r.Code -eq 1) "mismatching legacy model fails with exit 1`n$($r.Output)"
+    Check ($r.Output -like '*SHA-256 mismatch for Qwen2.5-3B-Instruct-Q4_K_M.gguf.part*') 'legacy model mismatch reported'
+    Check ((Text $legacyModel) -eq 'qwen') 'legacy model mismatch keeps the existing model'
+
+    # A new install (no aivalon.db) gets the new model and leaves a stray legacy model alone.
+    Remove-Item -LiteralPath $db -Force
+    $r = Invoke-Installer 'fresh-with-legacy' $llamaV2 $app
+    Check ($r.Code -eq 0) "fresh install beside a legacy model exits 0`n$($r.Output)"
+    Check ((Text $model) -eq 'gguf') 'fresh install downloads the new model'
+    Check ((Text $legacyModel) -eq 'qwen') 'fresh install keeps the user''s legacy model'
+    Set-Content -LiteralPath $db -Value 'user-db'
+
+    # Once the new model is there, an upgrade verifies it and keeps both.
+    $r = Invoke-Installer 'both-models' $llamaV2 $app
+    Check ($r.Code -eq 0) "upgrade with both models exits 0`n$($r.Output)"
+    Check (-not ($r.Calls -like '*.gguf')) 'no model downloaded when the new one is verified'
+    Check ((Text $model) -eq 'gguf') 'new model kept'
+    Check ((Text $legacyModel) -eq 'qwen') 'legacy model not deleted'
+
+    # 8. GPU builds: kept only when verified and when their own llama-server lists the device.
+    $flatServer = Join-Path $installDir 'llama.cpp\llama-server.exe'
+    $rtx = 'NVIDIA GeForce RTX 4070'
+    $smi126 = '| NVIDIA-SMI 560.94       Driver Version: 560.94       CUDA Version: 12.6     |'
+    $cudaUrl = $gpuAssets.cuda[1]
+    function Cpu-Installed([string]$label, [string]$want) {
+        Check ((Text $llamaServer) -eq $want) "$label installs the CPU build"
+        Check (-not (Test-Path -LiteralPath $flatServer)) "$label removes the previous GPU build"
+        Check-NoStaging $label
+    }
+
+    $r = Invoke-Installer 'cuda' $llamaV1 $app -gpu @{ cuda = $llamaCuda; cudart = $cudart } -gpus 'Microsoft Basic Display Adapter', $rtx -smi $smi126
+    Check ($r.Code -eq 0) "CUDA install exits 0`n$($r.Output)"
+    Check ((Text $flatServer) -like '*CUDA0:*') 'CUDA 12.4 build installed'
+    Check (Test-Path -LiteralPath (Join-Path $installDir 'llama.cpp\cudart64_12.dll')) 'cudart DLLs installed next to llama-server.exe'
+    Check (-not (Test-Path -LiteralPath (Join-Path $installDir 'llama.cpp\build'))) 'previous CPU build replaced'
+    Check ($r.Calls -contains 'PROBE --list-devices') 'CUDA build probed with --list-devices'
+    Check (-not ($r.Calls -contains "DOWNLOAD $llamaUrl")) 'CPU build not downloaded when CUDA works'
+    Check ((Get-Content -LiteralPath $launcher -Raw).Contains($flatServer.Replace("'", "''"))) 'launcher points at the CUDA llama-server.exe'
+    Check ((Text $db) -eq 'user-db') 'CUDA install keeps aivalon.db'
+    Check-NoStaging 'CUDA install'
+
+    $r = Invoke-Installer 'cudart-mismatch' $llamaV1 $app @{ CudartSha256 = (Sha $garbage) } -gpu @{ cuda = $llamaCuda; cudart = $cudart } -gpus $rtx -smi $smi126
+    Check ($r.Code -eq 1) "mismatching CUDA runtime fails with exit 1`n$($r.Output)"
+    Check ($r.Output -like '*SHA-256 mismatch for cudart-llama-bin-win-cuda-12.4-x64.zip*') 'CUDA runtime mismatch reported'
+    Check (-not ($r.Calls -contains "DOWNLOAD $llamaUrl")) 'a mismatch is not a fallback to CPU'
+    Check (-not ($r.Calls -like 'PROBE*')) 'mismatching build never runs'
+    Check ((Text $flatServer) -like '*CUDA0:*') 'CUDA runtime mismatch keeps the previous build'
+    Check-NoStaging 'CUDA runtime mismatch'
+
+    $r = Invoke-Installer 'cuda-no-runtime' $llamaV1 $app -gpu @{ cuda = $llamaCuda; cudart = $cudartNoDll } -gpus $rtx -smi $smi126
+    Check ($r.Code -eq 0) "CUDA without its runtime falls back and exits 0`n$($r.Output)"
+    Check ($r.Output -like '*CUDA 12.4 build is not usable here*') 'unusable CUDA build reported'
+    Cpu-Installed 'CUDA without runtime' 'llama-v1'
+
+    $r = Invoke-Installer 'cuda-no-device' $llamaV2 $app -gpu @{ cuda = $llamaCudaNoDevice; cudart = $cudart } -gpus $rtx -smi $smi126
+    Check ($r.Code -eq 0) "CUDA build without a device falls back and exits 0`n$($r.Output)"
+    Cpu-Installed 'CUDA without device' 'llama-v2'
+
+    foreach ($case in @(@('cuda-old-driver', '| Driver Version: 537.13   CUDA Version: 12.2 |'), @('nvidia-no-smi', ''))) {
+        $r = Invoke-Installer $case[0] $llamaV1 $app -gpu @{ cuda = $llamaCuda; cudart = $cudart } -gpus $rtx -smi $case[1]
+        Check ($r.Code -eq 0) "$($case[0]) exits 0`n$($r.Output)"
+        Check (-not ($r.Calls -contains "DOWNLOAD $cudaUrl")) "$($case[0]) skips the CUDA download"
+        Check ((Text $llamaServer) -eq 'llama-v1') "$($case[0]) installs the CPU build"
+    }
+
+    $r = Invoke-Installer 'amd-igpu' $llamaV2 $app -gpu @{ rocm = $llamaRocm } -gpus 'AMD Radeon(TM) Graphics'
+    Check ($r.Code -eq 0) "generic Radeon iGPU exits 0`n$($r.Output)"
+    Check (-not ($r.Calls -like "DOWNLOAD *rocm*")) 'generic Radeon iGPU skips the ROCm download'
+    Check ((Text $llamaServer) -eq 'llama-v2') 'generic Radeon iGPU installs the CPU build'
+
+    $r = Invoke-Installer 'rocm' $llamaV1 $app -gpu @{ rocm = $llamaRocm } -gpus 'AMD Radeon RX 7900 XTX'
+    Check ($r.Code -eq 0) "ROCm install exits 0`n$($r.Output)"
+    Check ((Text $flatServer) -like '*ROCm0:*') 'ROCm 10.0 build installed'
+    Check-NoStaging 'ROCm install'
+
+    $r = Invoke-Installer 'rocm-download-fails' $llamaV1 $app -gpu @{ rocm = 'FAIL' } -gpus 'AMD Radeon RX 7900 XTX'
+    Check ($r.Code -eq 0) "failed ROCm download falls back and exits 0`n$($r.Output)"
+    Check ($r.Output -like '*simulated network failure*') 'failed ROCm download reported'
+    Cpu-Installed 'failed ROCm download' 'llama-v1'
+
+    $r = Invoke-Installer 'sycl' $llamaV1 $app -gpu @{ sycl = $llamaSycl } -gpus 'Intel(R) Arc(TM) A770 Graphics'
+    Check ($r.Code -eq 0) "SYCL install exits 0`n$($r.Output)"
+    Check ((Text $flatServer) -like '*SYCL0:*') 'SYCL build installed'
+    Check-NoStaging 'SYCL install'
+
+    # 9. Every build fails: the installer stops and the previous llama.cpp stays.
+    $r = Invoke-Installer 'all-builds-fail' $llamaNoServer $app -gpu @{ cuda = $llamaCudaNoDevice; cudart = $cudart } -gpus $rtx -smi $smi126
+    Check ($r.Code -eq 1) "GPU and CPU failures exit 1`n$($r.Output)"
+    Check ($r.Output -like "*Installing $llamaAsset failed*") 'final CPU failure reported'
+    Check ((Text $flatServer) -like '*SYCL0:*') 'all builds failing keeps the previous llama.cpp'
+    Check ((Text $db) -eq 'user-db') 'all builds failing keeps aivalon.db'
+    Check-NoStaging 'all builds failing'
 } finally {
     Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }

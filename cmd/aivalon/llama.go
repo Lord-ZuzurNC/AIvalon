@@ -12,10 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
@@ -106,11 +109,39 @@ func llamaModelsINI(profiles []db.BackendProfile, baseURL string) string {
 	return ini.String()
 }
 
-func llamaSupportsPresets(bin string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+// llamaOutput runs bin with args and returns whatever it printed; errors
+// mean "unknown", which every caller treats as "not supported".
+func llamaOutput(bin string, timeout time.Duration, args ...string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	help, _ := exec.CommandContext(ctx, bin, "--help").CombinedOutput()
-	return strings.Contains(string(help), "--models-preset")
+	out, _ := exec.CommandContext(ctx, bin, args...).CombinedOutput()
+	return string(out)
+}
+
+// llamaHelpHas matches whole option names, so "--no-mmproj" does not match
+// "--no-mmproj-offload".
+func llamaHelpHas(help, flag string) bool {
+	return slices.Contains(strings.FieldsFunc(help, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(",=[", r) }), flag)
+}
+
+// llamaCUDADevice matches --list-devices lines of CUDA or HIP builds
+// (ggml names HIP devices ROCmN).
+var llamaCUDADevice = regexp.MustCompile(`(?m)^\s*(CUDA|ROCm|HIP)\d+:`)
+
+// llamaFlags picks the optional flags the installed llama-server supports.
+// --moe-cache-fit keeps MoE experts on a CUDA/HIP GPU when they fit; any
+// other case (old build, CPU only, Vulkan, Metal) keeps -cmoe, which dense
+// models ignore. devices is only called when it matters (it starts the
+// GPU backends). --no-mmproj: images come from the separate image backend.
+func llamaFlags(help string, devices func() string) []string {
+	flags := []string{"-cmoe"}
+	if llamaHelpHas(help, "--moe-cache-fit") && llamaCUDADevice.MatchString(devices()) {
+		flags[0] = "--moe-cache-fit"
+	}
+	if llamaHelpHas(help, "--no-mmproj") {
+		flags = append(flags, "--no-mmproj")
+	}
+	return flags
 }
 
 // startLlama runs the startup checks and, if needed, spawns llama-server.
@@ -170,9 +201,11 @@ func startLlama(sqlDB *sql.DB) (*sidecar, *llamaInstance, string) {
 	}
 	defer logFile.Close() // the child holds its own copy of the fd
 
-	cmd := exec.Command(bin, "-cmoe", "-rea", "off", "--sleep-idle-seconds", "15",
-		"--models-dir", llamaModelsDir, "--port", port)
-	if llamaSupportsPresets(bin) {
+	help := llamaOutput(bin, 2*time.Second, "--help")
+	flags := llamaFlags(help, func() string { return llamaOutput(bin, 10*time.Second, "--list-devices") })
+	cmd := exec.Command(bin, append(flags, "-rea", "off", "--sleep-idle-seconds", "15",
+		"--models-dir", llamaModelsDir, "--port", port)...)
+	if llamaHelpHas(help, "--models-preset") {
 		path := filepath.Join(filepath.Dir(dbPath), "llama-models.ini")
 		if err := os.WriteFile(path, []byte(llamaModelsINI(profiles, baseURL)), 0o600); err != nil {
 			log.Fatalf("FATAL llama sidecar: writing %s: %v", path, err)

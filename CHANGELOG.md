@@ -2,6 +2,14 @@
 
 Newest release first.
 
+## v0.5.2-beta.2
+
+Installers that pick a GPU build, and a new default roleplay model.
+
+- **llama.cpp for your GPU.** The installers pin [llama.cpp b13710](https://github.com/ggml-org/llama.cpp/releases/tag/b13710) and choose a build: CUDA 12.8 (Linux) or CUDA 12.4 with cudart (Windows) for NVIDIA, Vulkan (Linux) or ROCm 10 (Windows) for AMD, SYCL for Intel when available, CPU otherwise. A build is kept only if `llama-server --list-devices` sees its GPU; otherwise the installer falls back to CPU. A SHA-256 mismatch still stops the install. On Linux the installer also needs `timeout` and `sort`.
+- **New default model.** New installs, CPU or GPU, get [qwen-4b-2507-rp-mahou](https://huggingface.co/mradermacher/qwen-4b-2507-rp-mahou-GGUF) (`Q4_K_M`, 2.50 GB, by Pranavz, quantized by mradermacher), trained for roleplay in English. Its French is still to be evaluated. Existing installs keep their Qwen2.5 model.
+- **llama-server options.** When the installed llama-server supports them, AIvalon starts it with `--moe-cache-fit` instead of `-cmoe` on a CUDA or HIP GPU, and with `--no-mmproj` so models load for text only.
+
 ## v0.5.2-beta.1
 
 Vault passphrases, encrypted hidden text, and verified installs. Tags now follow SemVer (`v0.5.2-beta.1`). **Back up `aivalon.db` and `web/static/uploads/` before upgrading.**

@@ -7,7 +7,7 @@
 AIvalon vous permet de vivre des histoires interactives avec des personnages IA, directement sur votre ordinateur.
 Vous choisissez les personnages et jouez votre propre rôle, et l’IA joue le leur.
 
-> **Version bêta (v0.5.2-beta.1).**
+> **Version bêta (v0.5.2-beta.2) : versions GPU de llama.cpp et modèle de jeu de rôle Mahou.**
 
 - Fonctionne sur votre ordinateur, sans compte ni service en ligne obligatoire.
 - Importez des personnages tout prêts ou créez les vôtres.
@@ -17,12 +17,12 @@ Vous choisissez les personnages et jouez votre propre rôle, et l’IA joue le l
 
 Téléchargez la dernière version sur la [page des Releases](https://github.com/Lord-ZuzurNC/AIvalon/releases), ou utilisez les commandes ci-dessous.
 **Vous venez de la v0.5.1b ou d’avant ? Sauvegardez d’abord.** Arrêtez AIvalon et copiez `aivalon.db` et `web/static/uploads/` avant de lancer l’installeur. Au premier déverrouillage du Coffre, le texte caché est chiffré, et les versions plus anciennes ne savent pas le lire (voir [Vos données et le réseau](#vos-données-et-le-réseau)).
-L’installeur télécharge AIvalon, une version CPU de llama.cpp et le modèle Qwen2.5-3B-Instruct (environ 2 Go). Il demande un dossier d’installation et propose de créer un raccourci.
+L’installeur de la v0.5.2-beta.2 télécharge AIvalon, une version de llama.cpp adaptée à votre matériel (GPU ou CPU, voir plus bas) et le modèle qwen-4b-2507-rp-mahou (environ 2,5 Go). Il demande un dossier d’installation et propose de créer un raccourci.
 
 **Windows (PowerShell)**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/windows_install.ps1" -OutFile windows_install.ps1
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.2/windows_install.ps1" -OutFile windows_install.ps1
 powershell -ExecutionPolicy Bypass -File windows_install.ps1
 ```
 
@@ -31,13 +31,22 @@ Le dossier par défaut est `%LOCALAPPDATA%\AIvalon`. L’installeur installe aus
 **Linux**
 
 ```bash
-curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.1/linux_install.sh
+curl -fLO https://github.com/Lord-ZuzurNC/AIvalon/releases/download/v0.5.2-beta.2/linux_install.sh
 bash linux_install.sh
 ```
 
 Le script a besoin de `bash`, `curl`, `tar` et `sha256sum`. Le dossier par défaut est `~/.local/share/aivalon`, et la commande `aivalon` est placée dans `~/.local/bin`.
 
 **Mise à jour :** lancez le nouvel installeur et choisissez le même dossier. Votre base de données et vos fichiers importés sont conservés.
+
+**Prise en charge du GPU.** L’installeur choisit une version de [llama.cpp b13710](https://github.com/ggml-org/llama.cpp/releases/tag/b13710) adaptée à votre matériel :
+
+- NVIDIA : CUDA 12.8 sous Linux, CUDA 12.4 avec son runtime cudart sous Windows.
+- AMD : Vulkan sous Linux, ROCm 10 sous Windows.
+- Intel : SYCL si disponible.
+- Sinon, CPU.
+
+Une version n’est gardée que si `llama-server --list-devices` voit le GPU. Sinon, l’installeur revient à la version CPU. Un téléchargement dont le SHA-256 ne correspond pas arrête l’installeur. Les nouvelles installations, CPU ou GPU, reçoivent [qwen-4b-2507-rp-mahou](https://huggingface.co/mradermacher/qwen-4b-2507-rp-mahou-GGUF) (`Q4_K_M`, 2,50 Go, de Pranavz, quantifié par mradermacher). Il est entraîné au jeu de rôle en anglais, et son français reste à évaluer. Une installation existante garde son modèle Qwen2.5. Sous Linux, ces installeurs ont aussi besoin de `timeout` et `sort`.
 
 ## Première discussion
 
@@ -121,7 +130,7 @@ AIvalon n’exécute pas les modèles lui-même. Il fonctionne avec n’importe 
    ```
 
    `-cmoe` garde les poids MoE sur le CPU, `-rea off` masque le raisonnement, `--sleep-idle-seconds 15` libère la VRAM quand le modèle est inactif, et `-c 8192` fixe la taille du contexte. Gardez le budget de contexte d’AIvalon en dessous de cette taille.
-   Pour qu’AIvalon démarre et arrête llama.cpp lui-même, définissez plutôt `AIVALON_LLAMA_BIN` et `AIVALON_LLAMA_MODELS_DIR`.
+   Pour qu’AIvalon démarre et arrête llama.cpp lui-même, définissez plutôt `AIVALON_LLAMA_BIN` et `AIVALON_LLAMA_MODELS_DIR`. AIvalon utilise alors `--moe-cache-fit` au lieu de `-cmoe` sur un GPU CUDA ou HIP, et `--no-mmproj` pour charger les modèles en texte seul, si votre llama-server prend en charge ces options.
 
 3. Extrayez `aivalon-linux-x64.tar.gz` ou `aivalon-windows-x64.zip`. Gardez le dossier `web/` à côté du binaire et lancez AIvalon depuis ce dossier. SmartScreen peut afficher un avertissement sous Windows parce que le binaire n’est pas signé.
 4. Dans **Réglages → Modèles IA**, indiquez l’**URL de base** (par exemple `http://127.0.0.1:9931/v1`) et cliquez sur **Tester la connexion**. Choisissez ensuite un modèle. Pour le jeu de rôle, une température d’environ 1,0 et un Top P d’environ 0,9 sont un bon point de départ.

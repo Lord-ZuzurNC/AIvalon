@@ -241,6 +241,51 @@
       },
       "settings_source": "aivalon-default",
       "benchmark_status": "not-run"
+    },
+    {
+      "id": "qwen3-4b-2507-rp-mahou",
+      "name": "Qwen3 4B Instruct 2507 RP Mahou",
+      "author": "Pranavz",
+      "architecture": "Qwen3 4B Instruct 2507 finetune",
+      "parameters": "4B",
+      "repository": "https://huggingface.co/mradermacher/qwen-4b-2507-rp-mahou-GGUF",
+      "gguf_repository": "https://huggingface.co/mradermacher/qwen-4b-2507-rp-mahou-GGUF",
+      "file_patterns": [
+        "qwen-4b-2507-rp-mahou"
+      ],
+      "quantizations": [
+        {
+          "name": "Q4_K_M",
+          "size_gb": 2.5,
+          "vram_gb_estimate": 4.5
+        }
+      ],
+      "recommended_quantization": "Q4_K_M",
+      "recommended_context": 8192,
+      "max_context": 0,
+      "chat_template": "ChatML",
+      "languages": [
+        "en"
+      ],
+      "license": "",
+      "capabilities": [
+        "roleplay"
+      ],
+      "tags": [
+        "roleplay",
+        "small"
+      ],
+      "recommended_settings": {
+        "temperature": 0.85,
+        "top_p": 0.95,
+        "top_k": 40,
+        "min_p": 0.05,
+        "repeat_penalty": 1.05,
+        "max_tokens": 1024,
+        "context_size": 8192
+      },
+      "settings_source": "aivalon-default",
+      "benchmark_status": "not-run"
     }
   ]
 }

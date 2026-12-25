@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 	"net/http"
 	"net/http/httptest"
@@ -69,6 +70,39 @@ func TestLlamaHealthy(t *testing.T) {
 	body, code = `{"error":{"message":"Loading model"}}`, 503
 	if llamaHealthy(srv.URL) {
 		t.Error("503 loading must not count as healthy")
+	}
+}
+
+func TestLlamaFlags(t *testing.T) {
+	const (
+		old    = "-cmoe, --cpu-moe   keep all MoE weights in CPU\n--mmproj-offload, --no-mmproj-offload\n--models-preset PATH\n"
+		recent = "-cmoe, --cpu-moe\n--moe-cache-fit   fit MoE experts in VRAM\n--mmproj-auto, --no-mmproj, --no-mmproj-auto\n--models-preset PATH\n"
+		cuda   = "Available devices:\n  CUDA0: NVIDIA GeForce RTX 4070 (12281 MiB, 11000 MiB free)\n"
+		hip    = "Available devices:\n  ROCm0: AMD Radeon RX 7900 XTX (24560 MiB, 24000 MiB free)\n"
+		vulkan = "Available devices:\n  Vulkan0: AMD Radeon RX 7900 XTX (24560 MiB, 24000 MiB free)\n"
+		cpu    = "Available devices:\n"
+	)
+	for _, c := range []struct {
+		name, help, devices, want string
+	}{
+		{"old build", old, cuda, "[-cmoe]"},
+		{"cuda", recent, cuda, "[--moe-cache-fit --no-mmproj]"},
+		{"hip", recent, hip, "[--moe-cache-fit --no-mmproj]"},
+		{"vulkan", recent, vulkan, "[-cmoe --no-mmproj]"},
+		{"cpu only", recent, cpu, "[-cmoe --no-mmproj]"},
+		{"help failed", "", cuda, "[-cmoe]"},
+	} {
+		called := false
+		got := fmt.Sprint(llamaFlags(c.help, func() string { called = true; return c.devices }))
+		if got != c.want {
+			t.Errorf("%s: llamaFlags = %s, want %s", c.name, got, c.want)
+		}
+		if called && !llamaHelpHas(c.help, "--moe-cache-fit") {
+			t.Errorf("%s: listed devices although --moe-cache-fit is unsupported", c.name)
+		}
+	}
+	if !llamaHelpHas(old, "--models-preset") || llamaHelpHas(old, "--no-mmproj") {
+		t.Error("llamaHelpHas must match whole option names only")
 	}
 }
 

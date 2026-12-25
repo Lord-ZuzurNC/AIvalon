@@ -112,7 +112,7 @@ func TestModelCatalogue(t *testing.T) {
 			t.Errorf("missing %s", want)
 		}
 	}
-	for query, want := range map[string]string{"?vram=6.5": "2 of 4 models", "?tag=large": "1 of 4 models", "?installed=1": "2 of 4 models", "?installed=1&tag=small&vram=6.5": "1 of 4 models"} {
+	for query, want := range map[string]string{"?vram=6.5": "3 of 5 models", "?tag=large": "1 of 5 models", "?installed=1": "2 of 5 models", "?installed=1&tag=small&vram=6.5": "1 of 5 models"} {
 		if !strings.Contains(page(query), want) {
 			t.Errorf("%s: expected %s", query, want)
 		}
