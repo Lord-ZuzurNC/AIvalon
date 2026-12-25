@@ -402,7 +402,8 @@ try {
 
     $r = Invoke-Installer 'rocm-download-fails' $llamaV1 $app -gpu @{ rocm = 'FAIL' } -gpus 'AMD Radeon RX 7900 XTX'
     Check ($r.Code -eq 0) "failed ROCm download falls back and exits 0`n$($r.Output)"
-    Check ($r.Output -like '*simulated network failure*') 'failed ROCm download reported'
+    # Write-Warning wraps at the console width, possibly mid-word, so compare without whitespace.
+    Check (($r.Output -replace '\s+', '') -like '*simulatednetworkfailure*') 'failed ROCm download reported'
     Cpu-Installed 'failed ROCm download' 'llama-v1'
 
     $r = Invoke-Installer 'sycl' $llamaV1 $app -gpu @{ sycl = $llamaSycl } -gpus 'Intel(R) Arc(TM) A770 Graphics'
