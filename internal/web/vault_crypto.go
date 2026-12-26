@@ -20,10 +20,8 @@ package web
 // Key: AES-256-GCM. The 32-byte key is never derived or stored
 // server-side from the PIN alone — it only ever exists in memory,
 // for the lifetime of an unlock token, because the browser computed
-// it client-side (vault.templ's vaultPinHashScript, domain-separated
-// from the *auth* hash: sha256 for legacy PIN vaults — see
-// hashClientSide's comment in vault_gate.go — PBKDF2 for passphrase
-// vaults, see deriveVaultKeys) and handed it over at /vault/unlock.
+// it client-side (vault.templ's vaultPinHashScript: PBKDF2 from the
+// passphrase, see below) and handed it over at /vault/unlock.
 // Losing the cookie/restarting the server loses the key; the file on
 // disk is still there, still ciphertext, recoverable with the PIN or
 // passphrase alone (scripts/vault_decrypt.py).
@@ -46,13 +44,16 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
 )
 
-// Passphrase vaults (every vault created from now on) store their KDF in
-// pin_salt itself, "pbkdf2-sha256$<iterations>$<hex>", so legacy PIN
-// vaults (a bare hex salt) keep working with no schema change:
+// Passphrase vaults, the only kind still opened, store their KDF in
+// pin_salt itself, "pbkdf2-sha256$<iterations>$<hex>". A retired PIN
+// vault (a bare hex salt) is reset on first read, see loadVault:
 //
 //	master   = PBKDF2-HMAC-SHA256(NFC(passphrase), utf8(pin_salt), iterations, 32)
 //	enc      = HMAC-SHA256(master, "aivalon-vault-enc")        // AES-256-GCM key, never stored
@@ -82,7 +83,7 @@ func newVaultSalt() (string, error) {
 }
 
 // vaultKDFIterationsOf returns the iteration count of a passphrase salt;
-// ok is false for a legacy PIN salt (or anything malformed).
+// ok is false for a retired PIN salt (or anything malformed).
 func vaultKDFIterationsOf(salt string) (int, bool) {
 	rest, ok := strings.CutPrefix(salt, vaultKDFPrefix)
 	if !ok {
@@ -102,6 +103,20 @@ func vaultKDFIterationsOf(salt string) (int, bool) {
 func vaultUsesPassphrase(salt string) bool {
 	_, ok := vaultKDFIterationsOf(salt)
 	return ok
+}
+
+var (
+	legacyPINSalt = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	legacyPINHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// vaultIsLegacyPIN recognizes exactly what the retired PIN setup stored:
+// randomHex(16) salt, the browser's sha256 hex, a 4/6/8-digit length.
+// Only such a row is ever reset automatically; any other non-passphrase
+// row is an unknown format and is left alone.
+func vaultIsLegacyPIN(v db.VaultPIN) bool {
+	return !vaultUsesPassphrase(v.PINSalt) && legacyPINSalt.MatchString(v.PINSalt) &&
+		legacyPINHash.MatchString(v.PINHash) && (v.Digits == 4 || v.Digits == 6 || v.Digits == 8)
 }
 
 // vaultVerifier is the pin_hash a passphrase vault stores for encKey.

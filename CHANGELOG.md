@@ -2,6 +2,14 @@
 
 Newest release first.
 
+## Unreleased
+
+> **Warning: AIvalon built from source permanently erases an old PIN Vault and everything in it the first time the Vault is accessed.** Back up first: stop AIvalon and copy `aivalon.db` and `web/static/uploads/`, or take your items out of the Vault in v0.5.2-beta.2. The distributed v0.5.2-beta.2 is unchanged.
+
+- **Passphrase vaults only.** A Vault created with a PIN (v0.5.1b and earlier) is erased on the first Vault access (opening or unlocking the Vault), not at startup, with its hidden chats, characters, lorebooks, encrypted text, and images. The Vault then asks for a new passphrase. If a visible chat uses a hidden character or lorebook, nothing is deleted and the Vault stays locked until that chat no longer depends on it. A vault in an unrecognized format is never opened or changed.
+- The Vault dialog has one passphrase field; the PIN keypad is gone.
+- `scripts/vault_decrypt.py` handles passphrase vaults only and refuses any other vault format. It now applies the same salt rules as the server: 600,000 to 6,000,000 PBKDF2 iterations and an even-length hex salt of at least 16 bytes. Its tests (`python3 -m unittest discover -s scripts/tests -p 'test_*.py'`) use temporary data only.
+
 ## v0.5.2-beta.2
 
 Installers that pick a GPU build, and a new default roleplay model.

@@ -3,6 +3,7 @@ package web
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -34,14 +35,17 @@ var sessionVaultMoveMu sync.Mutex
 // consulted here to skip the prompt on the vault's own landing page.
 func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Vary", "HX-Request")
-	stored, err := db.GetVaultPIN(h.DB)
-	if err == db.ErrVaultNotConfigured {
-		salt, err := newVaultSalt()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+	stored, err := loadVault(h.DB, h.Gate)
+	if errors.Is(err, db.ErrVaultNotConfigured) {
+		salt, saltErr := newVaultSalt()
+		if saltErr != nil {
+			http.Error(w, saltErr.Error(), http.StatusInternalServerError)
 			return
 		}
 		msg := ""
+		if errors.Is(err, errVaultLegacyReset) {
+			msg = i18n.T(r.Context(), "vault.legacy_pin_reset")
+		}
 		if !vaultSecureRequest(r) {
 			msg = i18n.T(r.Context(), "vault.insecure_context")
 		}
@@ -53,7 +57,7 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		vaultRefuse(w, r, err)
 		return
 	}
 	// ?tab= is the "coming back from acting on a vaulted item" entry
@@ -81,8 +85,7 @@ func (h VaultHandlers) Show(w http.ResponseWriter, r *http.Request) {
 // vault over). db.SetVaultPIN enforces this atomically, so two
 // concurrent setups can't both win.
 //
-// New vaults always use a passphrase (legacy PIN vaults stay as they
-// are), and only over HTTPS or loopback. The passphrase never reaches
+// Vaults always use a passphrase, and only over HTTPS or loopback. The passphrase never reaches
 // this handler: vault.templ's vaultPinHashScript derives enc_key_hash
 // and the pin_hash/confirm_hash verifiers with WebCrypto from the salt
 // the GET above embedded, so the secret never sits in a request body a
@@ -106,11 +109,12 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 		}
 		vaultAccessRetry(w, r, "vault.pin_already_set", existing.PINSalt, false)
 	}
-	if _, err := db.GetVaultPIN(h.DB); err == nil {
+	// A retired PIN vault is reset here too, so setup can go on.
+	if _, err := loadVault(h.DB, h.Gate); err == nil {
 		alreadySet()
 		return
-	} else if err != db.ErrVaultNotConfigured {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	} else if !errors.Is(err, db.ErrVaultNotConfigured) {
+		vaultRefuse(w, r, err)
 		return
 	}
 	r.ParseForm()
@@ -168,9 +172,9 @@ func (h VaultHandlers) Setup(w http.ResponseWriter, r *http.Request) {
 // Like Setup, the raw PIN itself is never part of this request — see
 // that handler's comment.
 func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
-	stored, err := db.GetVaultPIN(h.DB)
+	stored, err := loadVault(h.DB, h.Gate)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		vaultRefuse(w, r, err)
 		return
 	}
 	if refuseVaultInsecureTransport(w, r, stored.PINSalt, false) {
@@ -216,7 +220,7 @@ func (h VaultHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
 // be granted, in one transaction, and answers the request itself when
 // that fails. It first checks the key against text already sealed: a key
 // that cannot open it is never granted, so it never seals anything
-// either. No key (a legacy PIN unlock without enc_key_hash) seals nothing.
+// either. No key seals nothing.
 func (h VaultHandlers) sealVaultedText(w http.ResponseWriter, r *http.Request, encKey []byte, salt string) bool {
 	if len(encKey) == 0 {
 		return true
@@ -238,32 +242,109 @@ func (h VaultHandlers) sealVaultedText(w http.ResponseWriter, r *http.Request, e
 // the encryption key it carried. enc_key_hash (vault.templ's
 // vaultPinHashScript) is the AES key for vaulted files — decoded here,
 // never logged or stored, only kept in the in-memory unlock token (see
-// VaultGate.grantUnlock). A passphrase vault must send it, and its
-// verifier must be the stored one, so a wrong key never touches a file.
-// A legacy PIN vault checks pin_hash; a malformed key there only means
-// this session can't decrypt vaulted files until a well-formed unlock.
+// VaultGate.grantUnlock). The vault must be a passphrase vault and the
+// key's verifier must be the stored one, so a wrong key never touches a
+// file. Retired PIN vaults never pass: there is no PIN fallback.
 func vaultProof(r *http.Request, stored db.VaultPIN) ([]byte, bool) {
-	if vaultNeedsSecureRequest(r, stored) {
+	// The key only travels over HTTPS or loopback, same rule as Setup.
+	if !vaultSecureRequest(r) || !vaultUsesPassphrase(stored.PINSalt) {
 		return nil, false
 	}
 	encKey, _ := decodeVaultEncKeyHex(r.FormValue("enc_key_hash"))
-	if vaultUsesPassphrase(stored.PINSalt) {
-		return encKey, encKey != nil && verifyHash(vaultVerifier(encKey), stored.PINHash)
-	}
-	pinHash := r.FormValue("pin_hash")
-	return encKey, pinHash != "" && verifyHash(pinHash, stored.PINHash)
+	return encKey, encKey != nil && verifyHash(vaultVerifier(encKey), stored.PINHash)
 }
 
-// vaultNeedsSecureRequest: a passphrase vault's key only travels over
-// HTTPS or loopback, same rule as Setup. Legacy PIN vaults are unchanged.
-func vaultNeedsSecureRequest(r *http.Request, stored db.VaultPIN) bool {
-	return vaultUsesPassphrase(stored.PINSalt) && !vaultSecureRequest(r)
+var (
+	// errVaultLegacyReset: a retired PIN vault was just reset, the vault
+	// is now unconfigured.
+	errVaultLegacyReset = fmt.Errorf("retired PIN vault reset: %w", db.ErrVaultNotConfigured)
+	// errVaultUnsupported: a secret neither passphrase nor retired PIN.
+	// Never opened, never deleted.
+	errVaultUnsupported = errors.New("vault secret in an unknown format")
+	// errVaultLegacyBlocked: resetting a retired PIN vault would also
+	// delete chats outside the vault, so nothing was deleted.
+	errVaultLegacyBlocked = errors.New("retired PIN vault shares characters or lorebooks with visible chats")
+	// errVaultWipeFailed/errVaultWipeKept: a wipe stopped (a delete or a
+	// file removal failed) or left hidden/sealed content; the secret stays.
+	errVaultWipeFailed = errors.New("vault wipe incomplete")
+	errVaultWipeKept   = errors.New("hidden or encrypted content remains, vault secret kept")
+)
+
+// legacyVaultResetMu serializes retired PIN resets: each one re-reads the
+// row under it, so a passphrase vault created after a reset is never wiped.
+var legacyVaultResetMu sync.Mutex
+
+// loadVault is how every handler reads the vault secret. A passphrase
+// vault comes back as is. A recognized retired PIN vault, which can no
+// longer be opened, is reset on the spot through the same wipe as Reset
+// (errVaultLegacyReset), unless that would delete a visible chat
+// (errVaultLegacyBlocked). Anything else is errVaultUnsupported and stays
+// untouched.
+func loadVault(sqlDB *sql.DB, gate *VaultGate) (db.VaultPIN, error) {
+	stored, err := db.GetVaultPIN(sqlDB)
+	if err != nil || vaultUsesPassphrase(stored.PINSalt) {
+		return stored, err
+	}
+	if !vaultIsLegacyPIN(stored) {
+		return db.VaultPIN{}, errVaultUnsupported
+	}
+	legacyVaultResetMu.Lock()
+	defer legacyVaultResetMu.Unlock()
+	if stored, err = db.GetVaultPIN(sqlDB); err != nil || vaultUsesPassphrase(stored.PINSalt) {
+		return stored, err // another request already reset it
+	}
+	if !vaultIsLegacyPIN(stored) {
+		return db.VaultPIN{}, errVaultUnsupported
+	}
+	if shared, err := db.VaultSharedWithVisibleSessions(sqlDB); err != nil {
+		return db.VaultPIN{}, err
+	} else if shared {
+		return db.VaultPIN{}, errVaultLegacyBlocked
+	}
+	gate.revokeAll()
+	if err := wipeVault(sqlDB, stored); err != nil {
+		return db.VaultPIN{}, err
+	}
+	log.Printf("vault: retired PIN vault reset, passphrase setup required")
+	return db.VaultPIN{}, errVaultLegacyReset
+}
+
+// vaultRefuse answers a loadVault error: the setup page after a retired
+// PIN reset, otherwise the reason the vault can't be opened.
+func vaultRefuse(w http.ResponseWriter, r *http.Request, err error) {
+	status, key, setup := http.StatusConflict, "", false
+	switch {
+	case errors.Is(err, errVaultLegacyReset):
+		key, setup = "vault.legacy_pin_reset", true
+	case errors.Is(err, errVaultUnsupported):
+		key = "vault.unsupported_format"
+	case errors.Is(err, errVaultLegacyBlocked):
+		key = "vault.legacy_reset_blocked"
+	case errors.Is(err, errVaultWipeKept):
+		key = "vault.reset_incomplete"
+	case errors.Is(err, errVaultWipeFailed):
+		status, key = http.StatusInternalServerError, "vault.reset_incomplete"
+	default:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	salt := ""
+	if setup {
+		var saltErr error
+		if salt, saltErr = newVaultSalt(); saltErr != nil {
+			http.Error(w, saltErr.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	vaultAccessRetry(w, r, key, salt, setup)
 }
 
 // refuseVaultInsecureTransport answers 403, with the usual explanation,
 // before Setup/Unlock read the form, write the secret, touch the lockout
 // counter or grant a token when the hash would have crossed a network in
-// clear. This covers legacy PIN vaults too: grantUnlock refuses them anyway.
+// clear.
 func refuseVaultInsecureTransport(w http.ResponseWriter, r *http.Request, salt string, setup bool) bool {
 	if vaultSecureRequest(r) {
 		return false
@@ -404,8 +485,10 @@ func renderVaultLocked(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	// Only a passphrase salt is rendered; the pad posts to /vault/unlock,
+	// whose loadVault deals with any other format.
 	salt := ""
-	if stored, err := db.GetVaultPIN(sqlDB); err == nil {
+	if stored, err := db.GetVaultPIN(sqlDB); err == nil && vaultUsesPassphrase(stored.PINSalt) {
 		salt = stored.PINSalt
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -428,12 +511,12 @@ func (h VaultHandlers) Lock(w http.ResponseWriter, r *http.Request) {
 // friction, not less. Nothing here gets decrypted, but a passphrase
 // vault still proves itself with enc_key_hash (see vaultProof).
 func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
-	stored, err := db.GetVaultPIN(h.DB)
+	stored, err := loadVault(h.DB, h.Gate)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		vaultRefuse(w, r, err)
 		return
 	}
-	if vaultNeedsSecureRequest(r, stored) {
+	if !vaultSecureRequest(r) {
 		http.Error(w, i18n.T(r.Context(), "vault.insecure_context"), http.StatusForbidden)
 		return
 	}
@@ -453,18 +536,32 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Gate.recordSuccess()
-
-	v, err := loadVaultContents(h.DB, vaultTextKey(h.Gate, r))
-	if err != nil {
+	// Every tab and browser loses access now, even if the reset stops
+	// halfway; the secret itself is only dropped once nothing is left.
+	h.Gate.revokeAllUnlocks(w, r)
+	if err := wipeVault(h.DB, stored); errors.Is(err, errVaultWipeKept) {
+		http.Error(w, i18n.T(r.Context(), "vault.reset_incomplete"), http.StatusConflict)
+		return
+	} else if errors.Is(err, errVaultWipeFailed) {
+		http.Error(w, i18n.T(r.Context(), "vault.reset_incomplete"), http.StatusInternalServerError)
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// Every tab and browser loses access now, even if the reset stops
-	// halfway below; the secret itself is only dropped once nothing is left.
-	h.Gate.revokeAllUnlocks(w, r)
+	http.Redirect(w, r, "/chat", http.StatusSeeOther)
+}
 
-	// Any failure keeps the vault secret: deleting it while encrypted
-	// content survives would lose that content's key for good.
+// wipeVault deletes every vaulted session/character/lorebook and their
+// files, then the secret row stored. Any failure keeps the secret:
+// deleting it while encrypted content survives would lose that
+// content's key for good. Shared by Reset and the retired PIN reset.
+func wipeVault(sqlDB *sql.DB, stored db.VaultPIN) error {
+	// Ids only: no key needed, sealed titles just stay blank.
+	v, err := loadVaultContents(sqlDB, nil)
+	if err != nil {
+		return err
+	}
 	failed := false
 	remove := func(p string) {
 		if err := removeVaultFile(p); err != nil {
@@ -478,19 +575,20 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	// DeleteLorebook's own documented cascade, including a
 	// NON-vaulted session that happens to share a now-vaulted
 	// character/lorebook — same behavior a normal single-item delete
-	// already has; Reset doesn't special-case around it). Sessions
+	// already has; a proven Reset accepts it, the retired PIN reset
+	// refuses it beforehand, see loadVault). Sessions
 	// still vaulted afterwards (not swept by that cascade) are
 	// deleted directly below — DeleteSession on an ID the cascade
 	// already removed is a harmless no-op, not an error.
 	for _, c := range v.Characters {
-		images, err := db.ListCharacterCardImages(h.DB, c.ID)
+		images, err := db.ListCharacterCardImages(sqlDB, c.ID)
 		if err != nil {
 			// Without the list its image files could not be removed.
 			log.Printf("vault reset: listing images for character %d: %v", c.ID, err)
 			failed = true
 			continue
 		}
-		orphaned, err := db.DeleteCharacterCard(h.DB, c.ID)
+		orphaned, err := db.DeleteCharacterCard(sqlDB, c.ID)
 		if err != nil {
 			log.Printf("vault reset: deleting character %d: %v", c.ID, err)
 			failed = true
@@ -504,7 +602,7 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, bk := range v.Lorebooks {
-		orphaned, err := db.DeleteLorebook(h.DB, bk.ID)
+		orphaned, err := db.DeleteLorebook(sqlDB, bk.ID)
 		if err != nil {
 			log.Printf("vault reset: deleting lorebook %d: %v", bk.ID, err)
 			failed = true
@@ -516,18 +614,18 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, s := range v.Sessions {
-		candidates, err := db.ImagePathsForSession(h.DB, s.ID)
+		candidates, err := db.ImagePathsForSession(sqlDB, s.ID)
 		if err != nil {
 			log.Printf("vault reset: listing images for session %d: %v", s.ID, err)
 			failed = true
 			continue
 		}
-		if err := db.DeleteSession(h.DB, s.ID); err != nil {
+		if err := db.DeleteSession(sqlDB, s.ID); err != nil {
 			log.Printf("vault reset: deleting session %d: %v", s.ID, err)
 			failed = true
 			continue
 		}
-		orphaned, err := db.OrphanedImagePaths(h.DB, candidates)
+		orphaned, err := db.OrphanedImagePaths(sqlDB, candidates)
 		if err != nil {
 			log.Printf("vault reset: finding orphaned images for session %d: %v", s.ID, err)
 			failed = true
@@ -538,39 +636,37 @@ func (h VaultHandlers) Reset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if failed {
-		http.Error(w, i18n.T(r.Context(), "vault.reset_incomplete"), http.StatusInternalServerError)
-		return
+		return errVaultWipeFailed
 	}
-	// One statement, so an item hidden or text sealed meanwhile (MoveIn
-	// needs no PIN) keeps the secret instead of racing a separate check.
-	res, err := h.DB.Exec(`DELETE FROM vault WHERE id = 1
-		AND NOT EXISTS (SELECT 1 FROM sessions WHERE is_vaulted = 1 OR typeof(title) = 'blob' OR typeof(summary) = 'blob')
-		AND NOT EXISTS (SELECT 1 FROM character_cards WHERE is_vaulted = 1
-			OR 'blob' IN (typeof(description), typeof(personality), typeof(scenario), typeof(first_message),
-				typeof(alternate_greetings), typeof(example_messages), typeof(author_note), typeof(raw_json)))
-		AND NOT EXISTS (SELECT 1 FROM lorebooks WHERE is_vaulted = 1)
-		AND NOT EXISTS (SELECT 1 FROM lorebook_entries WHERE typeof(keys) = 'blob' OR typeof(content) = 'blob')
-		AND NOT EXISTS (SELECT 1 FROM messages WHERE typeof(content) = 'blob')
-		AND NOT EXISTS (SELECT 1 FROM message_alternatives WHERE typeof(content) = 'blob')`)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	if ok, err := db.DeleteVaultIfEmpty(sqlDB, stored); err != nil {
+		return err
+	} else if !ok {
+		log.Printf("vault reset: %v", errVaultWipeKept)
+		return errVaultWipeKept
 	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		log.Printf("vault reset: hidden or encrypted content remains, vault secret kept")
-		http.Error(w, i18n.T(r.Context(), "vault.reset_incomplete"), http.StatusConflict)
-		return
-	}
-	http.Redirect(w, r, "/chat", http.StatusSeeOther)
+	return nil
 }
 
 // removeVaultFile is removeUploadedFile with its error kept: Reset must
-// know whether a (possibly encrypted) file really went away.
+// know whether a (possibly encrypted) file really went away. The purge
+// runs unattended on stored paths, so anything resolving outside
+// web/static/uploads (absolute, "..", symlink escape) is refused.
 func removeVaultFile(relPath string) error {
 	if relPath == "" {
 		return nil
 	}
-	err := os.Remove(filepath.Join("web", "static", stripQuery(relPath)))
+	rel, err := filepath.Rel("uploads", filepath.FromSlash(stripQuery(relPath)))
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return fmt.Errorf("vault file %q is outside uploads", relPath)
+	}
+	root, err := os.OpenRoot(filepath.Join("web", "static", "uploads"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer root.Close()
+	err = root.Remove(rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -647,12 +743,12 @@ func (h VaultHandlers) MoveOut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "common.invalid_id"), http.StatusBadRequest)
 		return
 	}
-	stored, err := db.GetVaultPIN(h.DB)
+	stored, err := loadVault(h.DB, h.Gate)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		vaultRefuse(w, r, err)
 		return
 	}
-	if vaultNeedsSecureRequest(r, stored) {
+	if !vaultSecureRequest(r) {
 		http.Error(w, i18n.T(r.Context(), "vault.insecure_context"), http.StatusForbidden)
 		return
 	}

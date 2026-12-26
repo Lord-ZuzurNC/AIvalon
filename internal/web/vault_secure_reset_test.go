@@ -169,7 +169,8 @@ func TestVaultResetKeepsSecretWhenDeletionFails(t *testing.T) {
 }
 
 // Sealed text left anywhere (here non-vaulted rows: a message, a card
-// column, a lorebook entry) keeps the secret, for passphrase and PIN vaults.
+// column, a lorebook entry) keeps the secret, for a passphrase reset and
+// for the automatic reset of a retired PIN vault alike.
 func TestVaultResetKeepsSecretWhenSealedTextRemains(t *testing.T) {
 	for _, tc := range []struct{ name, sql string }{
 		{"message", `UPDATE messages SET content = X'00'`},
@@ -183,11 +184,8 @@ func TestVaultResetKeepsSecretWhenSealedTextRemains(t *testing.T) {
 				gate := NewVaultGate()
 				var req *http.Request
 				if legacy {
-					if err := db.SetVaultPIN(f.db, "pin-hash", "pin-salt", 4); err != nil {
-						t.Fatal(err)
-					}
-					req = httptest.NewRequest("POST", "/vault/reset", strings.NewReader("pin_hash=pin-hash"))
-					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+					seedLegacyPINVault(t, f)
+					req = vaultKeyPost("/vault/reset", "127.0.0.1:5000", make([]byte, vaultEncKeySize), nil)
 				} else {
 					req = vaultKeyPost("/vault/reset", "127.0.0.1:5000", newPassphraseVault(t, f), nil)
 				}

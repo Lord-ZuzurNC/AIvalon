@@ -1552,9 +1552,7 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 	font-weight: 600;
 }
 
-/* The old "PIN to remove" inline text field — superseded by the pad
-   modal below, but the class stays on the <form> wrapping each
-   session's Unhide button/dialog for layout (inline with the title). */
+/* Keeps each item's Unhide button/dialog form inline with its title. */
 .vault-out-form {
 	display: inline-flex;
 	gap: 0.4rem;
@@ -1594,86 +1592,6 @@ html.sidebar-collapsed .lang-switcher-dropdown {
 .icon-btn:focus {
 	background: none;
 	color: var(--danger-rose-bright);
-}
-
-/* Numeric PIN pad: a shape tray (replaces the usual row of masked
-   dots — see pinPadScript for why) above a 3x3 digit grid, with
-   backspace/0/validate as a 4th row so "validate" always lands
-   bottom-right regardless of how many digits are typed. The real
-   input stays in the DOM (needed for keyboard typing to work) but
-   is shrunk to nothing and pushed off so it never visibly overlaps
-   the shapes it's driving. */
-.pin-pad {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 0.75rem;
-}
-
-.pin-pad-real-input {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	opacity: 0;
-	overflow: hidden;
-	padding: 0;
-	margin: 0;
-	border: none;
-}
-
-.pin-shapes {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.4rem;
-	min-height: 1.6rem;
-	margin-top: -0.4rem;
-	padding: 0.5rem 1rem;
-	border: 1px solid var(--pico-muted-border-color);
-	border-radius: var(--pico-border-radius, 0.5rem);
-}
-
-.pin-shapes:focus-within {
-	outline: 2px solid var(--pico-primary);
-	outline-offset: 2px;
-}
-
-.pin-shape-list {
-	display: contents;
-}
-
-.pin-shape {
-	width: 1.1rem;
-	height: 1.1rem;
-	color: var(--pico-primary);
-	filter: drop-shadow(0 0 0.9rem var(--pin-glow));
-}
-
-.pin-pad-grid {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 0.5rem;
-	width: 13rem;
-}
-
-.pin-pad-grid button {
-	width: auto;
-	aspect-ratio: 1;
-	margin: 0;
-	padding: 0;
-	font-size: 1rem;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.pin-pad-backspace {
-	background: var(--pico-secondary-background);
-}
-
-.pin-pad-validate {
-	--pico-background-color: var(--pin-validate-fill);
-	--pico-border-color: var(--pin-validate-fill);
 }
 
 .pin-pad-cancel {

@@ -99,9 +99,7 @@ func TestVaultSharedListings(t *testing.T) {
 	f := newFixture(t)
 	gate := NewVaultGate()
 	h := VaultHandlers{DB: f.db, Gate: gate}
-	if err := db.SetVaultPIN(f.db, "hash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if err := db.SetSessionVaulted(f.db, f.session, true); err != nil {
 		t.Fatal(err)
 	}

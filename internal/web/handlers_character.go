@@ -77,9 +77,9 @@ func (h CharacterHandlers) EditForm(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		stored, err := db.GetVaultPIN(h.DB)
+		stored, err := loadVault(h.DB, h.Gate)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			vaultRefuse(w, r, err)
 			return
 		}
 		render(w, r, VaultListPageWithEditingCharacter(v, stored.PINSalt, card, images))

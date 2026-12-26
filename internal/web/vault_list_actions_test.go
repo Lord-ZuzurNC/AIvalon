@@ -17,9 +17,7 @@ func TestVaultListRowActions(t *testing.T) {
 	vh := VaultHandlers{DB: f.db, Gate: gate}
 	ch := CharacterHandlers{DB: f.db, Gate: gate}
 	loc := func(w *httptest.ResponseRecorder) string { return w.Header().Get("Location") }
-	if err := db.SetVaultPIN(f.db, "h", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if err := db.SetCharacterCardVaulted(f.db, f.cardA, true); err != nil { // used by f.session
 		t.Fatal(err)
 	}

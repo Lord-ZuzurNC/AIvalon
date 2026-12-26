@@ -20,9 +20,7 @@ import (
 func TestVaultedCharacterEditShowsVaultBehindDialog(t *testing.T) {
 	f := newFixture(t)
 	gate := NewVaultGate()
-	if err := db.SetVaultPIN(f.db, "h", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if err := db.SetCharacterCardVaulted(f.db, f.cardA, true); err != nil {
 		t.Fatal(err)
 	}

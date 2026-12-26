@@ -245,7 +245,7 @@ the startup screen.
 | Vault | Violet `#3b1f5e` and badge gold `#cea052` |
 | Headings | h1 `#744f16`, h2 `#754f20`, h3 `#765124`, h4–h5 ink, h6 muted |
 | Chat prose | Narration `#2f578d`, dialogue `#6c5218` |
-| Status | Danger `#a82c3a`, danger hover `#852130`, danger fill text `#fffdf8`, success `#28643a`, PIN validation fill `#72b58c` |
+| Status | Danger `#a82c3a`, danger hover `#852130`, danger fill text `#fffdf8`, success `#28643a` |
 | Atmosphere | Lilac haze `rgba(187, 165, 218, 0.19)`, peach top glow `rgba(230, 177, 127, 0.18)`, gold edge glow `rgba(225, 179, 105, 0.12)`, gold specks `#a98b59` at 35–50% |
 | Scrims and glass | Canvas scrim at 72%, paper glass `#f7f3ea` at 93%, raised glass `#efe8da` at 96%, paper composer hint halo, paper labels on the dark image scrim |
 
@@ -283,17 +283,16 @@ A two-column shell: a sticky left rail and a single reading column.
 Flat by default: depth is tonal (Night Canvas, then Card Night, then Card Night Raised), with Shore Line hairlines separating layers. Shadows appear only where something truly floats.
 
 **Shadow Vocabulary:**
-- Filled PIN shapes on the Vault pad use a 0.9rem drop shadow in Pin Glow.
 - Options and language dropdowns use `--dropdown-shadow`, a `0 0.25rem 0.75rem` black shadow at 40% opacity in dark and 18% in light.
 
 **Atmosphere:** a fixed page background of three soft radial glows (gold top, Sky Violet Haze at lower left, gold lower right) plus a faint 1px stardust layer. It lives on `body` only.
 
-**Scrims:** Night Scrim is Night Canvas at 72% opacity for the Story panel, chat and message delete dialogs, and phone chat rail. PIN Scrim is 60% black for the Vault keypad. Image Scrim is 85% black for labels and controls over imagery. Image Label Shadow preserves the existing 80% black text shadow.
+**Scrims:** Night Scrim is Night Canvas at 72% opacity for the Story panel, chat and message delete dialogs, and phone chat rail. PIN Scrim is 60% black behind the Vault passphrase dialog. Image Scrim is 85% black for labels and controls over imagery. Image Label Shadow preserves the existing 80% black text shadow.
 
 Over a chat background image, messages use Glass Ink at 65% opacity in dark and 93% in light. User bubbles use Glass Ink Raised at 70% in dark and 96% in light. Both layouts blur the image behind messages by 14px. The composer blurs scrolling content underneath by 16px, with a mask that fades along the top and, on wider screens, the sides. Over a background image, the composer hint uses 2px, 6px, and 10px Glass Ink text shadows to keep the text legible.
 
 ### Named Rules
-**The Calm Water Rule.** Use tonal layers for depth. The PIN glow, dropdown shadows, chat glass and composer effects, and the page’s haze and stardust have the roles described above.
+**The Calm Water Rule.** Use tonal layers for depth. Dropdown shadows, chat glass and composer effects, and the page’s haze and stardust have the roles described above.
 
 ## Shapes
 
@@ -349,8 +348,8 @@ A reply failure or an unanswered message uses a Card Night system notice with Mi
 
 The waiting status names the writer in Mist Muted for single-character chats. Group and freeform chats use neutral copy and a streaming preview without a speaker rule. A second muted line appears after ten seconds without a token. The streaming preview takes over when the first token arrives.
 
-### Vault PIN pad
-A modal numeric keypad with a row of glowing gold PIN shapes, one per digit entered. The tray uses a Shore Line border and shows a Lantern Gold focus ring while the PIN input has focus. Backspace, validate, and cancel are separate keys.
+### Vault passphrase dialog
+A modal dialog with one passphrase field, a submit button, and a cancel link, over PIN Scrim. There is no numeric keypad. Errors and notices (wrong passphrase, lockout, an old PIN vault retired or blocked) render in the dialog's message slot.
 
 ## Do's and Don'ts
 

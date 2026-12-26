@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,15 +18,14 @@ import (
 // messages of Reset and MoveOut in French.
 func TestVaultPINErrorsAreLocalized(t *testing.T) {
 	f := newFixture(t)
-	if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if err := db.SetCharacterCardVaulted(f.db, f.cardA, true); err != nil {
 		t.Fatal(err)
 	}
 	h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
 	post := func(handler http.HandlerFunc) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/x", strings.NewReader("pin_hash=wronghash"))
+		r := httptest.NewRequest("POST", "/x", strings.NewReader("enc_key_hash="+hexKey(make([]byte, vaultEncKeySize))))
+		r.RemoteAddr = "127.0.0.1:50000"
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.SetPathValue("kind", "characters")
 		r.SetPathValue("id", fmt.Sprint(f.cardA))
@@ -35,10 +35,11 @@ func TestVaultPINErrorsAreLocalized(t *testing.T) {
 		return w
 	}
 
-	if w := post(h.Reset); !strings.Contains(w.Body.String(), "Code PIN ou phrase de passe incorrect. Rien n’a été supprimé.") {
+	fr := i18n.WithLang(t.Context(), "fr")
+	if w := post(h.Reset); !strings.Contains(w.Body.String(), i18n.T(fr, "vault.reset_pin_wrong")) {
 		t.Errorf("Reset wrong PIN: status %d, missing French message", w.Code)
 	}
-	if w := post(h.MoveOut); !strings.Contains(w.Body.String(), "Code PIN ou phrase de passe incorrect. Le personnage reste dans le coffre.") {
+	if w := post(h.MoveOut); !strings.Contains(w.Body.String(), i18n.T(fr, "vault.unhide_pin_wrong_characters")) {
 		t.Errorf("MoveOut wrong PIN: status %d, missing French message", w.Code)
 	}
 
@@ -88,9 +89,14 @@ func get(h http.HandlerFunc, path string, pathValues map[string]string, cookie *
 	return w
 }
 
-func vaultPost(h http.HandlerFunc, kind string, id int64, pinHash string) *httptest.ResponseRecorder {
-	form := url.Values{"pin_hash": {pinHash}}
+// vaultPost sends key as enc_key_hash from loopback; nil sends none.
+func vaultPost(h http.HandlerFunc, kind string, id int64, key []byte) *httptest.ResponseRecorder {
+	form := url.Values{}
+	if key != nil {
+		form.Set("enc_key_hash", hexKey(key))
+	}
 	r := httptest.NewRequest("POST", "/x", strings.NewReader(form.Encode()))
+	r.RemoteAddr = "127.0.0.1:50000"
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetPathValue("kind", kind)
 	r.SetPathValue("id", fmt.Sprint(id))
@@ -119,9 +125,7 @@ func deletePost(h http.HandlerFunc, id int64, cookie *http.Cookie) *httptest.Res
 func TestVaultedDirectURLsRefusedUntilUnlocked(t *testing.T) {
 	f := newFixture(t)
 	gate := NewVaultGate()
-	if err := db.SetVaultPIN(f.db, "h", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	// Use a name that cannot also occur in the public sidebar.
 	const privateName = "Vaulted mage"
 	if err := db.UpdateCharacterCard(f.db, nil, db.CharacterCard{ID: f.cardA, Name: privateName}); err != nil {
@@ -178,26 +182,23 @@ func TestVaultMoveInOutFlipsDB(t *testing.T) {
 	} {
 		t.Run(k.kind, func(t *testing.T) {
 			f := newFixture(t)
-			if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
-				t.Fatal(err)
-			}
+			seedTestVault(t, f.db)
 			h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
 			vaulted := func() int { return f.count(t, `SELECT is_vaulted FROM `+k.table+` WHERE id = ?`, k.id(f)) }
 
-			if w := vaultPost(h.MoveIn, k.kind, k.id(f), ""); w.Code != http.StatusSeeOther || vaulted() != 1 {
+			if w := vaultPost(h.MoveIn, k.kind, k.id(f), nil); w.Code != http.StatusSeeOther || vaulted() != 1 {
 				t.Fatalf("MoveIn: status %d, is_vaulted=%d", w.Code, vaulted())
 			}
-			w := vaultPost(h.MoveOut, k.kind, k.id(f), "wronghash")
+			w := vaultPost(h.MoveOut, k.kind, k.id(f), make([]byte, vaultEncKeySize))
 			if vaulted() != 1 {
-				t.Fatal("wrong PIN un-vaulted it")
+				t.Fatal("wrong passphrase un-vaulted it")
 			}
-			// The wrong-PIN re-render reopens the shared dialog for this item.
-			reopened := fmt.Sprintf(`id="unhide-modal" class="pin-pad-modal" aria-label="PIN or passphrase to unhide this %s" data-autoopen="true"`, map[string]string{
-				"chats": "chat", "characters": "character", "worlds": "lorebook",
-			}[k.kind])
+			// The wrong-secret re-render reopens the shared dialog for this item.
+			reopened := fmt.Sprintf(`id="unhide-modal" class="pin-pad-modal" aria-label="%s" data-autoopen="true"`,
+				html.EscapeString(i18n.T(t.Context(), "vault.pin_to_unhide_"+k.kind)))
 			action := fmt.Sprintf(`class="vault-out-form pin-form" action="/vault/%s/%d/out"`, k.kind, k.id(f))
 			body := w.Body.String()
-			for _, want := range []string{reopened, action, "Incorrect PIN or passphrase. The " + map[string]string{"chats": "chat", "characters": "character", "worlds": "lorebook"}[k.kind] + " stays in the vault."} {
+			for _, want := range []string{reopened, action, i18n.T(t.Context(), "vault.unhide_pin_wrong_"+k.kind)} {
 				if !strings.Contains(body, want) {
 					t.Errorf("wrong-PIN response is missing %q", want)
 				}
@@ -205,13 +206,13 @@ func TestVaultMoveInOutFlipsDB(t *testing.T) {
 			if strings.Count(body, ` data-autoopen="true"`) != 1 {
 				t.Error("only the Unhide dialog should auto-open")
 			}
-			if w := vaultPost(h.MoveOut, k.kind, k.id(f), "goodhash"); w.Code != http.StatusSeeOther || vaulted() != 0 {
+			if w := vaultPost(h.MoveOut, k.kind, k.id(f), testVaultKey); w.Code != http.StatusSeeOther || vaulted() != 0 {
 				t.Fatalf("MoveOut: status %d, is_vaulted=%d", w.Code, vaulted())
 			}
 		})
 	}
 	f := newFixture(t)
-	if w := vaultPost(VaultHandlers{DB: f.db, Gate: NewVaultGate()}.MoveIn, "bogus", 1, ""); w.Code != http.StatusNotFound {
+	if w := vaultPost(VaultHandlers{DB: f.db, Gate: NewVaultGate()}.MoveIn, "bogus", 1, nil); w.Code != http.StatusNotFound {
 		t.Fatalf("unknown kind: status %d, want 404", w.Code)
 	}
 }
@@ -278,7 +279,7 @@ var activeNavRe = regexp.MustCompile(`<a href="([^"]*)" aria-current="page"`)
 func TestNavMarksExactlyTheRightSection(t *testing.T) {
 	f := newFixture(t)
 	gate := NewVaultGate()
-	db.SetVaultPIN(f.db, "h", "salt", 4)
+	seedTestVault(t, f.db)
 	vh := VaultHandlers{DB: f.db, Gate: gate}
 	id := map[string]string{"id": fmt.Sprint(f.session)}
 	cases := []struct {

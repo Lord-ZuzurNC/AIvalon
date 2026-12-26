@@ -9,89 +9,18 @@ import (
 	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
 )
 
-// vaultPinHashScript hashes a PIN client-side (SHA-256 of salt+pin), or
-// derives a passphrase's key and verifier with WebCrypto PBKDF2 when the
-// salt names it (secure context only, never a fallback that would send
-// the passphrase), before any <form class="pin-form"> on the page
-// ever submits — so a glance at the browser's own DevTools Network tab
-// during unlock shows a hash, not the raw digits (Lord caught this: the
-// payload used to carry "pin: 564546" in the clear). The salt itself
-// isn't secret — it's embedded in the page precisely so the client can
-// reproduce the same hash the server stored — only the PIN is.
-// Each pin-form needs: a hidden input[name=salt] (the salt to hash
-// with), one or more visible input[data-pin][data-hash-field=X], and a
-// matching hidden input[name=X] to receive the hex digest. An optional
-// hidden input[name=digits] gets the first PIN field's length (purely
-// informational — see db.VaultPIN.Digits — never a security boundary,
-// since nothing server-side actually gates on it).
+// vaultPinHashScript derives the passphrase's key and verifier with
+// WebCrypto PBKDF2 (secure context only, never a fallback that would send
+// the passphrase) before any <form class="pin-form"> on the page submits,
+// so the browser's own DevTools Network tab never shows the raw secret.
+// The salt isn't secret: it's embedded so the client can reproduce the
+// stored verifier. A salt that isn't a PBKDF2 one (a retired PIN vault)
+// never submits. Each pin-form needs a hidden input[name=salt], one or
+// more visible input[data-pin][data-hash-field=X], and a matching hidden
+// input[name=X] to receive the hex verifier.
 templ vaultPinHashScript() {
-	<script data-hash-error={ i18n.T(ctx, "vault.hash_failed") } data-insecure-error={ i18n.T(ctx, "vault.insecure_context") }>
+	<script data-hash-error={ i18n.T(ctx, "vault.hash_failed") } data-insecure-error={ i18n.T(ctx, "vault.insecure_context") } data-legacy-error={ i18n.T(ctx, "vault.legacy_pin_unsupported") }>
 		(function () {
-			// SHA-256 (FIPS 180-4) for browsers without Web Crypto on plain HTTP.
-			function sha256Fallback(bytes) {
-				const k = [
-					0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-					0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-					0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-					0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-					0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-					0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-					0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-					0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-				];
-				const state = new Uint32Array([
-					0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-					0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-				]);
-				const padded = new Uint8Array(64 * Math.ceil((bytes.length + 9) / 64));
-				padded.set(bytes);
-				padded[bytes.length] = 0x80;
-				const data = new DataView(padded.buffer);
-				const bitLength = 8 * bytes.length;
-				data.setUint32(padded.length - 8, Math.floor(bitLength / 0x100000000));
-				data.setUint32(padded.length - 4, bitLength);
-
-				const words = new Uint32Array(64);
-				const rotate = (value, bits) => (value >>> bits) | (value << (32 - bits));
-				for (let block = 0; block < padded.length; block += 64) {
-					for (let i = 0; i < 16; i++) {
-						words[i] = data.getUint32(block + 4 * i);
-					}
-					for (let i = 16; i < 64; i++) {
-						const x = words[i - 15], y = words[i - 2];
-						const sigma0 = rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3);
-						const sigma1 = rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10);
-						words[i] = words[i - 16] + sigma0 + words[i - 7] + sigma1;
-					}
-					let [a, b, c, d, e, f, g, h] = state;
-					for (let i = 0; i < 64; i++) {
-						const sigma1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
-						const choice = (e & f) ^ (~e & g);
-						const t1 = h + sigma1 + choice + k[i] + words[i];
-						const sigma0 = rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22);
-						const majority = (a & b) ^ (a & c) ^ (b & c);
-						h = g;
-						g = f;
-						f = e;
-						e = (d + t1) >>> 0;
-						d = c;
-						c = b;
-						b = a;
-						a = (t1 + sigma0 + majority) >>> 0;
-					}
-					[a, b, c, d, e, f, g, h].forEach((value, i) => { state[i] += value; });
-				}
-				return Array.from(state, word => word.toString(16).padStart(8, "0")).join("");
-			}
-
-			async function aivalonSha256Hex(text) {
-				const bytes = new TextEncoder().encode(text);
-				const subtle = globalThis.crypto?.subtle;
-				if (!subtle) return sha256Fallback(bytes);
-				const digest = await subtle.digest("SHA-256", bytes);
-				return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-			}
-
 			const toHex = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, "0")).join("");
 
 			// Mirrors the scheme documented above vaultKDFPrefix in vault_crypto.go.
@@ -122,27 +51,22 @@ templ vaultPinHashScript() {
 					let navigating = false;
 					try {
 						const salt = form.elements.salt.value;
-						const firstLen = pinInputs[0]?.value.length || 0;
-						const kdf = /^pbkdf2-sha256\$(\d+)\$/.exec(salt);
+						// Mirrors vaultKDFIterationsOf: 600k..6M iterations, even-length hex salt of at least 16 bytes.
+						const kdf = /^pbkdf2-sha256\$(\d{6,7})\$((?:[0-9a-fA-F]{2}){16,})$/.exec(salt);
+						const iterations = kdf ? Number(kdf[1]) : 0;
+						if (iterations < 600000 || iterations > 6000000) {
+							throw Object.assign(new Error("legacy vault"), { vaultMessage: script.dataset.legacyError });
+						}
 						const subtle = globalThis.crypto?.subtle;
+						// Never send a passphrase: no secure context, no submit.
+						if (!window.isSecureContext || !subtle) {
+							throw Object.assign(new Error("insecure context"), { vaultMessage: script.dataset.insecureError });
+						}
 						for (const pin of pinInputs) {
-							const value = pin.value;
-							if (kdf) {
-								// Never send a passphrase: no secure context, no submit.
-								if (!window.isSecureContext || !subtle) {
-									throw Object.assign(new Error("insecure context"), { vaultMessage: script.dataset.insecureError });
-								}
-								const keys = await aivalonVaultKeys(subtle, value.normalize("NFC"), salt, Number(kdf[1]));
-								form.elements[pin.dataset.hashField].value = keys.verifier;
-								if (pin.dataset.encHashField) {
-									form.elements[pin.dataset.encHashField].value = keys.enc;
-								}
-								continue;
-							}
-							form.elements[pin.dataset.hashField].value = await aivalonSha256Hex(salt + value);
-							// Domain-separate the encryption key from the authentication hash.
+							const keys = await aivalonVaultKeys(subtle, pin.value.normalize("NFC"), salt, iterations);
+							form.elements[pin.dataset.hashField].value = keys.verifier;
 							if (pin.dataset.encHashField) {
-								form.elements[pin.dataset.encHashField].value = await aivalonSha256Hex("aivalon-vault-enc:" + salt + value);
+								form.elements[pin.dataset.encHashField].value = keys.enc;
 							}
 						}
 						// Clear the visible inputs only after all hashes succeed.
@@ -151,9 +75,6 @@ templ vaultPinHashScript() {
 							pin.dispatchEvent(new Event("input", { bubbles: true }));
 							pin.removeAttribute("name");
 							pin.required = false; // htmx validates the form again.
-						}
-						if (form.elements.digits) {
-							form.elements.digits.value = String(firstLen);
 						}
 						if (dialog) {
 							dialog.dataset.submitted = "true";
@@ -179,46 +100,12 @@ templ vaultPinHashScript() {
 	</script>
 }
 
-// pinPadScript wires up every ".pin-pad" numeric keypad on the page:
-// digit/backspace/clear buttons write into that pad's own hidden
-// input[data-pin] (dispatching a real "input" event so typing and
-// clicking are indistinguishable to any other listener — including
-// vaultPinHashScript above), and a per-pad random shape — one of five
-// soft/rounded icons, assigned once per keystroke and free to repeat
-// or recur back-to-back — stands in for the usual "•" per digit typed.
-// Physical keyboard input keeps working throughout: the real input
-// stays focused (digit clicks refocus it immediately after writing),
-// so "use the pad" and "type on the keyboard" are just two ways of
-// changing the same value, never a choice the markup has to branch on.
-templ pinPadScript() {
+// vaultUnhideScript points the shared #unhide-modal at the item whose
+// Unhide button opened it, clearing a passphrase typed for another item.
+templ vaultUnhideScript() {
 	<script>
 		(function () {
 			var scope = document.currentScript.closest("[data-pin-scope]") || document;
-			var SHAPES = {
-				circle: '<circle cx="12" cy="12" r="8.5"/>',
-				square: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/>',
-				triangle: '<polygon points="12,3.5 20.5,19.5 3.5,19.5" stroke-linejoin="round" stroke-width="1" stroke="currentColor"/>',
-				heart: '<path d="M12 19.5s-7.3-4.4-9.3-8.7C1.3 7.6 3 4.5 6.2 4.5c2 0 3.4 1.1 5.8 4 2.4-2.9 3.8-4 5.8-4 3.2 0 4.9 3.1 3.5 6.3-2 4.3-9.3 8.7-9.3 8.7z"/>',
-				hexagon: '<polygon points="12,3.5 19.8,8 19.8,16.5 12,21 4.2,16.5 4.2,8" stroke-linejoin="round" stroke-width="1" stroke="currentColor"/>',
-			};
-			var NAMES = Object.keys(SHAPES);
-
-			function renderShapes(pad) {
-				var input = pad.querySelector("input[data-pin]");
-				var shapes = pad.querySelector(".pin-shape-list");
-				if (!input || !shapes) {
-					return;
-				}
-				var len = input.value.length;
-				while (pad._pinShapeNames.length < len) {
-					pad._pinShapeNames.push(NAMES[Math.floor(Math.random() * NAMES.length)]);
-				}
-				pad._pinShapeNames.length = len;
-				shapes.innerHTML = pad._pinShapeNames.map(function (name) {
-					return '<svg class="pin-shape" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + SHAPES[name] + "</svg>";
-				}).join("");
-			}
-
 			scope.querySelector("#unhide-modal")?.addEventListener("aivalon:dialog-prepare", function (event) {
 				const trigger = event.detail;
 				const form = this.querySelector("form");
@@ -233,131 +120,39 @@ templ pinPadScript() {
 				const error = form.querySelector("[data-unhide-error]");
 				if (error) error.hidden = error.dataset.unhideError !== trigger.dataset.dialogAction;
 			});
-
-			scope.querySelectorAll(".pin-pad").forEach(function (pad) {
-				pad._pinShapeNames = [];
-				var input = pad.querySelector("input[data-pin]");
-				if (!input) {
-					return;
-				}
-				var coarsePointer = matchMedia("(pointer: coarse)").matches;
-				input.inputMode = coarsePointer ? "none" : "numeric";
-				input.autofocus = !coarsePointer;
-				var maxLen = input.maxLength;
-				input.addEventListener("input", function () {
-					input.value = input.value.replace(/[^0-9]/g, "").slice(0, maxLen);
-					renderShapes(pad);
-				});
-				pad.querySelectorAll("button[data-digit]").forEach(function (btn) {
-					btn.addEventListener("click", function () {
-						if (input.value.length >= maxLen) {
-							return;
-						}
-						input.value += btn.dataset.digit;
-						input.dispatchEvent(new Event("input", { bubbles: true }));
-						input.focus();
-					});
-				});
-				var backspace = pad.querySelector(".pin-pad-backspace");
-				if (backspace) {
-					backspace.addEventListener("click", function () {
-						input.value = input.value.slice(0, -1);
-						input.dispatchEvent(new Event("input", { bubbles: true }));
-						input.focus();
-					});
-				}
-			});
 		})();
 	</script>
 }
 
-// pinPad renders a numeric keypad (1-9 in a 3x3 grid, then backspace /
-// 0 / validate — the validate button always ends up bottom-right, per
-// Lord's spec) plus the shape tray above it, wrapping a real
-// password-type input[data-pin] that stays in the DOM so keyboard
-// typing works alongside pad clicks (see pinPadScript). showCancel adds a dismiss button for pads inside the Vault list. errMsg renders inside the pad (and so inside
-// the enclosing <dialog>) — a <dialog> is in the browser's "top
-// layer" once opened via showModal(), so an error message left
-// outside it in the normal page flow ends up visually underneath it;
-// Lord caught "Wrong PIN" going invisible that way.
-//
-// encHashField: "" for everything except the real vault-unlock pad.
-// When set, vaultPinHashScript also derives the vault's file-
-// encryption key from this same PIN (domain-separated from the auth
-// hash so the stored pin_hash can never double as the key — see
-// vault_crypto.go) and writes it hex-encoded into a same-named hidden
-// input the caller provides. The per-item "Unhide" pads don't need
-// this: they run inside an already-unlocked vault session, which is
-// already holding the key from the real unlock.
-templ pinPad(hashField, placeholder string, showCancel bool, errMsg, encHashField string) {
-	<div class="pin-pad">
+// vaultSecretInput asks for the vault passphrase. errMsg renders inside
+// the enclosing <dialog>, which sits in the top layer once open, so an
+// error left outside it would be hidden underneath.
+templ vaultSecretInput(salt, hashField, label string, showCancel bool, errMsg, encHashField string) {
+	<div class="vault-passphrase">
 		if errMsg != "" {
 			@modalError(errMsg)
 		}
-		<div class="pin-shapes">
-			<span class="pin-shape-list" aria-hidden="true"></span>
+		<label>
+			{ i18n.T(ctx, "vault.passphrase_placeholder") }
 			<input
 				type="password"
-				inputmode="numeric"
-				pattern="[0-9]*"
-				maxlength="8"
+				maxlength="1024"
 				data-pin
 				data-hash-field={ hashField }
 				if encHashField != "" {
 					data-enc-hash-field={ encHashField }
 				}
-				autocomplete="off"
+				autocomplete="current-password"
 				required="required"
-				class="pin-pad-real-input"
-				aria-label={ placeholder }
+				autofocus
+				aria-label={ label }
 			/>
-		</div>
-		<div class="pin-pad-grid">
-			for _, d := range []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"} {
-				<button type="button" data-digit={ d }>{ d }</button>
-			}
-			<button type="button" class="pin-pad-backspace" aria-label={ i18n.T(ctx, "vault.backspace") }>⌫</button>
-			<button type="button" data-digit="0">0</button>
-			<button type="submit" class="pin-pad-validate" aria-label={ i18n.T(ctx, "vault.validate") }>✓</button>
-		</div>
+		</label>
+		<button type="submit">{ i18n.T(ctx, "vault.validate") }</button>
 		if showCancel {
 			<button type="button" class="pin-pad-cancel" data-close-dialog>{ i18n.T(ctx, "common.cancel") }</button>
 		}
 	</div>
-}
-
-// vaultSecretInput keeps the PIN pad for legacy PIN vaults and asks for
-// the passphrase on every vault created since (see vaultKDFIterationsOf).
-templ vaultSecretInput(salt, hashField, label string, showCancel bool, errMsg, encHashField string) {
-	if !vaultUsesPassphrase(salt) {
-		@pinPad(hashField, label, showCancel, errMsg, encHashField)
-	} else {
-		<div class="vault-passphrase">
-			if errMsg != "" {
-				@modalError(errMsg)
-			}
-			<label>
-				{ i18n.T(ctx, "vault.passphrase_placeholder") }
-				<input
-					type="password"
-					maxlength="1024"
-					data-pin
-					data-hash-field={ hashField }
-					if encHashField != "" {
-						data-enc-hash-field={ encHashField }
-					}
-					autocomplete="current-password"
-					required="required"
-					autofocus
-					aria-label={ label }
-				/>
-			</label>
-			<button type="submit">{ i18n.T(ctx, "vault.validate") }</button>
-			if showCancel {
-				<button type="button" class="pin-pad-cancel" data-close-dialog>{ i18n.T(ctx, "common.cancel") }</button>
-			}
-		</div>
-	}
 }
 
 // lockIcon is a small closed-padlock SVG, colored like the app's other
@@ -424,19 +219,25 @@ templ vaultAccessDialog(errMsg, salt string, setup, ajax bool) {
 						@vaultAccessErrorSlot(errMsg)
 						<button type="submit">{ i18n.T(ctx, "vault.set_passphrase_submit") }</button>
 					</form>
+				} else if salt == "" {
+					// Unknown vault format: nothing can be unlocked, show the message only.
+					@vaultAccessErrorSlot(errMsg)
+					if errMsg == "" {
+						// Direct URL refusal (renderVaultLocked): /vault owns any reset.
+						<p><a href="/vault">{ i18n.T(ctx, "common.nav_vault") }</a></p>
+					}
 				} else {
 					<form method="post" action="/vault/unlock" class="pin-form" data-pin-ajax?={ ajax }>
 						<input type="hidden" name="salt" value={ salt }/>
 						<input type="hidden" name="pin_hash"/>
 						<input type="hidden" name="enc_key_hash"/>
-						@vaultSecretInput(salt, "pin_hash", i18n.T(ctx, "vault.pin_placeholder"), false, "", "enc_key_hash")
+						@vaultSecretInput(salt, "pin_hash", i18n.T(ctx, "vault.passphrase_placeholder"), false, "", "enc_key_hash")
 						@vaultAccessErrorSlot(errMsg)
 					</form>
 				}
 			</article>
 		</dialog>
 		@vaultPinHashScript()
-		@pinPadScript()
 	</div>
 }
 
@@ -599,7 +400,7 @@ templ vaultListPageBody(v VaultContents, salt, activeTab, errMsg, errKind string
 		@ImportModal("lorebook-import-modal-vault", "/world/import", importLorebook, true)
 		@tabsScript()
 		@vaultPinHashScript()
-		@pinPadScript()
+		@vaultUnhideScript()
 	}
 }
 

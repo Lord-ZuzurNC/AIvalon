@@ -120,15 +120,16 @@ func TestMoveInMoveOutEncryptDecryptCharacterImage(t *testing.T) {
 	}
 
 	// MoveOut WITH the key: decrypts back to plaintext. Needs a real
-	// PIN configured so MoveOut's own pin_hash check passes.
-	if err := db.SetVaultPIN(f.db, "test-hash", "test-salt", 4); err != nil {
-		t.Fatal(err)
-	}
-	stored, err := db.GetVaultPIN(f.db)
+	// passphrase vault for this key so MoveOut's own proof passes.
+	salt, err := newVaultSalt()
 	if err != nil {
 		t.Fatal(err)
 	}
-	moveOutReq := httptest.NewRequest("POST", "/x", strings.NewReader("pin_hash="+stored.PINHash+"&enc_key_hash="+hexKey(key)))
+	if err := db.SetVaultPIN(f.db, vaultVerifier(key), salt, 0); err != nil {
+		t.Fatal(err)
+	}
+	moveOutReq := httptest.NewRequest("POST", "/x", strings.NewReader("enc_key_hash="+hexKey(key)))
+	moveOutReq.RemoteAddr = "127.0.0.1:50000"
 	moveOutReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	moveOutReq.SetPathValue("kind", "characters")
 	moveOutReq.SetPathValue("id", strconv.FormatInt(charID, 10))

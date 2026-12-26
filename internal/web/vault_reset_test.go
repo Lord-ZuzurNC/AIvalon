@@ -4,7 +4,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
@@ -21,9 +20,7 @@ func TestVaultResetWrongPINDeletesNothing(t *testing.T) {
 	gate := NewVaultGate()
 	cookie := unlockedCookie(t, gate)
 
-	if err := db.SetVaultPIN(f.db, "right-hash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	charID, err := db.CreateCharacterCard(f.db, nil, db.CharacterCard{Name: "Stays"})
 	if err != nil {
 		t.Fatal(err)
@@ -33,10 +30,7 @@ func TestVaultResetWrongPINDeletesNothing(t *testing.T) {
 	}
 
 	vh := VaultHandlers{DB: f.db, Gate: gate}
-	r := httptest.NewRequest("POST", "/vault/reset", strings.NewReader("pin_hash=wrong-hash"))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.AddCookie(cookie)
-	vh.Reset(httptest.NewRecorder(), r)
+	vh.Reset(httptest.NewRecorder(), vaultKeyPost("/vault/reset", "127.0.0.1:50000", make([]byte, vaultEncKeySize), cookie))
 
 	if _, err := db.GetCharacterCard(f.db, nil, charID); err != nil {
 		t.Fatalf("character should still exist after a wrong-PIN reset attempt: %v", err)
@@ -55,13 +49,7 @@ func TestVaultResetDeletesEverything(t *testing.T) {
 	gate := NewVaultGate()
 	cookie := unlockedCookie(t, gate)
 
-	if err := db.SetVaultPIN(f.db, "test-hash", "test-salt", 4); err != nil {
-		t.Fatal(err)
-	}
-	stored, err := db.GetVaultPIN(f.db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 
 	charID, err := db.CreateCharacterCard(f.db, nil, db.CharacterCard{Name: "Gone"})
 	if err != nil {
@@ -86,10 +74,7 @@ func TestVaultResetDeletesEverything(t *testing.T) {
 	}
 
 	vh := VaultHandlers{DB: f.db, Gate: gate}
-	r := httptest.NewRequest("POST", "/vault/reset", strings.NewReader("pin_hash="+stored.PINHash))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.AddCookie(cookie)
-	vh.Reset(httptest.NewRecorder(), r)
+	vh.Reset(httptest.NewRecorder(), vaultKeyPost("/vault/reset", "127.0.0.1:50000", testVaultKey, cookie))
 
 	if _, err := db.GetCharacterCard(f.db, nil, charID); err == nil {
 		t.Fatal("character should be gone")

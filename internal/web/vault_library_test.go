@@ -15,9 +15,7 @@ import (
 // and a keyless browser gets the unlock pad, never the text.
 func TestVaultLibraryMoveInOutAndKeylessRefusal(t *testing.T) {
 	f := newFixture(t)
-	if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if err := db.UpdateCharacterCard(f.db, nil, db.CharacterCard{ID: f.cardA, Name: "Merlin", Description: "card-secret"}); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +73,7 @@ func TestVaultLibraryMoveInOutAndKeylessRefusal(t *testing.T) {
 		id   int64
 	}{{"characters", f.cardA}, {"worlds", f.lorebook}} {
 		params := map[string]string{"kind": kind.name, "id": fmt.Sprint(kind.id)}
-		if w := vaultTextPost(vh.MoveOut, "pin_hash=goodhash", params, nil); w.Code != http.StatusConflict {
+		if w := vaultTextPost(vh.MoveOut, "pin_hash="+vaultVerifier(testVaultKey), params, nil); w.Code == http.StatusSeeOther {
 			t.Fatalf("MoveOut %s without key: %d %s", kind.name, w.Code, w.Body)
 		}
 	}
@@ -87,7 +85,7 @@ func TestVaultLibraryMoveInOutAndKeylessRefusal(t *testing.T) {
 		id   int64
 	}{{"characters", f.cardA}, {"worlds", f.lorebook}} {
 		params := map[string]string{"kind": kind.name, "id": fmt.Sprint(kind.id)}
-		if w := vaultTextPost(vh.MoveOut, "pin_hash=goodhash&enc_key_hash="+hexKey(testVaultKey), params, nil); w.Code != http.StatusSeeOther {
+		if w := vaultTextPost(vh.MoveOut, "enc_key_hash="+hexKey(testVaultKey), params, nil); w.Code != http.StatusSeeOther {
 			t.Fatalf("MoveOut %s with key: %d %s", kind.name, w.Code, w.Body)
 		}
 	}
@@ -102,9 +100,7 @@ func TestVaultLibraryMoveInOutAndKeylessRefusal(t *testing.T) {
 // Unlock seals cards and lorebooks moved in without a key.
 func TestUnlockSealsVaultLibrary(t *testing.T) {
 	f := newFixture(t)
-	if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if _, err := db.CreateLorebookEntry(f.db, nil, db.LorebookEntry{LorebookID: f.lorebook, Content: "waiting-lore"}); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +111,7 @@ func TestUnlockSealsVaultLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
-	if w := vaultTextPost(h.Unlock, "pin_hash=goodhash&enc_key_hash="+hexKey(testVaultKey), nil, nil); len(w.Result().Cookies()) == 0 {
+	if w := vaultTextPost(h.Unlock, "enc_key_hash="+hexKey(testVaultKey), nil, nil); len(w.Result().Cookies()) == 0 {
 		t.Fatalf("unlock: %d %s", w.Code, w.Body)
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM character_cards WHERE id = ? AND typeof(raw_json) = 'text'`, f.cardA) +

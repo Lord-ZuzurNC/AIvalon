@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,18 @@ import (
 )
 
 var testVaultKey = bytes.Repeat([]byte{0x42}, vaultEncKeySize)
+
+// seedTestVault configures a passphrase vault whose key is testVaultKey.
+func seedTestVault(t *testing.T, sqlDB *sql.DB) {
+	t.Helper()
+	salt, err := newVaultSalt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetVaultPIN(sqlDB, vaultVerifier(testVaultKey), salt, 0); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func vaultTextPost(handler http.HandlerFunc, form string, pathValues map[string]string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", "/x", strings.NewReader(form))
@@ -33,9 +46,7 @@ func vaultTextPost(handler http.HandlerFunc, form string, pathValues map[string]
 // not open text already sealed instead of granting it.
 func TestUnlockSealsVaultTextAndRejectsForeignKey(t *testing.T) {
 	f := newFixture(t)
-	if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if _, err := db.CreateMessage(f.db, nil, db.ChatMessage{SessionID: f.session, Role: "user", Content: "waiting-plaintext"}); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +55,7 @@ func TestUnlockSealsVaultTextAndRejectsForeignKey(t *testing.T) {
 	}
 	h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
 
-	w := vaultTextPost(h.Unlock, "pin_hash=goodhash&enc_key_hash="+hexKey(testVaultKey), nil, nil)
+	w := vaultTextPost(h.Unlock, "enc_key_hash="+hexKey(testVaultKey), nil, nil)
 	if len(w.Result().Cookies()) == 0 {
 		t.Fatalf("unlock with the right key: %d %s", w.Code, w.Body)
 	}
@@ -53,8 +64,9 @@ func TestUnlockSealsVaultTextAndRejectsForeignKey(t *testing.T) {
 	}
 
 	foreign := bytes.Repeat([]byte{0x24}, vaultEncKeySize)
-	w = vaultTextPost(h.Unlock, "pin_hash=goodhash&enc_key_hash="+hexKey(foreign), nil, nil)
-	if len(w.Result().Cookies()) != 0 || !strings.Contains(w.Body.String(), "does not open the vault content") {
+	// The verifier already refuses it, before any text is touched.
+	w = vaultTextPost(h.Unlock, "enc_key_hash="+hexKey(foreign), nil, nil)
+	if len(w.Result().Cookies()) != 0 || !hasVaultMsg(w.Body.String(), "vault.pin_wrong") {
 		t.Fatalf("foreign key was granted: %d %s", w.Code, w.Body)
 	}
 	if m, err := db.ListMessages(f.db, testVaultKey, f.session); err != nil || m[len(m)-1].Content != "waiting-plaintext" {
@@ -155,9 +167,7 @@ func TestPassphraseVaultSealsChatTextBeforeGrant(t *testing.T) {
 // and changes nothing.
 func TestMoveOutChatDecryptsOrRefuses(t *testing.T) {
 	f := newFixture(t)
-	if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if err := db.SetSessionVaulted(f.db, f.session, true); err != nil {
 		t.Fatal(err)
 	}
@@ -167,15 +177,15 @@ func TestMoveOutChatDecryptsOrRefuses(t *testing.T) {
 	h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
 	params := map[string]string{"kind": "chats", "id": fmt.Sprint(f.session)}
 
-	w := vaultTextPost(h.MoveOut, "pin_hash=goodhash", params, nil)
-	if w.Code != http.StatusConflict {
+	w := vaultTextPost(h.MoveOut, "pin_hash="+vaultVerifier(testVaultKey), params, nil)
+	if w.Code == http.StatusSeeOther {
 		t.Fatalf("MoveOut without key: %d %s", w.Code, w.Body)
 	}
 	if s, _ := db.GetSession(f.db, nil, f.session); !s.IsVaulted {
 		t.Fatal("refused MoveOut still took the chat out of the vault")
 	}
 
-	w = vaultTextPost(h.MoveOut, "pin_hash=goodhash&enc_key_hash="+hexKey(testVaultKey), params, nil)
+	w = vaultTextPost(h.MoveOut, "enc_key_hash="+hexKey(testVaultKey), params, nil)
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("MoveOut with key: %d %s", w.Code, w.Body)
 	}

@@ -169,7 +169,7 @@ func TestVignetteVaultMenuHidesItem(t *testing.T) {
 		if v := vignette(get(c.list, "/x", nil, nil).Body.String(), c.item); !strings.Contains(v, action) {
 			t.Fatalf("%s vignette has no vault form %s", c.kind, action)
 		}
-		if w := vaultPost(vh.MoveIn, c.kind, c.id, ""); w.Code != http.StatusSeeOther {
+		if w := vaultPost(vh.MoveIn, c.kind, c.id, nil); w.Code != http.StatusSeeOther {
 			t.Fatalf("MoveIn status %d", w.Code)
 		}
 		if n := f.count(t, `SELECT is_vaulted FROM `+c.table+` WHERE id = ?`, c.id); n != 1 {
@@ -311,7 +311,7 @@ func TestVaultChatCreatePickerMixesAndMarks(t *testing.T) {
 func TestUnlockSurvivesActingOnVaultedItems(t *testing.T) {
 	f := newFixture(t)
 	gate := NewVaultGate()
-	db.SetVaultPIN(f.db, "h", "salt", 4)
+	seedTestVault(t, f.db)
 	db.SetCharacterCardVaulted(f.db, f.cardA, true)
 	db.SetSessionVaulted(f.db, f.session, true)
 	cookie := unlockedCookieWithKey(t, gate, testVaultKey)
@@ -374,10 +374,10 @@ func TestVaultedItemsReturnToVaultTab(t *testing.T) {
 	if body := get(wh.Show, "/x", id(f.lorebook), nil).Body.String(); !strings.Contains(body, `<a href="/world" class="back-link">`) {
 		t.Error("plain lorebook back-link should be /world")
 	}
-	if l := loc(vaultPost(ch.Delete, "", f.unusedCard, "")); l != "/characters" {
+	if l := loc(vaultPost(ch.Delete, "", f.unusedCard, nil)); l != "/characters" {
 		t.Errorf("plain character delete → %q", l)
 	}
-	if l := loc(vaultPost(wh.Delete, "", f.unusedBook, "")); l != "/world" {
+	if l := loc(vaultPost(wh.Delete, "", f.unusedBook, nil)); l != "/world" {
 		t.Errorf("plain lorebook delete → %q", l)
 	}
 

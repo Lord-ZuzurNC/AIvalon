@@ -143,12 +143,11 @@ func TestVaultUnlockRefusedOverLANHTTP(t *testing.T) {
 		t.Fatalf("refused setup persisted a PIN: err %v", err)
 	}
 
-	if err := db.SetVaultPIN(f.db, "hash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
+	right := "enc_key_hash=" + hexKey(testVaultKey)
 	gate.failedAttempts = 2
-	for _, pin := range []string{"hash", "wrong"} {
-		w = post(h.Unlock, "/vault/unlock", "pin_hash="+pin, lan)
+	for _, pin := range []string{right, "enc_key_hash=" + hexKey(make([]byte, vaultEncKeySize))} {
+		w = post(h.Unlock, "/vault/unlock", pin, lan)
 		if w.Code != http.StatusForbidden || len(w.Result().Cookies()) != 0 {
 			t.Fatalf("unlock(%s) over LAN HTTP: %d, cookies %v", pin, w.Code, w.Result().Cookies())
 		}
@@ -156,12 +155,12 @@ func TestVaultUnlockRefusedOverLANHTTP(t *testing.T) {
 			t.Fatalf("unlock(%s) refused but changed state: failures %d, tokens %d", pin, gate.failedAttempts, len(gate.tokens))
 		}
 	}
-	if got, _ := db.GetVaultPIN(f.db); got.PINHash != "hash" {
-		t.Fatalf("stored PIN changed: %+v", got)
+	if got, _ := db.GetVaultPIN(f.db); got.PINHash != vaultVerifier(testVaultKey) {
+		t.Fatalf("stored secret changed: %+v", got)
 	}
 
 	// Loopback plain HTTP keeps working.
-	w = post(h.Unlock, "/vault/unlock", "pin_hash=hash", "127.0.0.1:5000")
+	w = post(h.Unlock, "/vault/unlock", right, "127.0.0.1:5000")
 	if c := w.Result().Cookies(); len(c) != 1 || c[0].Secure || gate.failedAttempts != 0 {
 		t.Fatalf("loopback unlock: %d, cookies %v, failures %d", w.Code, c, gate.failedAttempts)
 	}

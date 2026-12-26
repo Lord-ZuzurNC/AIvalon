@@ -69,6 +69,46 @@ func DeleteVault(db *sql.DB) error {
 	return nil
 }
 
+// DeleteVaultIfEmpty drops exactly the secret row stored, in one statement,
+// only once nothing hidden or sealed is left: an item hidden or text sealed
+// meanwhile (MoveIn needs no secret) keeps it, and so does a row replaced
+// since stored was read. ok reports whether the row went away.
+func DeleteVaultIfEmpty(db *sql.DB, stored VaultPIN) (bool, error) {
+	res, err := db.Exec(`DELETE FROM vault WHERE id = 1 AND pin_hash = ? AND pin_salt = ?
+		AND NOT EXISTS (SELECT 1 FROM sessions WHERE is_vaulted = 1 OR typeof(title) = 'blob' OR typeof(summary) = 'blob')
+		AND NOT EXISTS (SELECT 1 FROM character_cards WHERE is_vaulted = 1
+			OR 'blob' IN (typeof(description), typeof(personality), typeof(scenario), typeof(first_message),
+				typeof(alternate_greetings), typeof(example_messages), typeof(author_note), typeof(raw_json)))
+		AND NOT EXISTS (SELECT 1 FROM lorebooks WHERE is_vaulted = 1)
+		AND NOT EXISTS (SELECT 1 FROM lorebook_entries WHERE typeof(keys) = 'blob' OR typeof(content) = 'blob')
+		AND NOT EXISTS (SELECT 1 FROM messages WHERE typeof(content) = 'blob')
+		AND NOT EXISTS (SELECT 1 FROM message_alternatives WHERE typeof(content) = 'blob')`,
+		stored.PINHash, stored.PINSalt)
+	if err != nil {
+		return false, fmt.Errorf("deleting vault secret: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("deleting vault secret: %w", err)
+	}
+	return n == 1, nil
+}
+
+// VaultSharedWithVisibleSessions reports whether a session outside the
+// vault uses a vaulted character or lorebook: deleting that one would
+// cascade into the visible session too.
+func VaultSharedWithVisibleSessions(db *sql.DB) (bool, error) {
+	var shared bool
+	err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sessions s WHERE s.is_vaulted = 0 AND (
+		s.lorebook_id IN (SELECT id FROM lorebooks WHERE is_vaulted = 1)
+		OR s.id IN (SELECT sc.session_id FROM session_characters sc
+			JOIN character_cards c ON c.id = sc.character_card_id WHERE c.is_vaulted = 1)))`).Scan(&shared)
+	if err != nil {
+		return false, fmt.Errorf("checking vault items shared with visible sessions: %w", err)
+	}
+	return shared, nil
+}
+
 func SetSessionVaulted(db *sql.DB, sessionID int64, vaulted bool) error {
 	_, err := db.Exec(`UPDATE sessions SET is_vaulted = ? WHERE id = ?`, vaulted, sessionID)
 	if err != nil {

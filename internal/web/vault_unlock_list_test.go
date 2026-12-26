@@ -13,9 +13,7 @@ import (
 // must open with the key just verified, not show up blank.
 func TestPlainUnlockListShowsSealedSessionTitle(t *testing.T) {
 	f := newFixture(t)
-	if err := db.SetVaultPIN(f.db, "goodhash", "salt", 4); err != nil {
-		t.Fatal(err)
-	}
+	seedTestVault(t, f.db)
 	if err := db.SetSessionVaulted(f.db, f.session, true); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +25,7 @@ func TestPlainUnlockListShowsSealedSessionTitle(t *testing.T) {
 	}
 	h := VaultHandlers{DB: f.db, Gate: NewVaultGate()}
 
-	w := vaultTextPost(h.Unlock, "pin_hash=goodhash&enc_key_hash="+hexKey(testVaultKey), nil, nil)
+	w := vaultTextPost(h.Unlock, "enc_key_hash="+hexKey(testVaultKey), nil, nil)
 	if w.Code != http.StatusOK || len(w.Result().Cookies()) == 0 {
 		t.Fatalf("unlock: %d %s", w.Code, w.Body)
 	}

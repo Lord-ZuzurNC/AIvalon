@@ -150,10 +150,15 @@ func (g *VaultGate) revokeUnlock(w http.ResponseWriter, r *http.Request) {
 // revokeAllUnlocks forgets every token and enc key (other tabs, other
 // browsers), then clears this browser's cookie.
 func (g *VaultGate) revokeAllUnlocks(w http.ResponseWriter, r *http.Request) {
+	g.revokeAll()
+	clearVaultCookie(w, r)
+}
+
+// revokeAll forgets every token and enc key, server-side only.
+func (g *VaultGate) revokeAll() {
 	g.mu.Lock()
 	clear(g.tokens)
 	g.mu.Unlock()
-	clearVaultCookie(w, r)
 }
 
 // clearVaultCookie expires the unlock cookie with grantUnlock's
