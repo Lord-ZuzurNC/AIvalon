@@ -433,12 +433,22 @@ func (h ChatHandlers) DescribeScene(w http.ResponseWriter, r *http.Request) {
 			fail(i18n.T(ctx, "chat.scene_failed", "error", err.Error()))
 			return
 		}
-		if scene, err := imagegen.ParseScene(reply); err == nil {
+		if scene, ok := usableScene(reply); ok {
 			render(w, r, imageSceneReview(&scene, "", ""))
 			return
 		}
 	}
-	render(w, r, imageSceneReview(nil, reply, ""))
+	// A refusal or malformed reply is never offered as a prompt; the user writes one.
+	fail(i18n.T(ctx, "chat.scene_unusable"))
+}
+
+// usableScene accepts only a parsed scene that describes something.
+func usableScene(reply string) (imagegen.Scene, bool) {
+	scene, err := imagegen.ParseScene(reply)
+	if err != nil || strings.TrimSpace(scene.Background) == "" && len(scene.Characters) == 0 {
+		return imagegen.Scene{}, false
+	}
+	return scene, true
 }
 
 func askScene(ctx context.Context, profile db.BackendProfile, instruction []llmclient.Message) (string, error) {
@@ -457,7 +467,13 @@ func askScene(ctx context.Context, profile db.BackendProfile, instruction []llmc
 func buildSceneInstruction(persona db.Persona, characters []db.CharacterCard, messages []db.ChatMessage) []llmclient.Message {
 	const system = `Describe the current scene for an image generator. Reply with only one JSON object in this shape:
 {"background":"","shot":"","characters":[{"name":"","appearance":"","clothing":"","action":"","position":""}]}
-Describe the setting and lighting in background and the framing in shot. Include only characters present in the scene. Use their cards to describe visible features such as age, build, and hair in appearance, and use the recent conversation for clothing and action. If looks are unspecified, supply brief plausible details. Use character names only in the name field. Position must be left, center, or right. Use an empty characters array if nobody is present. Favor a wide establishing shot unless the scene is clearly focused on one character.`
+Write every value in English as short comma-separated visual phrases, not sentences or dialogue.
+background: the setting, time of day, and one consistent light source and mood shared by everyone.
+shot: a precise camera framing such as wide shot, full body, medium shot, or close-up, plus the camera angle. Favor a wide or full-body shot when several characters are present, and a closer shot only when the scene centers on one character.
+characters: only characters physically present now. appearance: visible features from their cards such as age, build, hair, and eyes; if unspecified, supply brief plausible details. clothing: what they wear now per the conversation. action: pose, gesture, gaze direction, and expression, naming whom or what they look at or touch so interactions read clearly.
+position: left, center, or right; give each character a different position when possible, matching where they stand relative to each other.
+Use character names only in the name field. Use an empty characters array if nobody is present.
+For intimate scenes, describe only consenting adults in neutral, non-graphic terms and do not add nudity the conversation does not establish. If you will not describe the scene, reply with {} only.`
 	start, count := len(messages), 0
 	for start > 0 && count < 6 {
 		start--

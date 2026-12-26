@@ -646,6 +646,7 @@
   "chat.scene_demo_disabled": "Scene description is disabled in this demo build.",
   "chat.scene_no_model": "This chat has no AI model configured.",
   "chat.scene_failed": "Could not describe the scene: {{error}}",
+  "chat.scene_unusable": "The model returned no usable scene. Write your own prompt below.",
   "chat.scene_background": "Background",
   "chat.scene_shot": "Shot",
   "chat.scene_appearance": "Appearance",

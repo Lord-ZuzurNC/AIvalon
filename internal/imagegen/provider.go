@@ -3,6 +3,7 @@ package imagegen
 import (
 	"context"
 	"errors"
+	"log"
 	"math/rand/v2"
 	"time"
 
@@ -46,12 +47,34 @@ func (p *comfyProvider) Generate(ctx context.Context, sc Scene, st Settings, pro
 		defer p.touch()
 	}
 
-	if st.Seed == -1 {
+	randomSeed := st.Seed == -1
+	if randomSeed {
 		st.Seed = rand.Int64()
 	}
+	img, err := p.attempt(ctx, sc, st, progress)
+	if !randomSeed || !errors.Is(err, errVisual) {
+		return img, st.Seed, err
+	}
+	// A random seed made a broken image: drop it and try one other seed.
+	if ctx.Err() != nil {
+		return nil, st.Seed, ctx.Err()
+	}
+	if cleanupErr := p.cleanup(ctx); cleanupErr != nil {
+		return nil, st.Seed, errors.Join(err, cleanupErr)
+	}
+	log.Printf("ComfyUI image rejected (%v), retrying with a new seed", err)
+	for first := st.Seed; st.Seed == first; {
+		st.Seed = rand.Int64()
+	}
+	img, err = p.attempt(ctx, sc, st, progress)
+	return img, st.Seed, err
+}
+
+// attempt runs one ComfyUI prompt and checks the result before it reaches the job.
+func (p *comfyProvider) attempt(ctx context.Context, sc Scene, st Settings, progress func(int, int)) ([]byte, error) {
 	graph := BuildWorkflow(sc, st)
 	if err := ctx.Err(); err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	// Once submission starts, let the bounded HTTP request return its
 	// prompt ID so a concurrent cancellation can interrupt that prompt.
@@ -61,9 +84,10 @@ func (p *comfyProvider) Generate(ctx context.Context, sc Scene, st Settings, pro
 		submitCtx, stop = context.WithDeadline(submitCtx, deadline)
 		defer stop()
 	}
+	var err error
 	p.promptID, err = p.client.Submit(submitCtx, graph)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	output, err := p.client.Wait(ctx, p.promptID, func(done, total int) {
 		if p.touch != nil {
@@ -74,11 +98,17 @@ func (p *comfyProvider) Generate(ctx context.Context, sc Scene, st Settings, pro
 		}
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	p.output = output
 	img, err := p.client.Fetch(ctx, output)
-	return img, st.Seed, err
+	if err == nil {
+		err = checkImage(img, sc, st)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return img, nil
 }
 
 // cleanup keeps the prompt ID available for interruption and deletes the

@@ -1,6 +1,7 @@
 package imagegen
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -269,6 +270,7 @@ func TestJobComfyCleansHistoryAfterSaveOrFetchFailure(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			calls := &jobCalls{}
 			var seed int64 = -1
+			png := testPNG(t, 64, 64)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/prompt":
@@ -301,7 +303,7 @@ func TestJobComfyCleansHistoryAfterSaveOrFetchFailure(t *testing.T) {
 						http.Error(w, "fetch failed", http.StatusInternalServerError)
 						return
 					}
-					io.WriteString(w, "image")
+					w.Write(png)
 				case "/history":
 					calls.record("delete")
 					var body map[string][]string
@@ -329,8 +331,8 @@ func TestJobComfyCleansHistoryAfterSaveOrFetchFailure(t *testing.T) {
 				calls.record("save")
 				calls.mu.Lock()
 				defer calls.mu.Unlock()
-				if string(img) != "image" || gotSeed < 0 || gotSeed != seed {
-					t.Errorf("saved %q with seed %d, submitted seed %d", img, gotSeed, seed)
+				if !bytes.Equal(img, png) || gotSeed < 0 || gotSeed != seed {
+					t.Errorf("saved %d bytes with seed %d, submitted seed %d", len(img), gotSeed, seed)
 				}
 				return errors.New("save failed")
 			}
@@ -394,6 +396,7 @@ func (f jobTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { r
 func TestJobComfyWaitsForVRAMBeforeReload(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		calls := &jobCalls{}
+		png := string(testPNG(t, 64, 64))
 		stats := []int{100, 100, 100, 120}
 		transport := http.DefaultTransport
 		defer func() { http.DefaultTransport = transport }()
@@ -408,7 +411,7 @@ func TestJobComfyWaitsForVRAMBeforeReload(t *testing.T) {
 			case "/history/image":
 				body = `{"image":{"outputs":{"7":{"images":[{"filename":"image.png"}]}}}}`
 			case "/view":
-				body = "image"
+				body = png
 			case "/system_stats":
 				if len(stats) == 0 {
 					t.Error("unexpected extra VRAM sample")

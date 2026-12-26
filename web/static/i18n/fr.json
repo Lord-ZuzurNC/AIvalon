@@ -646,6 +646,7 @@
   "chat.scene_demo_disabled": "La description de scène est désactivée dans cette version de démonstration.",
   "chat.scene_no_model": "Aucun modèle IA n’est configuré pour cette discussion.",
   "chat.scene_failed": "Impossible de décrire la scène : {{error}}",
+  "chat.scene_unusable": "Le modèle n’a renvoyé aucune scène exploitable. Rédigez votre propre prompt ci-dessous.",
   "chat.scene_background": "Décor",
   "chat.scene_shot": "Cadrage",
   "chat.scene_appearance": "Apparence",

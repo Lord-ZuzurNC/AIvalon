@@ -135,7 +135,8 @@ func (s *Sidecar) startLocked() (*sidecarProcess, error) {
 	_, port, _ := net.SplitHostPort(address)
 	args := []string{"ComfyUI/main.py", "--listen", "127.0.0.1", "--port", port,
 		"--disable-auto-launch", "--base-directory", dir, "--output-directory", "output",
-		"--temp-directory", "temp", "--user-directory", "user", "--disable-all-custom-nodes", "--offline"}
+		"--temp-directory", "temp", "--user-directory", "user", "--disable-all-custom-nodes", "--offline",
+		"--disable-metadata"} // keep private scene prompts and workflows out of saved PNGs
 	if backend == imagegen.BackendCPU {
 		args = append(args, "--cpu")
 	}

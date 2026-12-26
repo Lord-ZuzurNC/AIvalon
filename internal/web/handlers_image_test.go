@@ -7,6 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -539,24 +543,72 @@ func TestDescribeSceneUsesLLMAndSubstitutesMacros(t *testing.T) {
 }
 
 func TestDescribeSceneFallsBackAfterTwoBadReplies(t *testing.T) {
-	f := newFixture(t)
-	const prose = "An old wizard reads by candlelight."
-	baseURL, received := mockLLM(t, prose)
-	profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "chat-llm", Kind: "llm", BaseURL: baseURL})
-	if err != nil {
+	for name, reply := range map[string]string{
+		"prose":     "An old wizard reads by candlelight.",
+		"refusal":   "I'm sorry, but I can't help with that request.",
+		"malformed": `{"background":"stone tower","characters":[`,
+		"empty":     `{}`,
+		"blank":     `{"background":" ","shot":"wide","characters":[{"name":"Merlin","appearance":""}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			baseURL, received := mockLLM(t, reply)
+			profileID, err := db.CreateBackendProfile(f.db, db.BackendProfile{Name: "chat-llm", Kind: "llm", BaseURL: baseURL})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.db.Exec(`UPDATE sessions SET backend_profile_id = ? WHERE id = ?`, profileID, f.session); err != nil {
+				t.Fatal(err)
+			}
+			body := postForm(ChatHandlers{DB: f.db}.DescribeScene, f.session, nil).Body.String()
+			if !strings.Contains(body, `<textarea id="image-prompt" name="prompt"`) || !strings.Contains(body, `required="required"></textarea>`) {
+				t.Fatalf("empty manual prompt missing from response: %s", body)
+			}
+			if !strings.Contains(body, `role="alert"`) || !strings.Contains(body, "no usable scene. Write your own prompt below.") {
+				t.Errorf("translated failure notice missing: %s", body)
+			}
+			if strings.Contains(body, `name="background"`) || strings.Contains(body, "stone tower") || strings.Contains(body, "candlelight") || strings.Contains(body, "sorry") {
+				t.Errorf("unusable reply was offered as a prompt: %s", body)
+			}
+			if _, calls := received(); calls != 2 {
+				t.Errorf("LLM calls = %d, want 2", calls)
+			}
+		})
+	}
+}
+
+func TestBuildSceneInstructionAsksForPreciseScene(t *testing.T) {
+	msgs := buildSceneInstruction(db.Persona{Name: "Hero"}, []db.CharacterCard{{Name: "Merlin"}}, []db.ChatMessage{{Role: "user", Content: "hello"}})
+	if len(msgs) != 2 || msgs[0].Role != "system" || msgs[1].Role != "user" {
+		t.Fatalf("unexpected messages: %+v", msgs)
+	}
+	for _, want := range []string{"English", "camera framing", "light source", "gaze", "different position", "consenting adults", "do not add nudity", "reply with {} only"} {
+		if !strings.Contains(msgs[0].Content, want) {
+			t.Errorf("system instruction missing %q", want)
+		}
+	}
+	if strings.Contains(msgs[0].Content, "every character as an adult") {
+		t.Error("ordinary scenes must not force every character to be an adult")
+	}
+	if !strings.Contains(msgs[1].Content, "hello") {
+		t.Errorf("recent conversation missing: %s", msgs[1].Content)
+	}
+}
+
+// texturedPNG passes the ComfyUI visual check: opaque, varied, and seam-free.
+func texturedPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.Set(x, y, color.RGBA{uint8(x * 255 / w), uint8(y * 255 / h), uint8(128 + 60*math.Sin(float64(x+y)/40)), 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Exec(`UPDATE sessions SET backend_profile_id = ? WHERE id = ?`, profileID, f.session); err != nil {
-		t.Fatal(err)
-	}
-	w := postForm(ChatHandlers{DB: f.db}.DescribeScene, f.session, nil)
-	body := w.Body.String()
-	if !strings.Contains(body, `<textarea id="image-prompt" name="prompt"`) || !strings.Contains(body, ">"+prose+"</textarea>") {
-		t.Fatalf("free-text prompt missing from response: %s", body)
-	}
-	if _, calls := received(); calls != 2 {
-		t.Errorf("LLM calls = %d, want 2", calls)
-	}
+	return buf.Bytes()
 }
 
 // TestGenerateImageUsesPresetLinkedBackend is Lord's exact request:
@@ -792,10 +844,7 @@ func (s testComfyEngine) Ensure(context.Context) (string, error) { return s.url,
 func TestVaultedSaveFailureStillDeletesComfyOutput(t *testing.T) {
 	f := newFixture(t)
 	t.Chdir(t.TempDir())
-	png, err := base64.StdEncoding.DecodeString(tinyPNGBase64)
-	if err != nil {
-		t.Fatal(err)
-	}
+	png := texturedPNG(t, 512, 512)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "output", "nested", "scene.png")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {

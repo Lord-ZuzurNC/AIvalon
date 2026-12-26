@@ -83,6 +83,24 @@ AIvalon starts the sidecar on demand with custom nodes disabled and checks readi
 
 The chat model describes the scene before the player reviews it. The image job takes the app-wide GPU lock exclusively, asks the managed llama.cpp router to unload the chat model, then starts the image backend and generates the image. AIvalon saves successful results, cleans up ComfyUI output and history, frees the image model, then asks the router to reload the chat model before releasing the lock. Freeing and reloading are attempted on failure and cancellation too. AIvalon only swaps chat models on the llama.cpp sidecar it manages. A1111/Forge profiles use the same job with a single combined prompt.
 
+### Scene description and manual prompts
+
+The chat model is asked for one JSON scene (background, shot, and per-character appearance, clothing, action, and position), written in English as short visual phrases. It is asked to describe intimate scenes only between consenting adults, in non-graphic terms; ordinary scenes keep the ages the cards give. AIvalon asks at most twice. If both replies are a refusal, prose, malformed JSON, `{}`, or a scene with neither a background nor a character, nothing from the reply is shown: the dialog displays `chat.scene_unusable` and an empty prompt field for the player to write the scene. Errors (no model, timeout, backend failure) show the same empty field. Models can still refuse or misdescribe a scene; the manual prompt is the fallback, not a guarantee that the model will answer.
+
+### ComfyUI composition
+
+On SDXL and SD 1.5 checkpoints, up to three characters get their own full-height region: one character uses 60% of the width at its position, two use 55% each, three use 40% each, with overlaps. The base pass conditions each region on its character. A second pass then crops each region from the base latent and resamples it with that character's prompt plus the background (denoise 0.4, half the base steps clamped to 4 to 12), and blends it back through a feathered mask, which keeps the base layout and lighting. Characters beyond the third are added to the shared prompt without a region. Flux checkpoints use no regions or refinement: every character, with its position as text, goes into one prompt. A manual prompt is treated as the background only and runs a single pass.
+
+Each regional character adds one cropped sampling pass of up to 12 steps. The extra time has not been measured.
+
+The embedded ComfyUI starts with `--disable-metadata` (an option checked in ComfyUI v0.49.0), so the PNGs it saves do not store the prompt or workflow of a private scene.
+
+For consensual adult illustration, the anime catalogue includes [Animagine XL 3.1](https://huggingface.co/cagliostrolab/animagine-xl-3.1), whose model card documents content rating tags. AIvalon does not guarantee any result.
+
+### Technical rejection and retry
+
+Before the job saves a ComfyUI image to the chat, AIvalon rejects an image that is not a valid PNG, has more than 16,777,216 pixels (4096 × 4096) in total, does not match the requested size rounded down to 8, is more than half transparent, is nearly a single color, or (SDXL and SD 1.5 only) shows a hard vertical seam at a region edge across 85% of rows or more. A rejected image is deleted from ComfyUI and never appears in the chat. When the seed is random (`-1`) and the failure is visual (empty, transparent, flat, or seamed), AIvalon retries once with a new random seed, which can double the generation time. A fixed seed, an invalid PNG, or a wrong size fails without a retry, and a second failed attempt is reported as an error. These checks catch only obvious technical failures: they do not judge anatomy, likeness, prompt adherence, or content. A1111/Forge results are not checked.
+
 For ComfyUI, AIvalon maps A1111 preset sampler names to the following sampler and scheduler pairs. Unrecognized or unset names use the checkpoint's defaults.
 
 | A1111 preset sampler | ComfyUI sampler | Scheduler |

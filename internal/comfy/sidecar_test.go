@@ -24,7 +24,7 @@ func testSidecar(t *testing.T, exit bool, idle time.Duration) *Sidecar {
 	s := NewSidecar(t.TempDir(), imagegen.BackendCPU)
 	s.idleTimeout = idle
 	s.command = func(_ string, args ...string) *exec.Cmd {
-		if !slices.Contains(args, "--cpu") || !slices.Contains(args, "--disable-all-custom-nodes") {
+		if !slices.Contains(args, "--cpu") || !slices.Contains(args, "--disable-all-custom-nodes") || !slices.Contains(args, "--disable-metadata") {
 			t.Errorf("missing required CPU launch flags: %v", args)
 		}
 		li, pi := slices.Index(args, "--listen"), slices.Index(args, "--port")
