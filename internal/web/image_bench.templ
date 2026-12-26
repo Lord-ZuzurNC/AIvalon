@@ -1,0 +1,350 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/Lord-ZuzurNC/AIvalon/internal/db"
+	"github.com/Lord-ZuzurNC/AIvalon/internal/i18n"
+)
+
+// benchUIAdultModel reports whether an image profile may run the adult series, using the server's catalogue check.
+func benchUIAdultModel(m db.BackendProfile) bool {
+	return benchAnime(m.Model)
+}
+
+type benchUIStyle struct {
+	Style    string
+	Up, Down int
+}
+
+// benchUISummary counts votes per style in first-seen order; skipped items are left out.
+func benchUISummary(items []benchItem) []benchUIStyle {
+	var out []benchUIStyle
+	index := map[string]int{}
+	for _, it := range items {
+		if it.Skipped {
+			continue
+		}
+		i, ok := index[it.Style]
+		if !ok {
+			i = len(out)
+			index[it.Style] = i
+			out = append(out, benchUIStyle{Style: it.Style})
+		}
+		switch it.Vote {
+		case 1:
+			out[i].Up++
+		case -1:
+			out[i].Down++
+		}
+	}
+	return out
+}
+
+func benchUISkipped(items []benchItem) []benchItem {
+	var out []benchItem
+	for _, it := range items {
+		if it.Skipped {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// benchUIProcessed counts rated and skipped items.
+func benchUIProcessed(items []benchItem) int {
+	n := 0
+	for _, it := range items {
+		if it.Vote != 0 || it.Skipped {
+			n++
+		}
+	}
+	return n
+}
+
+func benchUIPending(p benchPage) bool {
+	if len(p.Items) == 0 {
+		return false
+	}
+	last := p.Items[len(p.Items)-1]
+	return last.Vote == 0 && !last.Skipped
+}
+
+// benchUIReviewed lists processed items, without the one awaiting a vote.
+func benchUIReviewed(p benchPage) []benchItem {
+	if benchUIPending(p) {
+		return p.Items[:len(p.Items)-1]
+	}
+	return p.Items
+}
+
+func benchUIAnyAdult(models []db.BackendProfile) bool {
+	return slices.ContainsFunc(models, benchUIAdultModel)
+}
+
+func benchUIStyleName(ctx context.Context, style string) string {
+	return i18n.T(ctx, "bench.style."+style)
+}
+
+func benchUIDone(p benchPage) bool {
+	return p.Total > 0 && len(p.Items) >= p.Total && !benchUIPending(p)
+}
+
+func benchUIURL(id int64, action string) templ.SafeURL {
+	return templ.URL(fmt.Sprintf("/airena/images/%d/%s", id, action))
+}
+
+templ imageBenchPage(p benchPage) {
+	@Layout(i18n.T(ctx, "nav.airena"), "airena") {
+		<p><a href="/airena">← { i18n.T(ctx, "nav.airena") }</a></p>
+		<h1>{ i18n.T(ctx, "bench.title") }</h1>
+		if p.Error != "" {
+			<p class="bench-error" role="alert">{ p.Error }</p>
+		}
+		if p.RunID == 0 {
+			@benchSelection(p)
+		} else {
+			@benchRunView(p)
+		}
+	}
+}
+
+templ benchSelection(p benchPage) {
+	<p>{ i18n.T(ctx, "bench.intro") }</p>
+	<form id="bench-setup" method="post" action="/airena/images/start">
+		<article>
+			<fieldset>
+				<legend>{ i18n.T(ctx, "bench.series") }</legend>
+				<label><input type="radio" name="series" value="sfw" checked/>{ i18n.T(ctx, "bench.series.sfw") }</label>
+				<label><input type="radio" name="series" value="nsfw"/>{ i18n.T(ctx, "bench.series.nsfw") }</label>
+				<div class="bench-adult">
+					<small class="arena-note">{ i18n.T(ctx, "bench.adultModels") }</small>
+					if !benchUIAnyAdult(p.Models) {
+						<p class="bench-adult-none" role="status">{ i18n.T(ctx, "bench.adultNone") }</p>
+					}
+					<label><input type="checkbox" name="adult" value="1"/>{ i18n.T(ctx, "bench.adultConfirm") }</label>
+				</div>
+			</fieldset>
+			<label>
+				{ i18n.T(ctx, "bench.llm") }
+				<select name="llm_id" required>
+					for _, m := range p.LLMs {
+						<option value={ strconv.FormatInt(m.ID, 10) }>{ m.Name }</option>
+					}
+				</select>
+			</label>
+			<label>
+				{ i18n.T(ctx, "bench.model") }
+				<select name="model_id" required>
+					for _, m := range p.Models {
+						<option value={ strconv.FormatInt(m.ID, 10) } data-adult?={ benchUIAdultModel(m) }>
+							{ m.Name }
+							if m.Model != "" {
+								· { m.Model }
+							}
+						</option>
+					}
+				</select>
+			</label>
+			if len(p.LLMs) == 0 || len(p.Models) == 0 {
+				<p><a href="/settings">{ i18n.T(ctx, "arena.configure") }</a></p>
+			}
+			<ul class="bench-warnings">
+				<li>{ i18n.T(ctx, "bench.warnStorage") }</li>
+				<li>{ i18n.T(ctx, "bench.warnLLM") }</li>
+			</ul>
+			<button type="submit" disabled?={ len(p.LLMs) == 0 || len(p.Models) == 0 }>{ i18n.T(ctx, "bench.start") }</button>
+		</article>
+	</form>
+	<script>
+		(function () {
+			const form = document.getElementById('bench-setup');
+			const submit = form.querySelector('button[type=submit]');
+			const unavailable = submit.disabled;
+			function sync() {
+				const adult = form.elements.series.value === 'nsfw';
+				form.elements.adult.required = adult;
+				const select = form.elements.model_id;
+				for (const o of select.options) o.disabled = adult && !o.hasAttribute('data-adult');
+				const first = [...select.options].find(o => !o.disabled);
+				if (select.selectedOptions[0]?.disabled && first) first.selected = true;
+				submit.disabled = unavailable || !first;
+			}
+			form.addEventListener('change', sync);
+			sync();
+		})();
+	</script>
+	if len(p.Runs) > 0 {
+		<section>
+			<h2>{ i18n.T(ctx, "bench.resume") }</h2>
+			<ul class="bench-runs">
+				for _, r := range p.Runs {
+					<li>
+						<a href={ templ.URL(fmt.Sprintf("/airena/images/%d", r.ID)) }>{ i18n.T(ctx, "bench.series."+r.Series) } · { r.Model }</a>
+						<small>{ strconv.Itoa(r.Rated) }/{ strconv.Itoa(r.Total) }</small>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+templ benchRunView(p benchPage) {
+	<section id="bench-run">
+		<p class="bench-progress">
+			<span>{ i18n.T(ctx, "bench.series."+p.Series) } · { i18n.T(ctx, "bench.processed") } <b>{ strconv.Itoa(benchUIProcessed(p.Items)) }/{ strconv.Itoa(p.Total) }</b></span>
+			<progress value={ strconv.Itoa(benchUIProcessed(p.Items)) } max={ strconv.Itoa(p.Total) }></progress>
+		</p>
+		if benchUIPending(p) {
+			@benchCurrent(p.RunID, p.Items[len(p.Items)-1])
+		} else if benchUIDone(p) {
+			@benchSummary(p.Items)
+		} else {
+			if p.Error != "" {
+				<form class="bench-skip" method="post" action={ benchUIURL(p.RunID, "skip") }>
+					<input type="hidden" name="case_index" value={ strconv.Itoa(len(p.Items)) }/>
+					<button type="submit" class="secondary">{ i18n.T(ctx, "bench.skip") }</button>
+					<small>{ i18n.T(ctx, "bench.skipHint") }</small>
+				</form>
+			}
+			<form class="bench-generate" method="post" action={ benchUIURL(p.RunID, "generate") }>
+				<p class="bench-wait" aria-live="polite" hidden?={ !p.Auto || p.Error != "" }>{ i18n.T(ctx, "bench.generating") }</p>
+				<button type="submit">
+					if p.Error != "" {
+						{ i18n.T(ctx, "bench.retry") }
+					} else {
+						{ i18n.T(ctx, "bench.continue") }
+					}
+				</button>
+			</form>
+			<script>
+				(function () {
+					const form = document.currentScript.previousElementSibling;
+					form.addEventListener('submit', function () {
+						form.setAttribute('aria-busy', 'true');
+						form.querySelector('.bench-wait').hidden = false;
+						setTimeout(function () { form.querySelector('button').disabled = true; });
+					});
+				})();
+			</script>
+			if p.Auto && p.Error == "" {
+				<script>document.querySelector('.bench-generate').requestSubmit();</script>
+			}
+		}
+		if reviewed := benchUIReviewed(p); len(reviewed) > 0 {
+			@benchHistory(reviewed)
+		}
+		<div class="bench-actions">
+			<a href="/airena/images" role="button" class="secondary">{ i18n.T(ctx, "bench.pause") }</a>
+			<a href={ benchUIURL(p.RunID, "export") } download role="button" class="secondary">{ i18n.T(ctx, "bench.export") }</a>
+			<form method="post" action={ benchUIURL(p.RunID, "delete") } data-delete-excerpt={ i18n.T(ctx, "bench.series."+p.Series) }>
+				<button type="submit" class="button-danger">{ i18n.T(ctx, "bench.delete") }</button>
+			</form>
+		</div>
+	</section>
+	@deleteConfirmationDialog("bench-delete", "bench-run", "bench.delete", "bench.confirm")
+}
+
+// benchCurrent keeps the votes right under the image; on wide screens the text sits beside them.
+templ benchCurrent(runID int64, it benchItem) {
+	<div class="bench-compare">
+		<div class="bench-stage">
+			<figure class="bench-image">
+				<img src={ fmt.Sprintf("/airena/images/output/%d", it.ID) } alt={ i18n.T(ctx, "bench.alt", "style", benchUIStyleName(ctx, it.Style)) }/>
+			</figure>
+			@benchVote(runID, it.ID)
+		</div>
+		<div class="bench-meta">
+			@benchMeta(it)
+		</div>
+	</div>
+}
+
+templ benchMeta(it benchItem) {
+	<dl>
+		<dt>{ i18n.T(ctx, "bench.style") }</dt><dd>{ benchUIStyleName(ctx, it.Style) }</dd>
+		<dt>{ i18n.T(ctx, "bench.model") }</dt><dd>{ it.Model }</dd>
+		<dt>{ i18n.T(ctx, "bench.llm") }</dt><dd>{ it.LLM }</dd>
+		<dt>{ i18n.T(ctx, "bench.seed") }</dt><dd>{ strconv.FormatInt(it.Seed, 10) }</dd>
+	</dl>
+	<h3 class="bench-label">{ i18n.T(ctx, "bench.context") }</h3>
+	<p class="bench-text">{ it.Context }</p>
+	if it.Prompt != "" {
+		<h3 class="bench-label">{ i18n.T(ctx, "bench.prompt") }</h3>
+		<p class="bench-text">{ it.Prompt }</p>
+	}
+}
+
+// benchHistory lets the user review processed images and their votes; images load only when opened.
+templ benchHistory(items []benchItem) {
+	<details class="bench-history">
+		<summary>{ i18n.T(ctx, "bench.history") } ({ strconv.Itoa(len(items)) })</summary>
+		<ol>
+			for _, it := range items {
+				<li>
+					if it.Skipped {
+						<p class="bench-verdict"><b>{ benchUIStyleName(ctx, it.Style) }</b> · { i18n.T(ctx, "bench.skipped") }</p>
+					} else {
+						<img src={ fmt.Sprintf("/airena/images/output/%d", it.ID) } alt={ i18n.T(ctx, "bench.alt", "style", benchUIStyleName(ctx, it.Style)) } loading="lazy" width="160" height="160"/>
+						<div>
+							<p class="bench-verdict">
+								<b>{ benchUIStyleName(ctx, it.Style) }</b> ·
+								if it.Vote > 0 {
+									+ { i18n.T(ctx, "bench.up") }
+								} else {
+									− { i18n.T(ctx, "bench.down") }
+								}
+							</p>
+							<details>
+								<summary>{ i18n.T(ctx, "bench.details") }</summary>
+								@benchMeta(it)
+							</details>
+						</div>
+					}
+				</li>
+			}
+		</ol>
+	</details>
+}
+
+templ benchVote(runID, itemID int64) {
+	<div class="bench-vote" role="group" aria-label={ i18n.T(ctx, "bench.vote") }>
+		for _, v := range []int{1, -1} {
+			<form method="post" action={ benchUIURL(runID, "vote") }>
+				<input type="hidden" name="item_id" value={ strconv.FormatInt(itemID, 10) }/>
+				<input type="hidden" name="vote" value={ strconv.Itoa(v) }/>
+				if v == 1 {
+					<button type="submit">+ { i18n.T(ctx, "bench.up") }</button>
+				} else {
+					<button type="submit" class="secondary">− { i18n.T(ctx, "bench.down") }</button>
+				}
+			</form>
+		}
+	</div>
+}
+
+templ benchSummary(items []benchItem) {
+	<h2>{ i18n.T(ctx, "bench.summary") }</h2>
+	<table class="bench-summary">
+		<thead><tr><th>{ i18n.T(ctx, "bench.style") }</th><th>+</th><th>−</th></tr></thead>
+		<tbody>
+			for _, s := range benchUISummary(items) {
+				<tr><td>{ benchUIStyleName(ctx, s.Style) }</td><td>{ strconv.Itoa(s.Up) }</td><td>{ strconv.Itoa(s.Down) }</td></tr>
+			}
+		</tbody>
+	</table>
+	if skipped := benchUISkipped(items); len(skipped) > 0 {
+		<p class="bench-skipped">
+			{ i18n.T(ctx, "bench.skippedSummary") }
+			for i, it := range skipped {
+				if i > 0 {
+					,
+				}
+				{ benchUIStyleName(ctx, it.Style) }
+			}
+		</p>
+	}
+}

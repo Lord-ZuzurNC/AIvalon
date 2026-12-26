@@ -14,6 +14,7 @@ import (
 templ arenaPage(backends []arenaBackend, scenarios []airena.Scenario, current airena.Job, pending []airena.Job, groups []arenaGroup, reference ReferenceResults) {
 	@Layout(i18n.T(ctx, "nav.airena"), "airena") {
 		<h1>{ i18n.T(ctx, "nav.airena") }</h1>
+		<p><a href="/airena/images">{ i18n.T(ctx, "bench.link") }</a></p>
 		<form id="arena-setup" hx-post="/airena/start" hx-target="#arena-progress" hx-swap="outerHTML" hx-sync="#arena-setup:drop" hx-disabled-elt="find button">
 			<article>
 				<fieldset>

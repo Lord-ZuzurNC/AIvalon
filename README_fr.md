@@ -157,6 +157,10 @@ go test ./...
 - Ajoutez chaque texte d’interface dans `web/static/i18n/en.json` et dans `web/static/i18n/fr.json`.
 - Lisez [AGENTS.md](AGENTS.md) pour les conventions et les étapes de release, [DESIGN.md](DESIGN.md) pour le système visuel, [PRODUCT.md](PRODUCT.md) pour les objectifs produit et [docs/DESIGN.md](docs/DESIGN.md) pour l’architecture.
 
+### Comparaison d’images AIrena (sources uniquement)
+
+Compilé depuis les sources, AIvalon ajoute AIrena → Comparer les modèles d’image (`/airena/images`) ; aucune version publiée ne l’inclut encore. Choisissez un profil LLM, un profil d’image ComfyUI et une série de 8 scènes : Générale (8 styles, de l’anime au noir) ou Adulte, une série sur adhésion explicite, pour l’illustration adulte de style anime, sur les checkpoints anime uniquement. Le LLM ne reçoit que le contexte synthétique de chaque scène et écrit le prompt. Notez chaque image + ou − pour lancer la suivante. Après une erreur, réessayez ou passez la scène. Vous pouvez mettre en pause et reprendre. Les images sont stockées sans chiffrement dans `aivalon.db`, hors du Coffre. L’export JSON n’inclut pas les images. Les notes n’entraînent rien. Détails dans [docs/DESIGN.md](docs/DESIGN.md#airena-image-comparison).
+
 ### Variables d’environnement
 
 | Variable | Défaut | Rôle |

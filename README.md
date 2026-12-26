@@ -155,6 +155,10 @@ go test ./...
 - Add each UI string to both `web/static/i18n/en.json` and `web/static/i18n/fr.json`.
 - Read [AGENTS.md](AGENTS.md) for conventions and release steps, [DESIGN.md](DESIGN.md) for the visual system, [PRODUCT.md](PRODUCT.md) for product goals, and [docs/DESIGN.md](docs/DESIGN.md) for architecture.
 
+### AIrena image comparison (source only)
+
+Source builds add AIrena → Compare image models (`/airena/images`); no published release includes it yet. Pick an LLM profile, a ComfyUI image profile, and a series of 8 scenes: General (8 styles from anime to noir) or Adult, an opt-in series for adult anime-style illustration on anime checkpoints only. The LLM gets only each scene's synthetic context and writes the prompt. Rate each image + or − to start the next one. After an error, try again or skip the scene. You can pause and resume. Images are stored unencrypted in `aivalon.db`, outside the Vault. The JSON export leaves images out. Votes train nothing. Details are in [docs/DESIGN.md](docs/DESIGN.md#airena-image-comparison).
+
 ### Environment variables
 
 | Variable | Default | Purpose |

@@ -3158,6 +3158,170 @@ body.chat-screen main {
 .arena-table {
 	overflow-x: auto;
 }
+/* AIrena image comparison */
+.bench-adult {
+	margin-left: 1.5rem;
+}
+.bench-adult .arena-note {
+	margin-left: 0;
+}
+#bench-setup:has([name=series][value=sfw]:checked) .bench-adult {
+	display: none;
+}
+.bench-warnings li, .bench-runs li {
+	overflow-wrap: anywhere;
+}
+.bench-runs small {
+	margin-left: 0.4rem;
+	color: var(--pico-muted-color);
+	font-variant-numeric: tabular-nums;
+}
+.bench-progress {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+	font-variant-numeric: tabular-nums;
+}
+.bench-progress progress {
+	flex: 1 1 10rem;
+	margin: 0;
+}
+/* Votes sit right under the image; wide screens put the text beside them. */
+body > main:has(.bench-compare) {
+	max-width: 1200px;
+}
+.bench-compare {
+	display: grid;
+	gap: 1rem 1.5rem;
+	margin-bottom: 1rem;
+}
+.bench-compare > * {
+	min-width: 0;
+}
+.bench-image {
+	margin: 0 0 0.75rem;
+}
+.bench-image img {
+	display: block;
+	max-width: 100%;
+	/* Leaves room for the heading, progress and votes inside one screen. */
+	max-height: max(16rem, calc(100dvh - 17rem));
+	height: auto;
+	margin: 0 auto;
+	border-radius: var(--pico-border-radius);
+}
+.bench-meta dl {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.125rem 0.75rem;
+	margin: 0 0 0.4rem;
+}
+.bench-meta :is(dt, dd) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.bench-meta dt {
+	color: var(--pico-muted-color);
+}
+@media (min-width: 1024px) {
+	.bench-compare {
+		grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+		align-items: start;
+	}
+	.bench-stage {
+		position: sticky;
+		top: 1rem;
+	}
+	.bench-image img {
+		max-height: calc(100dvh - 7rem);
+	}
+}
+.bench-vote, .bench-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+	margin-bottom: 1rem;
+}
+.bench-vote form, .bench-actions form {
+	margin: 0;
+}
+.bench-vote button {
+	min-width: 8rem;
+}
+.bench-actions :is(a[role=button], button) {
+	width: auto;
+	min-height: 44px;
+	margin: 0;
+}
+.bench-generate[aria-busy=true] button {
+	display: none;
+}
+.bench-summary {
+	font-variant-numeric: tabular-nums;
+}
+.bench-label {
+	margin: 0.5rem 0 0.125rem;
+	font-size: 0.875rem;
+	color: var(--pico-muted-color);
+}
+.bench-text {
+	margin: 0;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.bench-adult-none {
+	color: var(--pico-del-color);
+}
+.bench-skip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+.bench-skip button {
+	width: auto;
+	margin: 0;
+}
+.bench-skip small, .bench-skipped {
+	color: var(--pico-muted-color);
+}
+.bench-history ol {
+	padding: 0;
+	list-style: none;
+}
+.bench-history li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: flex-start;
+	padding-block: 0.5rem;
+	border-bottom: 1px solid var(--pico-muted-border-color);
+}
+.bench-history li > div {
+	flex: 1 1 14rem;
+	min-width: 0;
+}
+.bench-history img {
+	width: 160px;
+	height: 160px;
+	object-fit: contain;
+	border-radius: var(--pico-border-radius);
+}
+.bench-history :is(p, details) {
+	margin: 0;
+}
+.bench-history dl {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.125rem 0.75rem;
+	margin: 0.4rem 0;
+}
+.bench-history :is(dt, dd) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
 .arena-table table {
 	font-size: 0.8rem;
 	font-variant-numeric: tabular-nums;
